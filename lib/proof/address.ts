@@ -10,7 +10,7 @@
  * Pure.
  */
 import { createHash } from "node:crypto";
-import { clientSpellings } from "../evidence/scrub";
+import { clientSpellings, scrubClient } from "../evidence/scrub";
 
 export const PROOF = "/proof";
 export const PARTS = ["photo", "picture", "pdf"] as const;
@@ -48,5 +48,8 @@ export function caseSlug(o: { client: string | null; measure: string; hide: { na
   const words = o.client ? [slugOf(o.client, 36), m].filter(Boolean).join("-") : m;
   const bad = [...(o.client ? [] : clientSpellings(o.hide.name, o.hide.site)), ...(o.others ?? [])].map((x) => slugOf(x, 80)).filter(Boolean);
   const says = bad.some((b) => `-${words}-`.includes(`-${b}-`) || (b.length > 4 && words.replace(/-/g, "").includes(b.replace(/-/g, ""))));
-  return next(!words || says ? "case-study" : words, (x) => !TAKEN.has(x) && free(x));
+  // A near spelling of a hidden client in the measure's own words, too.
+  const sp = [...(o.client ? [] : clientSpellings(o.hide.name, o.hide.site)), ...(o.others ?? [])];
+  const near = scrubClient(o.measure, sp, "the client", { keep: o.client ? [o.client] : [] }) !== scrubClient(o.measure, []);
+  return next(!words || says || near ? "case-study" : words, (x) => !TAKEN.has(x) && free(x));
 }

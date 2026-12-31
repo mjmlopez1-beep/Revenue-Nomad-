@@ -117,17 +117,17 @@ const namedOn = (s: State, memberId: string, c: EvidenceCase, h: Hides) => c.cli
  * How every client this member hides is spelled, but the one of `about` (its own page has its own rule, lib/cases/paper.ts): on a page about
  * somebody else and in the member's own headline they are "a client". A word that is in a name shown here, or in the member's own, stays.
  */
-function hiddenHere(s: State, m: Member, about?: EvidenceCase): string[] {
+function hiddenHere(s: State, m: Member, about?: EvidenceCase): { off: string[]; keep: string[] } {
   const b = bookIn(s, m.id);
   const same = (a: string | undefined, z: string | undefined) => !!a?.trim() && a.trim().toLowerCase() === z?.trim().toLowerCase();
   const pages = (b?.pages ?? []).filter((p) => p.on && !p.held);
   const shown = pages.filter((p) => namedOn(s, m.id, p.snap, p.hide)).map((p) => p.snap.clientName ?? "");
   const off = [...mineOf(s, m.id).filter((c) => !c.clientNamed), ...pages.filter((p) => !namedOn(s, m.id, p.snap, p.hide)).map((p) => p.snap)].filter((c) => c.clientName && !same(c.clientName, about?.clientName) && !shown.some((x) => same(x, c.clientName)));
-  if (!off.length) return [];
+  if (!off.length) return { off: [], keep: [] };
   const kept = [...shown, about?.clientName ?? "", meOn(s, m).name, b?.company?.name ?? "", b?.company?.site ?? ""].map((x) => x.toLowerCase());
-  return [...new Set(off.flatMap(spellingsOf))].filter((x) => !kept.some((k) => k.includes(x.toLowerCase()))).sort((a, z) => z.length - a.length);
+  return { keep: kept, off: [...new Set(off.flatMap(spellingsOf))].filter((x) => !kept.some((k) => k.includes(x.toLowerCase()))).sort((a, z) => z.length - a.length) };
 }
-const withoutHidden = (s: State, m: Member, about?: EvidenceCase) => ((sp) => (x: string) => (sp.length ? scrubClient(x, sp, "a client") : x))(hiddenHere(s, m, about));
+const withoutHidden = (s: State, m: Member, about?: EvidenceCase) => (({ off, keep }) => (x: string) => (off.length ? scrubClient(x, off, "a client", { keep }) : x))(hiddenHere(s, m, about));
 
 /** `photo`: where it is loaded from. Null: initials. */
 function askFor(seed: Seed, s: State, m: Member, c: EvidenceCase, h: Hides, photo: string | null) {
@@ -378,7 +378,7 @@ export async function publish(token: string | null, idRaw: unknown, hide: unknow
     const had = b.pages.find((x) => x.caseId === c.id);
     if (had?.held) throw new EvidenceProblem(HELD, 403);
     const snap = structuredClone(c);
-    const name = () => caseSlug({ client: named ? c.clientName! : null, measure: measureOf(c), hide: { name: c.clientName, site: c.clientSite }, others: [...hiddenHere(s, me, c), ...(named ? [] : spellingsOf(c))] }, freeIn(b, had));
+    const name = () => caseSlug({ client: named ? c.clientName! : null, measure: measureOf(c), hide: { name: c.clientName, site: c.clientSite }, others: [...hiddenHere(s, me, c).off, ...(named ? [] : spellingsOf(c))] }, freeIn(b, had));
     if (had) {
       if (had.named && !named) {
         b.spent.push(spent(had.slug));

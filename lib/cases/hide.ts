@@ -12,27 +12,29 @@ import { shortLabel, type PaperBlockData } from "./paper";
 type Hidden = Pick<EvidenceCase, "clientName" | "clientSite" | "clientLabel" | "clientWas">;
 export type ProofIn = Pick<P3Proof, "title" | "client" | "story" | "outs" | "paper">;
 
+/** `near`: a near spelling goes too (../evidence/scrub.ts), for what readers see. The member's own draft loses only the spellings the case had. `keep`: names that show there. */
+type Near = { near?: boolean; keep?: string[] };
 /** These words without the client, for a client who is hidden now. */
-export const wordsHidden = (c: Hidden) => ((sp) => (x: string) => scrubClient(x, sp))(spellingsOf(c));
+export const wordsHidden = (c: Hidden, o: Near = {}) => ((sp) => (x: string) => scrubClient(x, sp, "the client", o))(spellingsOf(c));
 const same = (a: string, b: string | undefined) => !!b?.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
 /** Whether this Proof line is about that client by name. */
 export const proofNames = (p: ProofIn, c: Hidden) => same(p.client, c.clientName) || same(p.paper?.client ?? "", c.clientName);
 
-function paperHidden(p: PaperBlockData, c: Hidden): PaperBlockData {
-  const t = wordsHidden(c);
+function paperHidden(p: PaperBlockData, c: Hidden, o: Near): PaperBlockData {
+  const t = wordsHidden(c, o);
   // "Dana Whitfield, CEO" is the title alone; a name with no title is nobody.
   const who = (x: string) => ((i) => (i < 0 ? "" : x.slice(i + 1).trim()))(x.lastIndexOf(","));
   return { ...p, client: shortLabel(c.clientLabel), logo: null, colors: paletteColors(undefined), role: t(p.role), head: t(p.head), nums: p.nums.map((n) => everyText(n, t)), quote: p.quote ? { text: t(p.quote.text), by: t(who(p.quote.by)) } : null };
 }
-export function proofHidden<T extends ProofIn>(p: T, c: Hidden): T {
-  const t = wordsHidden(c);
+export function proofHidden<T extends ProofIn>(p: T, c: Hidden, o: Near = {}): T {
+  const t = wordsHidden(c, o);
   const mine = proofNames(p, c);
-  return { ...p, client: mine ? shortLabel(c.clientLabel) : p.client, title: t(p.title), story: t(p.story), outs: p.outs.map((o) => everyText(o, t)), ...(p.paper ? { paper: mine ? paperHidden(p.paper, c) : p.paper } : {}) };
+  return { ...p, client: mine ? shortLabel(c.clientLabel) : p.client, title: t(p.title), story: t(p.story), outs: p.outs.map((o) => everyText(o, t)), ...(p.paper ? { paper: mine ? paperHidden(p.paper, c, o) : p.paper } : {}) };
 }
 
 /** The member's own proposals that hold this case. `was`: the client as it was named. */
 export function hideInDrafts(proposals: { memberId: string; p3?: { proof: P3Proof[] } }[] | undefined, memberId: string, caseId: string, was: Hidden): void {
-  for (const p of proposals ?? []) if (p.memberId === memberId && p.p3) p.p3.proof = p.p3.proof.map((q) => (q.id === caseId ? { ...proofHidden(q, was), named: false } : q));
+  for (const p of proposals ?? []) if (p.memberId === memberId && p.p3) p.p3.proof = p.p3.proof.map((q) => (q.id === caseId ? { ...proofHidden(q, was, { near: false }), named: false } : q));
 }
 /** The client's name put right (./same.ts): a proposal in progress says it that way too, so hiding them later finds every mention. */
 export function renameInDrafts(proposals: { memberId: string; p3?: { proof: P3Proof[] } }[] | undefined, memberId: string, caseId: string, from: string, to: string): void {

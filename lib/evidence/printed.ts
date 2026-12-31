@@ -131,12 +131,14 @@ function clientsOff(s: State, memberId: string, doc: FrozenDoc, to: Client): Fro
   const hidden = all.filter((c) => !c.clientNamed && c.clientName && !is(c.clientName, to.name) && !(to.companyId && c.companyId === to.companyId) && !all.some((x) => x.clientNamed && is(x.clientName, c.clientName)));
   // By every name it had, so a proposal sent before the member put one right loses that one too.
   const off = hidden.flatMap((c) => [c.clientName!, ...(c.clientWas ?? []).map((x) => x.name ?? "")].filter((n, i, all) => n && !is(n, to.name) && all.indexOf(n) === i).map((clientName) => ({ ...c, clientName })));
+  // Whoever the proposal is to and every client who shows keep their names, however near.
+  const near = { keep: [to.name ?? "", ...all.filter((c) => c.clientNamed).map((c) => c.clientName ?? "")] };
   return off.reduce((d, c) => {
-    const t = wordsHidden(c);
+    const t = wordsHidden(c, near);
     return {
       ...d,
       blocks: d.blocks.map((b) => ({ ...b, text: t(b.text) })),
-      ...(d.p3 ? { p3: { ...d.p3, proof: d.p3.proof.map((p) => proofHidden(p, c)), blocks: d.p3.blocks.map((b) => ({ ...b, title: t(b.title), heading: t(b.heading), body: t(b.body), quotes: b.quotes.map((q) => ({ text: t(q.text), who: t(q.who) })) })) } } : {}),
+      ...(d.p3 ? { p3: { ...d.p3, proof: d.p3.proof.map((p) => proofHidden(p, c, near)), blocks: d.p3.blocks.map((b) => ({ ...b, title: t(b.title), heading: t(b.heading), body: t(b.body), quotes: b.quotes.map((q) => ({ text: t(q.text), who: t(q.who) })) })) } } : {}),
     };
   }, doc);
 }

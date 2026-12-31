@@ -43,8 +43,72 @@ export function keepWas(was: Client, c: Client): void {
   if ((!old.name && !old.site) || (was.clientName === c.clientName && was.clientSite === c.clientSite)) return;
   if (!(c.clientWas ?? []).some((x) => key(x) === key(old))) c.clientWas = [...(c.clientWas ?? []), old];
 }
-/** A text with every spelling of the client replaced by "the client". `as`: "a client", on a page about somebody else. */
-export function scrubClient(text: string, spellings: string[], as: "the client" | "a client" = "the client"): string {
+/** Ordinary words that are companies' names too ("Summit"). In small letters one is only the word ("the summit in May"), unless it opens the sentence or a word before it says somebody was there ("at summit"). */
+const ORDINARY = new Set(
+  "access agile alloy alpha amber anchor apex arrow atlas aurora autumn axis balance beacon bench blend block bloom boost branch bridge bright bridges canvas catalyst cedar circle clarity clear climb coast common compass complete core corner craft crest current dawn delta domain drift drive echo edge element elevate ember emerge engage epic essential evergreen evolve expert factor field finch flex flight float flow focus forge forward found frame frontier fusion gain gather gauge grain grand gravity grid ground grove grow guide harbor harvest haven hive horizon hub ideal impact indeed index insight instant journey keystone lantern launch layer leap ledger level lever lift light link local loop lumen magnet maple mark matrix meadow merit mesh method mint mission mode momentum monday mosaic motion native nest nexus noble notion oasis oak ocean olive open optimal orbit origin outline outreach pace palm parallel path peak pilot pine pinnacle pioneer pivot pixel plain planet point polar polaris portal precision prime prism progress proof pulse quarry quest radius ramp range ranger rapid reach relay remote ridge ripple rise river root sage sail scale scout segment sequence shift signal silver simple slack slate slope smart snap socket sonar source spark spectrum sphere spring sprint square stack stage steady stellar step stone stream stride stripe summit surge swift switch table tandem target team tempo tide together torch total tower track trail transfer trellis triangle trust turn unity uplift upstream valley vantage vector velocity venture verge vertex vista vital voyage wave whole willow wonder workday zenith zone".split(" "),
+);
+const THERE = /(?:^|[.!?:]|(?:^|[^\p{L}])(?:at|for|with|from|by|joined|left|helped)\s)\s*$/iu;
+const flat = (x: string) => x.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+/** How many letters two words differ by, two swapped ones counting as one, and never more than `max` + 1. */
+function apart(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let [older, row] = [[] as number[], Array.from({ length: b.length + 1 }, (_x, i) => i)];
+  for (let i = 1; i <= a.length; i++) {
+    const now = [i];
+    for (let j = 1; j <= b.length; j++) {
+      now[j] = Math.min(row[j] + 1, now[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) now[j] = Math.min(now[j], older[j - 2] + 1);
+    }
+    [older, row] = [row, now];
+  }
+  return row[b.length];
+}
+const WORD = /[\p{L}\p{N}]+(?:['’](?!s(?![\p{L}\p{N}]))[\p{L}\p{N}]+)*/gu;
+const JOINED = /^(?: |-|\.| & | ?[-/] ?)$/;
+/**
+ * A near spelling of a hidden client, which the member typed once and nobody kept: a capitalized word or phrase that starts with the same letter
+ * and is one letter off (two, for a name of 8 letters or more), or the same letters with other spaces or capitals ("Mc Gregor"). It takes
+ * a word too many sooner than one too few. `keep`: names that show here, which are never taken.
+ */
+function scrubNear(t: string, spellings: string[], as: string, keep: string[]): string {
+  const names = [...new Set(spellings.filter((x) => !x.includes(".")).map((x) => flat(x)))].filter((x) => x.length >= 4);
+  if (!names.length) return t;
+  const kept = new Set(keep.flatMap((k) => [k, ...k.split(/\s+/)]).map(flat).filter(Boolean));
+  const words = [...t.matchAll(WORD)].map((m) => ({ x: m[0], at: m.index, end: m.index + m[0].length }));
+  const most = Math.min(6, Math.max(...spellings.map((x) => x.split(/[\s-]+/).length)) + 1);
+  const cap = (x: string) => /^[\p{Lu}\p{N}]/u.test(x);
+  let [out, from] = ["", 0];
+  for (let i = 0; i < words.length; i++) {
+    for (let n = Math.min(most, words.length - i); n > 0; n--) {
+      const run = words.slice(i, i + n);
+      if (run.some((w, j) => j > 0 && !JOINED.test(t.slice(run[j - 1].end, w.at)))) continue;
+      const said = flat(run.map((w) => w.x).join(""));
+      // A website or an email is in small letters: "birchwel.com".
+      const web = n === 1 && /^\.[a-z]{2,}/i.test(t.slice(run[0].end));
+      if (kept.has(said) || (n === 1 && GENERIC.has(said))) continue;
+      const hit = names.some((name) => {
+        if (said[0] !== name[0]) return false;
+        if (said === name) return cap(run[0].x) || web || (n === 1 && !ORDINARY.has(said));
+        const max = name.length >= 8 ? 2 : name.length >= 5 ? 1 : 0;
+        return max > 0 && (web || run.every((w) => cap(w.x))) && apart(said, name, max) <= max;
+      });
+      if (!hit) continue;
+      const end = run[n - 1].end;
+      const lead = !t.slice(0, run[0].at).trim() ? t.slice(end).match(/^\s*:\s*/) : null;
+      if (lead) {
+        const rest = t.slice(end + lead[0].length);
+        return scrubNear(rest.charAt(0).toUpperCase() + rest.slice(1), spellings, as, keep);
+      }
+      out += t.slice(from, run[0].at) + as;
+      from = end;
+      i += n - 1;
+      break;
+    }
+  }
+  return out + t.slice(from);
+}
+/** A text with every spelling of the client replaced by "the client". `as`: "a client", on a page about somebody else. A near spelling goes too (`near`; `keep`: names that show). */
+export function scrubClient(text: string, spellings: string[], as: "the client" | "a client" = "the client", o: { near?: boolean; keep?: string[] } = {}): string {
   let t = String(text ?? "");
   // "Northwind Clinics: sales off the founder's desk" reads "Sales off the founder's desk", not "The client: ...".
   for (const s of spellings) {
@@ -55,7 +119,11 @@ export function scrubClient(text: string, spellings: string[], as: "the client" 
       break;
     }
   }
-  for (const s of spellings) t = t.replace(new RegExp(`(^|[^A-Za-z0-9])${esc(s)}(?=$|[^A-Za-z0-9])`, "gi"), (_m, pre: string) => `${pre}${as}`);
+  for (const s of spellings) t = t.replace(new RegExp(`(^|[^A-Za-z0-9])${esc(s)}(?=$|[^A-Za-z0-9])`, "gi"), (m: string, pre: string, at: number) => {
+      const said = m.slice(pre.length);
+      return said === said.toLowerCase() && ORDINARY.has(said) && !THERE.test(t.slice(0, at + pre.length)) ? m : `${pre}${as}`;
+    });
+  if (o.near !== false && spellings.length) t = scrubNear(t, spellings, as, o.keep ?? []);
   // "the client's" stays; a sentence that now starts with "the client" starts with a capital.
   return t.replace(as === "a client" ? /(^|[.!?]\s+)a client/g : /(^|[.!?]\s+)the client/g, (_m, pre: string) => `${pre}${as === "a client" ? "A client" : "The client"}`);
 }

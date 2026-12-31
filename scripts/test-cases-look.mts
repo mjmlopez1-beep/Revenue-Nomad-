@@ -203,6 +203,42 @@ async function inProcess() {
     check("  a proposal sent under the first spelling loses it too", !/birchwel/i.test(text(gone)), gone);
   }
 
+  say("\n10b. A hidden client, by a near spelling nobody kept");
+  {
+    const { scrubClient, clientSpellings } = await import("../lib/evidence/scrub");
+    const near = (name: string, x: string, site?: string) => scrubClient(x, clientSpellings(name, site));
+    const gone = (name: string, x: string, no: RegExp) => check(`${name}: "${x}"`, !no.test(near(name, x)), near(name, x));
+    gone("Birchwell", "Birchwel had no forecast, so I helped Birchwel's team.", /birchwel/i);
+    gone("Birchwel", "We rebuilt sales at Birchwell and Birch Well.", /birch/i);
+    gone("McGregor", "Mc Gregor hired me in May.", /gregor/i);
+    gone("Mc Gregor", "McGregor hired me. MCGREGOR grew.", /gregor/i);
+    gone("Larkfield Energy", "At Larkfeild Energy I hired two reps.", /larkf/i);
+    check("  what was the name of a line before the colon goes with it", near("Birchwell", "Birchwel: win rate up 13 points") === "Win rate up 13 points", near("Birchwell", "Birchwel: win rate up 13 points"));
+    check("  the possessive stays", near("Birchwell", "I helped Birchwel's team.") === "I helped the client's team.", near("Birchwell", "I helped Birchwel's team."));
+    for (const [name, x] of [["Summit", "We ran the summit in May and an annual summit in June."], ["Birchwell", "Benchmarks for Marcus, in March, were birchwood."], ["Notion", "Motion matters. A notion of growth."], ["Mercer", "The merger closed in March."], ["Orbit", "Every rep had one goal."]] as const) check(`${name}: "${x}" stays`, near(name, x) === x, near(name, x));
+    check("  with its website too", near("Summit", "We ran the summit in May.", "summit.example") === "We ran the summit in May." && near("summit", "summit grew. I worked at summit.", "summit.example") === "The client grew. I worked at the client.", [near("Summit", "We ran the summit in May.", "summit.example"), near("summit", "summit grew. I worked at summit.", "summit.example")]);
+    check("  the name itself still goes", near("Summit", "Summit asked me back. I worked at Summit.") === "The client asked me back. I worked at the client.", near("Summit", "Summit asked me back. I worked at Summit."));
+    const old = await S.saveStudy(V, { client: { name: "Birchwell" }, role: "Fractional VP Sales", fn: "Sales", start: "2025-01", end: "2025-09", sit: told, built: "Wrote the sales process for Birchwel. Hired two reps.", now: "Birchwel closes without the founder" } as never, {}, NOW);
+    await T.tableInternals.mutate((s) => void ((x) => ((x.page!.asked = true), delete x.clientWas))(s.evidence![VERA].find((c) => c.id === old.id)!));
+    await S.readyStudy(V, old.id, {}, NOW);
+    const oldLink = await CS.createLink(V, { caseId: old.id, name: "Marcus Bell" }, {}, NOW);
+    const readNow = await opens(oldLink.url);
+    check("while the client shows, its page keeps the member's spelling", readNow.status === "ok" && text(readNow.paper).includes("Birchwel had no forecast"));
+    await S.nameClient(V, old.id, false, {}, NOW);
+    const later = await opens((await CS.listLinks(V, old.id, {}, NOW)).links[0].url);
+    const saved = (await T.loadState()).evidence![VERA].find((c) => c.id === old.id)!;
+    check("corrected before this was kept, then hidden: the page a buyer reads has neither spelling", later.status === "ok" && !/birchwel/i.test(text(later)), later.paper);
+    check("  and the member's saved words are as they typed them", text(saved).includes("Birchwel had no forecast"));
+    {
+      const { docAsPrinted } = await import("../lib/evidence/printed");
+      const doc = { blocks: [{ kind: "proof", title: "Proof", text: "Birchwel had no forecast." }, { kind: "", title: "Why me", text: "I did this at Birchwel, and Birchwall can too." }] };
+      const out = text(docAsPrinted(await T.loadSeed(), await T.loadState(), VERA, doc as never, { name: "Birchwall" }));
+      check("  a proposal too, and never the name of who it is to", !/birchwel\b/i.test(out) && out.includes("Birchwall can too"), out);
+    }
+    const { caseSlug } = await import("../lib/proof/address");
+    check("  nor a public page's address", caseSlug({ client: null, measure: "Birchwel win rate", hide: { name: "Birchwell" } }, () => true) === "case-study");
+  }
+
   say("\n11. One client, or two");
   const { sameClient } = await import("../lib/cases/same");
   const two = (a: object, b: object) => sameClient(a as never, b as never);

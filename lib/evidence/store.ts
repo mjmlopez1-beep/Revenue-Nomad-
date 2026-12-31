@@ -422,7 +422,7 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     const l = line(p.clientLabel, L.label);
     c.clientLabel = l || clientLabelOf(c);
   } else if (autoLabel) c.clientLabel = clientLabelOf(c);
-  if (scrubClient(c.clientLabel, spellingsOf(c)) !== c.clientLabel) throw new EvidenceProblem(LABEL_NAMES);
+  if (scrubClient(c.clientLabel, spellingsOf(c), "the client", { near: false }) !== c.clientLabel) throw new EvidenceProblem(LABEL_NAMES);
   // The text: the member's own words stay; otherwise it follows the answers.
   if (has("text")) {
     const t = cleanAnswer(p.text, L.text);
