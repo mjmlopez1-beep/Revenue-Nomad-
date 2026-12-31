@@ -233,7 +233,11 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   is("a proposal beside a client who pays: only the proposal waits", addsWords(own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")] }), own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")], deals: [offer("d", "Larkfield Energy", 1500, "2027-02")] })), "$1,500 a month starting in February if they sign.");
   is("a price that went up says what it adds, never the whole price", addsWords(own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")] }), own({ clients: [pay("a", "Coppervale Health", 3000, "2027-01-01")] })), "Adds $500 a month, starting this month.");
   is("one-time work", addsWords(own({}), own({ deals: [offer("d", "Larkfield Energy", 9000, "2027-03", { once: true })] })), "Adds $9,000 in March if they sign.");
-  is("taken off, and nothing changed", [addsWords(own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }), own({})), addsWords(own({}), own({}))], ["You lose $2,500 a month, starting in March.", null]);
+  is("taken off, and nothing changed", [addsWords(own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] }), own({})), addsWords(own({}), own({}))], ["You lose $2,500 a month if they sign, starting in March.", null]);
+  is("a one-time proposal taken off: lost only if they sign", addsWords(own({ deals: [offer("d", "Larkfield Energy", 9000, "2027-03", { once: true })] }), own({})), "You lose $9,000 in March if they sign.");
+  is("a proposal's price that went down", addsWords(own({ deals: [offer("d", "Larkfield Energy", 3000, "2027-03")] }), own({ deals: [offer("d", "Larkfield Energy", 2500, "2027-03")] })), "You lose $500 a month if they sign, starting in March.");
+  is("a client who pays taken off: no if about it", addsWords(own({ clients: [pay("a", "Coppervale Health", 2500, "2027-01-01")], deals: [offer("d", "Larkfield Energy", 1500, "2027-03")] }), own({ deals: [offer("d", "Larkfield Energy", 1500, "2027-03")] })), "You lose $2,500 a month, starting this month.");
+  is("signed for less than the proposal said: no if about it", addsWords(own({ deals: [offer("d", "Larkfield Energy", 3000, "2027-03")] }), own({ clients: [pay("d", "Larkfield Energy", 2500, "2027-03-01")] })), "You lose $500 a month, starting in March.");
 
   const bad: string[] = [];
   for (let d = 0; d < 366; d++) {

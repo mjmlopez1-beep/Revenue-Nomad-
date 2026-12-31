@@ -109,6 +109,25 @@ for (const kind of ["text", "number", "money", "date"] as const) {
   }
 }
 
+/* ---------- blanks that read differently: in order among themselves, the other way on the second click ---------- */
+{
+  const r = [{ id: "a", at: 3 }, { id: "b", at: 0 }, { id: "c", at: 3 }, { id: "d", at: 0 }, { id: "e", at: -1, v: "z@x.example" }];
+  const c = { key: "v", get: (x: { v?: string }) => x.v ?? null, blank: (x: { at: number }) => x.at } as never;
+  const got = (dir: "asc" | "desc") => S.sortByCol(r, c, dir).map((x) => x.id).join(",");
+  check("blanks in their own order after the values, and reversed among themselves", got("asc") === "e,b,d,a,c" && got("desc") === "e,a,c,b,d", [got("asc"), got("desc")]);
+  const store = { state: { key: "v", dir: "asc" as const }, set: () => {} };
+  check("a column can say its order in its own words", S.sorterOf(r, [{ key: "v", label: "Public profile", says: { asc: "missing first", desc: "on file first" } }] as never, store).words === "Public profile, missing first", S.sorterOf(r, [{ key: "v", label: "Public profile" }] as never, store).words);
+}
+/* ---------- People: Email, Phone and Public profile sort by what each cell says ---------- */
+{
+  const M = await import("../app/post/people/peopleModel");
+  const name = { s: "value", v: "Renee Oduya" };
+  const row = (key: string, email: unknown, o: { hidden?: boolean; own?: boolean; name?: unknown } = {}) => ({ key, own: o.own, k: null, i: { c: { id: key, hidden: !!o.hidden } }, p: o.own ? undefined : { id: key, cells: { name: o.name ?? name, title: name, email, phone: email, linkedin: email } } }) as never;
+  const list = [row("own", null, { own: true }), row("add", { s: "empty" }), row("wait", { s: "locked", ver: 0 }, { hidden: true }), row("unlock", { s: "locked", ver: 0 }), row("open", { s: "value", v: "https://a.example" })];
+  const places = list.map((r) => M.factPlace?.(r, "email"));
+  check("each state of a cell has its own place: nothing, + Add, a lock that waits, Unlock, open", JSON.stringify(places) === "[0,2,3,4,5]", places);
+}
+
 /* ---------- stable ---------- */
 {
   const r = rows(["Sales", "RevOps", "Sales", "Sales", "RevOps"]);

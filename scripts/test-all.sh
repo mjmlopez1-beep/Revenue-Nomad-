@@ -199,6 +199,8 @@ run place npx tsx scripts/test-place.mts
 # One suite a size: both in one took 14 minutes, and CI stops a suite at 15.
 run back env PORT="$PORT" WIDTHS=1440 npx tsx scripts/test-back.mts
 run back-phone env PORT="$PORT" WIDTHS=390 npx tsx scripts/test-back.mts
+# Rows on People and Seats, and the Full table (scripts/test-explore-rows.mts): the company's name opens the company and the row the person; Back from Full table is Companies at 1440 and 390; a price never sits over a long name; a header's click always does what it says. Starts its own server on made-up members.
+run explore-rows env PORT="$PORT" npx tsx scripts/test-explore-rows.mts
 # The copy guard (scripts/test-copy.mts): member-facing strings with no em dash, no "AI" in the app's own words, "Claude" only where a member connects their own, "Merlin" speaking (not "Revenue Nomad" or "we"), no LinkedIn on the public pages, and the Phase 2 rewrites. Reads the source, in process.
 run copy npx tsx scripts/test-copy.mts
 # Pods (lib/pods, app/post/pods, scripts/test-pods.mts): one ideal client, up to 8 people, names only when both sides said yes, never an email or a phone, California and abroad names hidden, a locked company described on Free, only real counts, smooth curves. In process on a made-up seed, with RN_PODS=1 and RN_POD_REACH=1.

@@ -16,6 +16,13 @@ export interface SortCol<T> {
   kind?: SortKind;
   /** The value the row shows in this column, or null when it is blank, locked or hidden. Default: row[key]. */
   get?: (row: T) => SortVal;
+  /**
+   * The rows with no value, in order among themselves (lowest first), where the cells read differently ("Unlock", "+ Add", a dash).
+   * They stay after every value both ways; the second click turns only their own order around.
+   */
+  blank?: (row: T) => number;
+  /** The order in the column's own words for the "Sort" line, where "A to Z" or "High to low" says nothing ("on file first"). */
+  says?: Record<SortDir, string>;
   /** The header's words, for the "Sort" menu's line ("Rate, high to low"). */
   label?: string;
 }
@@ -95,9 +102,10 @@ const getterOf = <T,>(col: SortCol<T>) => col.get ?? ((r: T) => (r as Record<str
 export function sortByCol<T>(rows: readonly T[], col: SortCol<T>, dir: SortDir): T[] {
   const get = getterOf(col);
   const kind = col.kind ?? "text";
+  const turn = dir === firstDir(kind) ? 1 : -1;
   return rows
-    .map((r, n) => ({ r, n, v: get(r) }))
-    .sort((a, b) => compareSort(a.v, b.v, kind, dir) || a.n - b.n)
+    .map((r, n) => ({ r, n, v: get(r), blank: col.blank && sortValue(get(r), kind) === null ? col.blank(r) * turn : 0 }))
+    .sort((a, b) => compareSort(a.v, b.v, kind, dir) || a.blank - b.blank || a.n - b.n)
     .map((x) => x.r);
 }
 
@@ -155,6 +163,6 @@ export function sorterOf<T>(rows: readonly T[], columns: readonly SortCol<T>[], 
     clear: () => store.set(null),
     can: (k) => !!colOf(k),
     ariaOf: (k) => (live && live.key === k ? (live.dir === "asc" ? "ascending" : "descending") : undefined),
-    words: col && live ? `${col.label ?? col.key}, ${dirWords(col.kind, live.dir).toLowerCase()}` : null,
+    words: col && live ? `${col.label ?? col.key}, ${col.says?.[live.dir] ?? dirWords(col.kind, live.dir).toLowerCase()}` : null,
   };
 }
