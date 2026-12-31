@@ -21,7 +21,7 @@ const total = 160;
 // 19 and 24 share no factor: every pair comes once in 456.
 const cos = Array.from({ length: total }, (_, k) => ({ id: `c_${k}`, name: `${A[k % A.length]} ${B[k % B.length]}`, k }));
 const role = (t: string, f: string, d: number, more = {}) => ({ t, u: `https://jobs.example/${encodeURIComponent(t)}/${d}`, s: dago(d), f, ...more });
-const careerRoles: Record<string, unknown> = {}, arrivals: unknown[] = [], departures: unknown[] = [], eng: unknown[] = [], csv: unknown[] = [];
+const careerRoles: Record<string, unknown> = {}, scanned: Record<string, unknown> = {}, arrivals: unknown[] = [], departures: unknown[] = [], eng: unknown[] = [], csv: unknown[] = [];
 const FIRST = ["Renee", "Marcus", "Dana", "Vera", "Quinn", "Rowan", "Avery", "Sage"], LAST = ["Oduya", "Bell", "Whitfield", "Tran", "Hale", "Moreno", "Silva", "Brooks"];
 const know = (c: { name: string; k: number }, t = "VP Marketing") => csv.push({ n: `${FIRST[c.k % 8]} ${LAST[Math.floor(c.k / 8) % 8]}`, c: c.name, t, e: `p${c.k}@people.example` });
 let e = 0;
@@ -32,7 +32,7 @@ cos.forEach((c) => {
   if (c.k >= N) return;
   const d = 1 + (c.k * 3) % 26;
   switch (c.k % 7) {
-    case 0: eng.push({ id: `o_${c.k}`, companyId: c.id, verified: false, fields: { source: "Job posting", function: "RevOps", role: c.k % 2 ? "Fractional Head of RevOps" : "Fractional VP of RevOps", type: "Fractional", status: "Open role", opened: dago(d) }, opened: dago(d), posted: dago(d) }); break;
+    case 0: eng.push({ id: `o_${c.k}`, companyId: c.id, verified: false, fields: { source: "Job posting", function: "RevOps", role: c.k % 2 ? "Fractional Head of RevOps" : "Fractional VP of RevOps", type: "Fractional", status: "Open role" } }); scanned[`k_${c.k}`] = { engagementId: `o_${c.k}`, companyId: c.id, firstSeen: ago(d), lastSeen: ago(0.2), closedAt: null, url: `https://jobs.example/o_${c.k}`, source: "board", postedAt: c.k % 2 ? ago(d + 1) : null }; break;
     case 1: careerRoles[c.id] = { at: ago(1), roles: [role(["VP of Sales", "Chief Revenue Officer", "Head of Sales", "VP of RevOps"][Math.floor(c.k / 7) % 4], Math.floor(c.k / 7) % 4 === 3 ? "RevOps" : "Sales", d, { l: 1 })] }; break;
     case 2: arrivals.push({ companyId: c.id, fn: ["Sales", "Executive", "Marketing"][Math.floor(c.k / 7) % 3], kind: "full-time", level: "VP", at: ago(d) }); break;
     case 3: careerRoles[c.id] = { at: ago(1), roles: [role("HubSpot to Salesforce Migration Analyst", "RevOps", d), role("Salesforce Administrator, CRM Migration", "RevOps", d + 1)] }; break;
@@ -48,7 +48,7 @@ writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: ago(3
   companies: cos.map((c) => ({ id: c.id, fields: { name: c.name, website: `${c.id.slice(2)}-co.example`, industry: IND[c.k % 5], employees: SIZE[c.k % 3], revenue: "$5M–$20M", hq: HQ[c.k % 7] } })), engagements: eng, contacts: [] }));
 writeFileSync(path.join(dir, "intel.json"), JSON.stringify({ ledger: [], values: {}, unlocks: {}, seen: { m_pro: ago(1), m_free: ago(1) },
   profiles: { m_pro: { function: "RevOps", title: "Fractional VP of RevOps", onboarded: true, icp }, m_free: { function: "RevOps", title: "Fractional VP of RevOps", onboarded: true, icp } },
-  careerRoles, leaders: {}, leaderArrivals: arrivals, leaderDepartures: departures, paths: { m_pro: { csv: { at: ago(1), skipped: 0, rows: csv } }, m_free: { csv: { at: ago(1), skipped: 0, rows: csv.slice(0, 3) } } },
+  scan: { lastRunAt: ago(0.2), sources: [], roles: scanned }, careerRoles, leaders: {}, leaderArrivals: arrivals, leaderDepartures: departures, paths: { m_pro: { csv: { at: ago(1), skipped: 0, rows: csv } }, m_free: { csv: { at: ago(1), skipped: 0, rows: csv.slice(0, 3) } } },
   billing: { members: { m_pro: { proUntil: new Date(NOW + 20 * DAY).toISOString(), interval: "month", paidSince: ago(40), subscriptionId: "sub_pro" }, m_free: { trialStartedAt: ago(30), trialEndsAt: ago(16) } }, events: [], payments: [], ended: [] } }));
 const PORT = 6000 + Math.floor(Math.random() * 1500), BASE = `http://localhost:${PORT}`;
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(RN_|STRIPE_|GOOGLE_|DATABASE|RESEND_)/.test(k)));
@@ -88,6 +88,11 @@ try {
     await page.locator('.cg3-sigs button[aria-pressed]').first().click();
     await till(async () => (await page.locator(".cg3-body [data-sig]").count()) > sys);
 
+    const order = () => page.locator(".cg3-body [data-row]").evaluateAll((xs) => xs.map((x) => [x.getAttribute("data-row"), x.getAttribute("data-sig")] as [string, string]));
+    const cards = [((await page.locator("[data-hero]").getAttribute("data-hero")) ?? "") as string, ...(await order()).map((x) => x[0])];
+    const kinds = [await page.locator("[data-hero]").getAttribute("data-sig"), ...(await order()).map((x) => x[1])].slice(0, 9);
+    check("the first screen: never three of a kind in a row", kinds.length === 9 && new Set(kinds).size > 2 && kinds.every((k, i) => i < 2 || k !== kinds[i - 1] || k !== kinds[i - 2]), kinds);
+
     const first = await page.locator("[data-hero]").getAttribute("data-hero");
     await page.locator(".cg3-hero .cg3-ln").click();
     check("Not now: the company goes, and the count with it", await till(async () => (await page.locator("[data-hero]").getAttribute("data-hero")) !== first && (await num(page, '.cg3-tabs [data-tab="opps"]')) === n - 1));
@@ -96,6 +101,8 @@ try {
 
     await page.locator(".cg3-face button").nth(1).click();
     check("Table: a row a company, 50 at a time", await till(async () => (await page.locator(".cg3-tw tbody tr").count()) >= Math.min(50, n)));
+    check("  in the cards' order", (await order()).slice(0, 20).map((x) => x[0]).join() === cards.slice(0, 20).join(), [(await order()).slice(0, 6), cards.slice(0, 6)]);
+    check("  every row that says a role is open has its day", await page.locator(".cg3-tw tbody tr").evaluateAll((xs) => { const r = xs.filter((x) => /^Hiring an? fractional/.test(x.children[1].textContent ?? "")); return r.length > 3 && r.every((x) => /^[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?$/.test(x.children[2].textContent ?? "")); }));
     check("  the page itself never scrolls sideways", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.locator(".cg3-tw th button", { hasText: "Date" }).click();
     check("  a heading sorts the whole tab", await till(async () => (await page.locator('.cg3-tw th[aria-sort="descending"]').textContent())!.includes("Date")));
@@ -137,6 +144,10 @@ try {
     const text = (await page.locator(".cg3").textContent()) ?? "";
     const opened = await page.locator("[data-co-act=draft]").count();
     check("Free: the same page, its chips and its cards, with names hidden", (await page.locator(".cg3-sigs [data-sig]").count()) > 1 && (await page.locator(".cg3-card").count()) > 3 && opened < 6 && names.filter((x) => text.includes(x)).length <= opened, { opened });
+    const unlocks = page.locator("[data-co-act=open], .cg3-body button[aria-haspopup=dialog]");
+    check("  a locked one says Unlock company, and no price", (await unlocks.count()) > 3 && (await unlocks.allTextContents()).every((x) => x === "Unlock company") && !/\d+ credits/.test(text));
+    await page.locator(".cg3-face button").nth(1).click();
+    check("  and Unlock in the table", await till(async () => (await unlocks.count()) > 3 && (await unlocks.allTextContents()).every((x) => x === "Unlock")));
     await ctx.close();
   }
   {

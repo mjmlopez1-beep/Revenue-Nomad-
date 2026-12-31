@@ -176,7 +176,7 @@ async function main() {
     check("...two in one function are one sign, the longest search", two.length === 1 && two[0].title === "VP of Marketing", two);
     const sig = { ...two[0], at: new Date(two[0].atMs).toISOString(), engagementId: null, co: { industry: "SaaS", employees: "51\u2013200" }, hiredFns: [] } as never;
     const p = { memberId: "m", fn: "Marketing", icp: null, any: true, before: [] };
-    check("...and it reaches only a member who has the new lists", MT.matchWhy(sig, p as never) === null && /^A Marketing leader search still open/.test(MT.matchWhy(sig, { ...p, work: true } as never) ?? ""), [MT.matchWhy(sig, { ...p, work: true } as never)]);
+    check("...and it reaches only a member who has the new lists", MT.matchWhy(sig, p as never) === null && /^Still hiring a Marketing leader/.test(MT.matchWhy(sig, { ...p, work: true } as never) ?? ""), [MT.matchWhy(sig, { ...p, work: true } as never)]);
     if (was === undefined) delete process.env.RN_NEED;
     else process.env.RN_NEED = was;
   }

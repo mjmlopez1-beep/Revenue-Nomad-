@@ -294,9 +294,9 @@ console.log("\nA CEO, a head of client services, a chief partner officer: told o
   check("read again the same way: told once", (await reads("c_late", 10, FIN, ["Marcus Bell", "Chief of Staff"])) === gone);
   const rows = S.detectSignals(sd, await t.loadState(), t0 - 30 * DAY, t0 + 5000).filter((x) => x.companyId === "c_late" && x.kind === "departure");
   const said = rows.map((x) => P.signalWords({ ...x, co: { name: "Fernhill Data" } } as never, "")).sort();
-  check("its lines say CEO, and no name", said.length === 2 && /^No longer lists the CEO it listed /.test(said[0]) && /^No longer lists the Partnerships leader it listed /.test(said[1]) && !/Tran|Oduya/.test(JSON.stringify(await t.loadState().then((x) => x.leaderDepartures))), said);
+  check("its lines say CEO, and no name", said.length === 2 && said[0] === "No longer lists its CEO" && /^No longer lists the Partnerships leader it listed /.test(said[1]) && !/Tran|Oduya/.test(JSON.stringify(await t.loadState().then((x) => x.leaderDepartures))), said);
   const { sigHead } = await import("../app/post/ui3/companies/words");
-  check("and the Companies page's words", rows.map((x) => sigHead({ kind: "departure", line: "", at: x.at, say: P.factsSaid(x as never) } as never)).sort().join() === "No longer lists a CEO,No longer lists a Partnerships leader", rows.map((x) => P.factsSaid(x as never)));
+  check("and the Companies page's words", rows.map((x) => sigHead({ kind: "departure", line: "", at: x.at, say: P.factsSaid(x as never) } as never)).sort().join() === "No longer lists a Partnerships leader,No longer lists its CEO", rows.map((x) => P.factsSaid(x as never)));
   check("a new CEO on the page: the news that there is none goes", (await reads("c_late", 2, ["Quinn Hale", "CEO"], FIN)) === "Partnerships C-level");
   await reads("c_two", 40, CEO, FIN, CLI);
   check("another CEO in their place, another head of clients: nobody is gone", (await reads("c_two", 3, ["Quinn Hale", "CEO"], FIN, ["Avery Moreno", "VP Client Experience"])) === "");

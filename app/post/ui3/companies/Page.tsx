@@ -12,8 +12,8 @@ import { failedBusy } from "../../../ui/netGuard";
 import { useToast } from "../../../ui/shared";
 import { FUNCTIONS } from "@/lib/tableFields";
 import { HIRE_KINDS, fracHires } from "@/lib/fracHires";
-import { CAPPED_SHORT, OPEN_EMPTY, cappedCount } from "@/lib/priceWords";
-import { hireSay, titleInLine } from "@/lib/roleWork";
+import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import { hireSay } from "@/lib/roleWork";
 import { withCommas } from "@/lib/withCommas";
 import { ui3Action } from "@/lib/ui3";
 import { useApp } from "../../shell/pages";
@@ -21,10 +21,10 @@ import { Anchored, useUi } from "../../ui";
 import { openPlans } from "../../Billing";
 import { SaveViewSheet } from "../../Hunt";
 import { store } from "../../hooks";
-import { freeCompanyNow, proOpensUsed } from "../../display";
+import { proOpensUsed } from "../../display";
 import { markOpened, useFlashRow } from "../../keepOpened";
-import { LockedPairCell, OPEN_FOR, lockedPairOn } from "../../LockedPair";
-import { EMPTY_FILTERS, absolutePlace, countryOf, criteriaOf, openSince, regionOf, rowsFor, shown, type Filters } from "../../model";
+import { LockedPairCell, lockedPairOn } from "../../LockedPair";
+import { EMPTY_FILTERS, absolutePlace, countryOf, criteriaOf, regionOf, rowsFor, shown, type Filters } from "../../model";
 import { loadPaths } from "../../network/usePaths";
 import { usePipeline, useTargetIds } from "../../pipelineStore";
 import { COMPANY_COLUMNS } from "../../workbench/columns";
@@ -38,7 +38,7 @@ import { NextStepSheet } from "../NextStep";
 import { Av, CoLogo, Wait, ownClick } from "../parts";
 import { useRecord } from "../recordStore";
 import { askedCoView, onTargetsMode, takeCoView } from "../targetsMode";
-import { targetsAsk, type HiredAsk, type TargetsAsk, type TRow } from "../targetsModel";
+import { rowDay, targetsAsk, type HiredAsk, type TargetsAsk, type TRow } from "../targetsModel";
 import { useTargetsPages } from "../targetsPages";
 import { KNOWS, coFilters, narrows, sigOf, SIGS, type CoChoices, type CoFilters, type Order, type Sig } from "./filters";
 import { ASK_FRACTIONAL, CO_TABS, HEADS, KNOW_SAY, LAST_SAY, NO_SIG, SIG_SAY, SORT_SAY, W, aAn, emptySay, hiredLine, hiredSay, repeatHead, sigHead, type CoTab } from "./words";
@@ -72,16 +72,16 @@ function saysOf(r: TRow, tab: CoTab): Says {
   const h = fracHires(r.i.c);
   if (tab === "friendly" && h.n) return { head: hiredSay(h.n), sig: null, day: null, frac: false, line: hiredLine(h) };
   const sig = r.sig ?? sigOf(r.hire, r.said, false);
-  if (r.hire && r.role) {
-    // "3 Sales roles": a team being hired, never one job.
-    const team = /^(\d+) .+ roles$/.exec(r.role.title);
-    const say = team ? r.role.title : hireSay(r.role.title, r.role.work, (t) => aAn(t).split(" ")[0]);
-    return { head: `Hiring ${say}`, sig: "hiring", day: openSince(r.role.e), frac: !team && /fractional/i.test(`${r.role.title} ${r.role.work ?? ""}`), line: null };
-  }
-  if (r.said) return { head: sigHead(r.said), sig, day: r.said.at ?? null, frac: false, line: null };
+  // The day the table shows is the one it sorts by (filters.ts dayOf).
+  const day = rowDay(r) || null;
+  // "3 Sales roles": a team being hired, never one job.
+  const team = r.role ? /^(\d+) .+ roles$/.test(r.role.title) : false;
+  const hiring = !r.role ? null : `Hiring ${team ? r.role.title : hireSay(r.role.title, r.role.work, (t) => aAn(t).split(" ")[0])}`;
+  if (r.hire && r.role) return { head: hiring, sig: "hiring", day, frac: !team && /fractional/i.test(`${r.role.title} ${r.role.work ?? ""}`), line: null };
+  if (r.said) return { head: sigHead(r.said), sig, day, frac: false, line: null };
   // Only somebody the member knows who is there now, by the way in Merlin has.
-  if (sig === "fit") return { head: r.ways?.at ? W.fits : r.role ? `Hiring ${aAn(titleInLine(r.role.title))}` : W.fitOnly, sig, day: null, frac: false, line: null };
-  if (r.role && !/^\d+ /.test(r.role.title)) return { head: `Hiring ${aAn(titleInLine(r.role.title))}`, sig: null, day: openSince(r.role.e), frac: false, line: null };
+  if (sig === "fit") return { head: r.ways?.at ? W.fits : hiring ?? W.fitOnly, sig, day, frac: false, line: null };
+  if (hiring) return { head: hiring, sig: null, day, frac: false, line: null };
   if (h.n) return { head: hiredSay(h.n), sig: null, day: null, frac: false, line: null };
   return { head: null, sig: null, day: null, frac: false, line: null };
 }
@@ -137,8 +137,9 @@ function CoButton({ r, tab, acts, short, className = "cg3-btn" }: { r: TRow; tab
       setBusy(false);
     }
   };
+  const unlock = short ? W.unlockShort : W.unlock;
   if (i.c.hidden && !i.c.empty) {
-    if (lockedPairOn(c.me, !!ui.fitsLocked?.(i.c.id))) return <LockedPairCell id={i.c.id} className={className} label={OPEN_FOR} />;
+    if (lockedPairOn(c.me, !!ui.fitsLocked?.(i.c.id))) return <LockedPairCell id={i.c.id} className={className} label={unlock} />;
     if (proOpensUsed(c.me))
       return (
         <button type="button" className={className} disabled title={cappedCount(c.me.proOpens?.of)} aria-label={cappedCount(c.me.proOpens?.of)} data-capped>
@@ -147,10 +148,9 @@ function CoButton({ r, tab, acts, short, className = "cg3-btn" }: { r: TRow; tab
       );
   }
   if (i.c.hidden) {
-    const l = i.c.empty ? OPEN_EMPTY : freeCompanyNow(c.me) ? "Open free" : OPEN_FOR;
     return (
-      <button type="button" className={className} disabled={busy} aria-busy={busy || undefined} aria-label={`${l}: ${name}`} onClick={() => void openIt()} data-co-act="open">
-        {l}
+      <button type="button" className={className} disabled={busy} aria-busy={busy || undefined} aria-label={`${unlock}: ${name}`} onClick={() => void openIt()} data-co-act="open">
+        {unlock}
       </button>
     );
   }

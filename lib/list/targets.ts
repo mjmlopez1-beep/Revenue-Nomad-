@@ -19,12 +19,12 @@ import type { CompanyRec, Me } from "../tableTypes";
 import { countedFn, hiringFit, hiringRole } from "../countRules";
 import { ownCompanyIds } from "../matchRules";
 import { raisedWithin } from "../funding/types";
-import { coFitFacts, deriveAll, icpEmpty, icpKeyOf, icpMatch, isFirm, openSince, type CoInfo } from "@/app/post/model";
+import { coFitFacts, deriveAll, icpEmpty, icpKeyOf, icpMatch, isFirm, openSince, roleDay, type CoInfo } from "@/app/post/model";
 import { EMPTY_ORDER, fitOrder, practiceFit } from "../idealClient";
 import { freshIso, isGoodFit, isWarm, openRole } from "@/app/post/ui3/model";
 import { hiredPass, startMs, type QF, type TabK, type TargetsAsk, type TargetsCounts } from "@/app/post/ui3/targetsModel";
 import { fracHires } from "../fracHires";
-import { byOrder, choicesOf, coFactsOf, dayOf, passesFacts, SIGS, sigOf, type CoChoices, type Sig } from "@/app/post/ui3/companies/filters";
+import { byOrder, choicesOf, coFactsOf, dayOf, mixed, passesFacts, SIGS, sigOf, type CoChoices, type Sig } from "@/app/post/ui3/companies/filters";
 import type { RadarSigView } from "../radar/types";
 import type { WarmRow } from "../paths/types";
 import { rankSteps } from "./names";
@@ -127,8 +127,8 @@ function fitsOf(me: Me): Fits {
   while (fitsFor.size > PRACTICES) fitsFor.delete(fitsFor.keys().next().value!);
   return f;
 }
-/** The open role a company has for a function: whether, whether it is one of the function's leaders', and since when. Kept for the hour. */
-type Role = { hour: number; mine: boolean; since: string | null } | { hour: number; mine: null };
+/** The open role a company has for a function: whether, whether it is one of the function's leaders', since when, and the day a list shows for it. Kept for the hour. */
+type Role = { hour: number; mine: boolean; since: string | null; day: string | null } | { hour: number; mine: null };
 const roles = new WeakMap<CoInfo, Map<string, Role>>();
 function roleOf(i: CoInfo, fn: string | null, hour: number): Role {
   let by = roles.get(i);
@@ -137,7 +137,7 @@ function roleOf(i: CoInfo, fn: string | null, hour: number): Role {
   let r = by.get(k);
   if (!r || r.hour !== hour) {
     const o = openRole(i, fn);
-    by.set(k, (r = o ? { hour, mine: o.mine, since: openSince(o.e) ?? null } : { hour, mine: null }));
+    by.set(k, (r = o ? { hour, mine: o.mine, since: openSince(o.e) ?? null, day: roleDay(o.e) } : { hour, mine: null }));
   }
   return r;
 }
@@ -423,14 +423,14 @@ export function listAsk(l: MemberList, me: Me, a: TargetsAsk, nowMs = Date.now()
   if (f?.sort) {
     const turn = f.rev ? -1 : 1;
     const days = new Map<number, string>();
-    const since = (k: number) => ((r) => (r.mine === null ? null : r.since))(roleOf(deriveAll([companies[k]])[0], fn, l.hour));
-    if (f.sort === "date") for (const k of rows) days.set(k, dayOf(hires(marks[k]), hires(marks[k]) ? since(k) : null, said(k)));
+    const since = (k: number) => ((r) => (r.mine === null ? null : r.day))(roleOf(deriveAll([companies[k]])[0], fn, l.hour));
+    if (f.sort === "date") for (const k of rows) days.set(k, dayOf({ hire: hires(marks[k]), since: since(k), said: said(k), fits: isOpp(marks[k]) && !!l.x.counts?.[companies[k].id]?.at }));
     const by =
       f.sort === "fit" ? (x: number, y: number) => turn * (l.order[y] - l.order[x])
       : f.sort === "name" ? (x: number, y: number) => turn * companies[x].name.localeCompare(companies[y].name)
       : byOrder<number>(f.sort, !!f.rev, { day: (k) => days.get(k)!, facts: (k) => coFactsOf(companies[k]) })!;
     rows = Uint32Array.from(Array.from(rows).sort(by));
-  }
+  } else if (f && a.tab === "opps" && !f.sig) rows = Uint32Array.from(mixed(Array.from(rows), sig, (k) => l.order[k]));
   const sigs = f && (Object.fromEntries(SIGS.map((k) => [k, 0])) as Record<Sig, number>);
   if (sigs)
     for (const k of base) {

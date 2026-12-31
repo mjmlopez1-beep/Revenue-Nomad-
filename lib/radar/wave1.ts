@@ -983,7 +983,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
     const merged = deal.kind === "add-on" || deal.kind === "merger" || (deal.brands ?? 0) >= 2;
     const search = stale?.r ?? salesSearch;
     if (search || merged) {
-      const dealWords = deal.kind === "platform" ? "was bought by a PE firm" : deal.kind === "add-on" ? "made a PE add-on acquisition" : "merged with another company";
+      const dealWords = deal.kind === "platform" ? "was acquired by a private equity firm" : deal.kind === "add-on" ? "made a PE add-on acquisition" : "merged with another company";
       const and = merged ? "now runs two companies' systems" : stale ? "its sales leader search has not closed" : "has a sales leader search open";
       parts.push({ path: "pe-deal", high: true, say: `${dealWords} (${dayWords(deal.on)}) and ${and}`, short: `PE deal on ${dayWords(deal.on)}, ${merged ? "two companies' systems to bring together" : "a sales leader search open"}`, ms: Math.max(noon(deal.on), search ? dayBy(search.s) : 0), src: deal.src === "portfolio" ? "the investor's portfolio page" : "their newsroom" });
     }
@@ -1267,7 +1267,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
     const r = raiseIn(days);
     if (r) return { say: `raised in ${monthOnly(raiseDay(r))}`, ms: Date.parse(r.at) };
     const d = deals.filter((x) => (x.kind === "platform" || x.kind === "take-private") && daysAgo(x.on, nowMs) <= days).pop();
-    if (d) return { say: d.kind === "take-private" ? `was taken private (${dayWords(d.on)})` : `was bought by a PE firm (${dayWords(d.on)})`, ms: noon(d.on) };
+    if (d) return { say: d.kind === "take-private" ? `was taken private (${dayWords(d.on)})` : `was acquired by a private equity firm (${dayWords(d.on)})`, ms: noon(d.on) };
     if (own?.status === "live" && own.value === "PE-backed" && ago(own.at) <= days) return { say: `became PE-backed (${dayWords(own.at)})`, ms: Date.parse(own.at) };
     return null;
   };

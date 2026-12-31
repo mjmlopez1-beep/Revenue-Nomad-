@@ -13,8 +13,8 @@ import { raisedWithin } from "@/lib/funding/types";
 import { HIRE_KINDS, fracHires, hiredLike, type HireKind } from "@/lib/fracHires";
 import { FUNCTIONS } from "@/lib/tableFields";
 import type { RadarSigView } from "@/lib/radar/types";
-import { coFitFacts, icpFitCount, isFirm, openSince, type CoInfo } from "../model";
-import { byOrder, choicesOf, coFactsOf, coFilters, dayOf, narrows, passesFacts, sigOf, SIGS, type CoChoices, type CoFilters, type Sig } from "./companies/filters";
+import { coFitFacts, icpFitCount, isFirm, roleDay, type CoInfo } from "../model";
+import { byOrder, choicesOf, coFactsOf, coFilters, dayOf, mixed, narrows, passesFacts, sigOf, SIGS, type CoChoices, type CoFilters, type Sig } from "./companies/filters";
 import { fit7, isGoodFit, isWarm, numWord, openRole, type Fit7, type OpenRole } from "./model";
 
 export interface TRow {
@@ -329,12 +329,12 @@ export function targetsList(l: TargetLists, a: TargetsAsk, nowMs = Date.now()) {
       : f.sort === "name" ? (x: TRow, y: TRow) => turn * x.i.c.name.localeCompare(y.i.c.name)
       : byOrder<TRow>(f.sort, !!f.rev, { day: rowDay, facts: (r) => coFactsOf(r.i.c) })!;
     rows = [...rows].sort(by);
-  }
+  } else if (f && a.tab === "opps" && !f.sig) rows = mixed(rows, rowSig, (r) => r.fit.order);
   return { base: xs, rows };
 }
 /** The kind of signal a row's card is about, and its day. */
 export const rowSig = (r: TRow): Sig | null => sigOf(r.hire, r.said, TAB_HAS.opps(r));
-export const rowDay = (r: Pick<TRow, "hire" | "said" | "role">): string => dayOf(r.hire, r.role && openSince(r.role.e), r.said);
+export const rowDay = (r: TRow): string => dayOf({ hire: r.hire, since: r.role && roleDay(r.role.e), said: r.said, fits: !!r.ways?.at && TAB_HAS.opps(r) });
 
 /** Every number the page shows, on every company (never only the rows on screen). */
 export interface TargetsCounts {

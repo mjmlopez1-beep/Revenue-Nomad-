@@ -42,6 +42,9 @@ export const W = {
   write: "Write a note",
   writeShort: "Write",
   view: "View company",
+  /** A locked company: what it used is said after it opens, never before (owner, Dec 31, 2026). */
+  unlock: "Unlock company",
+  unlockShort: "Unlock",
   notNow: "Not now",
   repeat: "Repeat hires",
   fn: "Function",
@@ -119,7 +122,7 @@ export function sigHead(g: RadarSigView, nowMs = Date.now()): string {
     case "rehire":
       return !s.fn || !g.at ? line : just(g.at, nowMs) ? `Fractional ${s.fn} role just ended` : `Fractional ${s.fn} role ended in ${monthIn(g.at, nowMs)}`;
     case "departure":
-      return who ? `No longer lists ${aAn(who)}` : line;
+      return who === "CEO" ? "No longer lists its CEO" : who ? `No longer lists ${aAn(who)}` : line;
     case "gap":
       return s.fn ? `No ${low(s.fn)} leader listed` : line;
     case "seat-need":

@@ -330,7 +330,7 @@ export function matchWhy(sig: RawSignal, p: RadarProfile, nowMs = Date.now()): s
     default: {
       // The first wave (lib/radar/wave1.ts): only for a function it names, never where a fractional in it is active now.
       if (!sig.w || !(sig.w.per[p.fn] ?? sig.w.per["*"]) || activeHere) return null;
-      if (sig.kind === "stale-seat" && sig.fn !== "Sales") return p.work ? `A ${sig.fn} leader search still open${where}` : null;
+      if (sig.kind === "stale-seat" && sig.fn !== "Sales") return p.work ? `Still hiring ${/^[AEIOU]/.test(sig.fn ?? "") ? "an" : "a"} ${sig.fn} leader${where}` : null;
       return `${WAVE_WHY[sig.kind as WaveKind]}${where}`;
     }
   }

@@ -97,8 +97,55 @@ export function passesFacts(f: CoFilters, x: CoFacts, way: boolean, at: number):
   if (f.place && !f.place.includes(x.region ?? "") && !f.place.includes(x.country ?? "")) return false;
   return !f.know || (f.know === "none" ? !way : !!(at & (f.know === "frac" ? AT_SEAT : AT_WORK | AT_SEAT)));
 }
-/** The day of what the card is about (YYYY-MM-DD), for the order by date. Never the day Merlin first saw something. */
-export const dayOf = (role: boolean, since: string | null | undefined, said: Pick<RadarSigView, "at"> | null | undefined): string => ((role ? since : said?.at) ?? "").slice(0, 10);
+/**
+ * The day of what the card is about (YYYY-MM-DD, "" for none), on the row and for the order by date: its open role's day (the member's
+ * own function first), else its signal's. `fits`: the card says who they know there, and nothing dated.
+ */
+export const dayOf = (x: { hire: boolean; since: string | null | undefined; said: Pick<RadarSigView, "at"> | null | undefined; fits: boolean }): string =>
+  ((x.hire ? x.since : x.said ? x.said.at : x.fits ? null : x.since) ?? "").slice(0, 10);
+
+/** Fits this near each other are as good as one another: the same band, and at most one fact apart (lib/idealClient.ts fitOrder). */
+export const CLOSE_FIT = 150;
+/** Of one kind of signal in a row, while another kind is close behind. */
+export const IN_A_ROW = 2;
+/**
+ * Best fit first, without a screen of one kind: after two of a kind the best of another kind goes next, when its fit is close. The first
+ * with something dated leads, a fit alone only when there is nothing else (the big card). The same rows, each once, in one order for the
+ * cards and the table. `xs` comes best first.
+ */
+export function mixed<T>(xs: readonly T[], sig: (x: T) => Sig | null, fit: (x: T) => number): T[] {
+  const lines = new Map<Sig | null, { of: number[]; at: number }>();
+  xs.forEach((x, k) => {
+    const s = sig(x);
+    const l = lines.get(s);
+    if (l) l.of.push(k);
+    else lines.set(s, { of: [k], at: 0 });
+  });
+  const first = xs.findIndex((x) => ((s) => !!s && s !== "fit")(sig(x)));
+  const out: T[] = [];
+  let last: Sig | null | undefined;
+  let run = 0;
+  const take = (s: Sig | null) => {
+    const l = lines.get(s)!;
+    out.push(xs[l.of[l.at++]]);
+    if (l.at === l.of.length) lines.delete(s);
+    run = s === last ? run + 1 : 1;
+    last = s;
+  };
+  if (first >= 0) take(sig(xs[first]));
+  while (out.length < xs.length) {
+    let best: [Sig | null, number] | null = null;
+    let other: [Sig | null, number] | null = null;
+    for (const [s, l] of lines) {
+      const k = l.of[l.at];
+      if (!best || k < best[1]) best = [s, k];
+      if (s !== last && (!other || k < other[1])) other = [s, k];
+    }
+    const swap = best![0] === last && run >= IN_A_ROW && !!other && fit(xs[best![1]]) - fit(xs[other[1]]) <= CLOSE_FIT;
+    take((swap ? other! : best!)[0]);
+  }
+  return out;
+}
 
 const placeSay = (x: CoFacts) => x.region ?? x.country;
 /** An order's test on what two companies have, or null for one the caller knows (fit, name). What is not on file comes last, either way round. */
