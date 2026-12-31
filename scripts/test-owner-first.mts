@@ -4,7 +4,7 @@
  *   npx tsx scripts/test-owner-first.mts      exits 1 on any failure
  *   OWNER_PORT=4920 OWNER_PAGES=1 npx tsx scripts/test-owner-first.mts     the same and part 6, in a browser (after npm run build)
  *
- *   1   who gets them: the owner alone, on their own pages; no link, header, cookie or "See what members see" opens them
+ *   1   who gets them: the owner and the test members the owner made (Admin, Test members), on their own pages, each their own; no link, header, cookie or "See what members see" opens them
  *   2   everything else as with the switches off, to the letter: Home, the bell, companies' records, the connector, the morning
  *       email, another admin and a member (three processes on the same made-up world: off, owner, and on for everyone)
  *   3   the owner's change and another member's at the same moment: each by their own rules
@@ -59,6 +59,9 @@ const set = (o: Record<string, string>) => (Object.assign(process.env, o), resta
 const all3 = (v: string | null) => (SWITCHES.forEach((k) => (v === null ? delete process.env[k] : (process.env[k] = v))), restarted());
 const OWNER = { token: PTOK.DAY, id: PID.DAY };
 const ADMIN = { token: PTOK.PASSED, id: PID.PASSED };
+/** Made in Admin, Test members: one by the owner, one by the other admin. */
+const TEST = { token: "tok-pipe-test-of-owner", id: "mem_pipe_testowner" };
+const TESTA = { token: "tok-pipe-test-of-admin", id: "mem_pipe_testadmin" };
 const MEMBER = { token: PTOK.VERA, id: PID.VERA };
 const ADMINS = "pipe-day@example.com, pipe-passed@example.com";
 const NY = "America/New_York";
@@ -69,7 +72,14 @@ function world(more?: (state: Any) => void): string {
   writePipeWorld(dir, MON);
   const f = path.join(dir, "intel.json");
   const s = JSON.parse(readFileSync(f, "utf8"));
-  s.zones = Object.fromEntries([OWNER, ADMIN, MEMBER].map((m) => [m.id, NY]));
+  s.zones = Object.fromEntries([OWNER, ADMIN, MEMBER, TEST, TESTA].map((m) => [m.id, NY]));
+  // Each has the other admin's deals under ids of their own: nothing of the owner's.
+  for (const [m, by, k] of [[TEST, OWNER, "pt"], [TESTA, ADMIN, "pa"]] as const) {
+    s.members = [...(s.members ?? []), { id: m.id, name: "Avery Ashgrove", email: `test+${k}@test.invalid`, title: "Fractional CRO", token: m.token, at: new RealDate(MON - 86_400_000).toISOString(), ipHash: "test", test: { plan: "pro", by: by.id } }];
+    s.profiles[m.id] = structuredClone(s.profiles[ADMIN.id]);
+    s.billing.members[m.id] = structuredClone(s.billing.members[ADMIN.id]);
+    s.pipeline[m.id] = JSON.parse(JSON.stringify(s.pipeline[ADMIN.id]).replaceAll('"pp_', `"${k}_`));
+  }
   more?.(s);
   writeFileSync(f, JSON.stringify(s));
   return dir;
@@ -127,7 +137,7 @@ async function surfaces() {
   const out: Record<string, unknown> = {};
   /** The owner's own, by the clock: as when it is on for everyone. */
   const own: Record<string, unknown> = {};
-  for (const [who, m] of [["owner", OWNER], ["another admin", ADMIN], ["a member", MEMBER]] as const) {
+  for (const [who, m] of [["owner", OWNER], ["another admin", ADMIN], ["a member", MEMBER], ["the owner's test member", TEST], ["another admin's test member", TESTA]] as const) {
     const ctx = { member: (await T.memberForToken(m.token))!, origin: "https://post.example.com" } as never;
     out[`${who}: Home`] = await homeDay(m.token, NY);
     out[`${who}: the bell`] = [await inboxFor(m.token), await alertsFor(m.token, null)];
@@ -144,18 +154,20 @@ async function surfaces() {
   }
   const asMember = { cookie: "rn_as_member=1" };
   out["the owner as a member: Pipeline and Money"] = [await R.pipe(OWNER.token, asMember), await R.money(OWNER.token, undefined, asMember), await R.aim(OWNER.token, undefined, asMember)];
-  for (const [who, m] of [["another admin", ADMIN], ["a member", MEMBER]] as const) out[`${who}: Pipeline and Money`] = [await R.pipe(m.token), await R.money(m.token), await R.aim(m.token)];
+  for (const [who, m] of [["another admin", ADMIN], ["a member", MEMBER], ["another admin's test member", TESTA]] as const) out[`${who}: Pipeline and Money`] = [await R.pipe(m.token), await R.money(m.token), await R.aim(m.token)];
   // By the clock, with no page behind it: whose reminder rang, and what is in their bell.
   await aimTick(clock);
   const rang = async (m: { id: string }) => ((x) => [!!x.money?.[m.id]?.aim?.rang, (x.inbox?.[m.id] ?? []).filter((i) => i.id.startsWith("start:")).map((i) => i.line)])((await T.loadState()) as Any);
   out["a member: the reminder that rang"] = await rang(MEMBER);
+  out["another admin's test member: the reminder that rang"] = await rang(TESTA);
   own["the reminder that rang"] = await rang(OWNER);
+  own["the test member's reminder that rang"] = await rang(TEST);
   await runRadar({ now: new TestDate().toISOString(), force: true, origin: "https://post.example.com" });
   const mail = (yes: boolean) => mails.filter((m) => JSON.stringify(m.to).includes("pipe-day@") === yes).map((m) => [m.to, m.subject, m.text]).sort();
   out["everyone else's morning emails"] = mail(false);
   own["follow-ups in the morning email"] = mail(true).map((m) => (/FOLLOW[\s\S]*/i.exec(m[2])?.[0] ?? m[2]).replace(/https?:\S+/g, "(link)"));
   const s = await T.loadState();
-  out["what is on file for each member's deals"] = [OWNER, ADMIN, MEMBER].map((m) => s.pipeline![m.id]);
+  out["what is on file for each member's deals"] = [OWNER, ADMIN, MEMBER, TEST, TESTA].map((m) => s.pipeline![m.id]);
   writeFileSync(process.env.OWNER_OUT!, JSON.stringify({ ...out, OWN: own }));
   process.exit(0);
 }
@@ -185,7 +197,7 @@ try {
   const seen: Record<string, Record<string, unknown>> = {};
   for (const v of ["off", "owner", "1"]) {
     // The owner and a member asked to be reminded in Money, and that day has come.
-    const d = world((s) => void (s.money = Object.fromEntries([OWNER, MEMBER].map((m) => [m.id, { clients: [], aim: { months: 3, remind: "2027-01-04" } }]))));
+    const d = world((s) => void (s.money = Object.fromEntries([OWNER, MEMBER, TEST, TESTA].map((m) => [m.id, { clients: [], aim: { months: 3, remind: "2027-01-04" } }]))));
     dirs.push(d);
     const file = path.join(d, "out.json");
     const r = spawnSync(process.execPath, ["--import", "tsx", path.join(ROOT, "scripts/test-owner-first.mts")], { cwd: ROOT, env: { ...process.env, OWNER_CHILD: v, OWNER_OUT: file, RN_DATA_DIR: d }, encoding: "utf8", maxBuffer: 1 << 28 });
@@ -200,6 +212,7 @@ try {
   for (const x of Object.values(seen)) delete x.OWN;
   is("\"Remind me\" on Money rings for the owner while the switches say owner, with what to add", [owns.owner["the reminder that rang"][0], owns.owner["the reminder that rang"][1].length, owns.off["the reminder that rang"]], [true, 1, [false, []]]);
   is("...as it rings with them on for everyone", owns.owner["the reminder that rang"], owns["1"]["the reminder that rang"]);
+  is("...and for a test member the owner made, the same", [owns.owner["the test member's reminder that rang"], owns.off["the test member's reminder that rang"]], [owns["1"]["the test member's reminder that rang"], [false, []]]);
   // On for everyone, the door above took the reminder off: so the owner's own is looked for, not compared with that.
   const reminded = (v: string) => /Your reminder about Kestrel Bio/.test(String(owns[v]["follow-ups in the morning email"]));
   is("the follow-ups in the owner's morning email are their own Pipeline's: the reminder they set is there, and with the switches off it is not", [reminded("owner"), reminded("off")], [true, false]);
@@ -248,6 +261,41 @@ try {
   is("owner: the owner has the new Pipeline, its look, and Money", await three(OWNER.token), [true, true, true, 200, 200]);
   is("...a member has today's", await three(MEMBER.token), none);
   is("...another admin has today's", await three(ADMIN.token), none);
+  is("...a test member the owner made has what the owner has", await three(TEST.token), [true, true, true, 200, 200]);
+  is("...with a cookie an admin's own visit left behind too: a test member is nobody's admin", await three(TEST.token, { cookie: "rn_as_member=1" }), [true, true, true, 200, 200]);
+  is("...another admin's test member has today's", await three(TESTA.token), none);
+  {
+    const mine = async (m: { token: string }) => (await R.pipe(m.token)).body.entries.map((e: Any) => e.id).sort();
+    const [t, o] = [await mine(TEST), await mine(OWNER)];
+    check("...their deals are theirs, and the owner's are the owner's", t.length > 0 && t.every((x: string) => x.startsWith("pt_")) && o.every((x: string) => !x.startsWith("pt_")), [t, o]);
+    const had = JSON.stringify([(await T.loadState()).pipeline![OWNER.id], (await T.loadState()).money?.[OWNER.id] ?? null]);
+    const tap = await R.act(TEST.token, { type: "pipeline.remind", id: "pt_m1", day: "2027-01-11", text: "Made up" });
+    const goal = await R.money(TEST.token, { op: "setGoal", amount: "20,000" });
+    const client = await R.money(TEST.token, { op: "addClient", name: "Birchwell Software", term: { amount: "5000" } });
+    const s = await T.loadState();
+    check("...what they save is theirs alone", tap.status === 200 && goal.body?.ok && client.body?.ok && (await stored("pt_m1", TEST.id)).remind?.text === "Made up" && s.money?.[TEST.id]?.clients.length === 1 && JSON.stringify([s.pipeline![OWNER.id], s.money?.[OWNER.id] ?? null]) === had, [tap, goal.body?.say, client.body?.say]);
+    const x = await R.act(TEST.token, { type: "pipeline.remind", id: "pd_s1", day: "2027-01-11", text: "Made up" });
+    check("...and the owner's deals are not theirs to change", x.status >= 400 && !(await stored("pd_s1")).remind, x);
+    const no3 = await R.act(TESTA.token, { type: "pipeline.remind", id: "pa_m1", day: "2027-01-11", text: "Made up" });
+    check("...another admin's test member's tap is refused", no3.status >= 400 && !(await stored("pa_m1", TESTA.id)).remind && (await R.money(TESTA.token, { op: "setGoal", amount: "20,000" })).status === 404, no3);
+  }
+  {
+    // What reads real files, a real assistant or other members stays the owner's: Google Drive, "Build it with Claude or ChatGPT", the new Messages.
+    set({ RN_GDRIVE: "owner", RN_MONEY_BUILD: "owner", RN_MSG2: "owner", RN_UI3: "on", RN_COMM3: "1", RN_PIPE_START: "owner" });
+    const { driveOn } = await import("../lib/gdrive/types");
+    const { driveFor } = await import("../lib/gdrive/who");
+    const { buildFor } = await import("../lib/moneyBuild");
+    const { ownerPage } = await import("../lib/ownerFirst");
+    const { msg2On } = await import("../lib/ui3");
+    const has = async (m: { id: string; token: string }) => {
+      const me = (await T.memberForToken(m.token))!;
+      const inside = await ownerPage(new Request("https://post.example.com/", { headers: { cookie: `rn_table=${m.token}` } }), async () => [P.pipe2On(), P.moneyOn(), P.biOn(), driveOn(), P.moneyBuildOn(), msg2On()]);
+      return [...inside, buildFor(me), T.msg2For(me), driveFor({}, m.id, T.isOwner(me), Date.UTC(2027, 1, 1)), !!(await T.buildView(m.token)).me?.pipeStart];
+    };
+    is("Drive, the build with Claude and the new Messages are the owner's alone; the start pages are their test member's too", [await has(OWNER), await has(TEST), await has(TESTA), await has(ADMIN), await has(MEMBER)], [Array(10).fill(true), [true, true, true, false, false, false, false, false, false, true], Array(10).fill(false), Array(10).fill(false), Array(10).fill(false)]);
+    for (const k of ["RN_GDRIVE", "RN_MONEY_BUILD", "RN_MSG2", "RN_UI3", "RN_COMM3", "RN_PIPE_START"]) delete process.env[k];
+    restarted();
+  }
   is("...the owner has today's while they see Merlin as a member", await three(OWNER.token, { cookie: "rn_as_member=1" }), none);
   is("...and in a page that asks as a member", (await three(OWNER.token, {}, "&as=member")).slice(0, 4), none.slice(0, 4));
   is("...nobody signed in: refused as ever", [(await R.pipe(null)).status, (await R.money(null)).status, (await R.aim(null)).status], [401, 404, 404]);
@@ -340,6 +388,8 @@ try {
     is("one paid monthly: the deal has its price and how long it runs, from the day it is sent", await run(OWNER.id, a, monthly), [["proposal", 9000, null, 6], ["won", 9000, null, 6]]);
     is("one paid once: the deal has that fee", await run(OWNER.id, b, once), [["proposal", null, 15000, null], ["won", null, 15000, null]]);
     is("a price the owner typed is never replaced", (await run(OWNER.id, c, monthly, { value: { amount: 4000, per: "month" } }))[0], ["proposal", 4000, null, null]);
+    is("a test member's of the owner's: as the owner's", [await run(TEST.id, a, monthly), await run(TEST.id, b, once)], [[["proposal", 9000, null, 6], ["won", 9000, null, 6]], [["proposal", null, 15000, null], ["won", null, 15000, null]]]);
+    is("...and another admin's test member's does as today", await run(TESTA.id, a, monthly), [["proposal", 9000, null, null], ["won", 9000, null, null]]);
     is("another admin's proposal does as today: its price alone", await run(ADMIN.id, a, monthly), [["proposal", 9000, null, null], ["won", 9000, null, null]]);
     is("...and a fee paid once stays off a member's deal", (await run(MEMBER.id, a, once)).map((x) => x.slice(2)), [[null, null], [null, null]]);
     await asOwner(OWNER.id, async () => is("...even when the owner's own request is what moves it", await run(MEMBER.id, b, monthly), [["proposal", 9000, null, null], ["won", 9000, null, null]]));
@@ -347,7 +397,7 @@ try {
     is("on for everyone, a member's has both", (await run(MEMBER.id, c, monthly))[0], ["proposal", 9000, null, 6]);
     all3("owner");
     await T.tableInternals.mutate((s: Any) => {
-      for (const m of [OWNER, ADMIN, MEMBER]) s.pipeline[m.id] = structuredClone(before.pipeline[m.id]);
+      for (const m of [OWNER, ADMIN, MEMBER, TEST, TESTA]) s.pipeline[m.id] = structuredClone(before.pipeline[m.id]);
       if (before.proposals) s.proposals = structuredClone(before.proposals);
       else delete s.proposals;
     });
@@ -357,13 +407,14 @@ try {
   say("\nBy the clock, with no page behind it");
   {
     const before = structuredClone((await T.loadState()) as Any);
-    const back = () => T.tableInternals.mutate((s: Any) => void [OWNER, ADMIN].forEach((m) => (s.pipeline[m.id] = structuredClone(before.pipeline[m.id]))));
+    const back = () => T.tableInternals.mutate((s: Any) => void [OWNER, ADMIN, TEST, TESTA].forEach((m) => (s.pipeline[m.id] = structuredClone(before.pipeline[m.id]))));
     const { moneyTick } = await import("../lib/moneyStore");
     // A copy for Undo, long past its ten minutes, as a tap on the new Pipeline keeps it.
     const old = { at: new RealDate(clock - 3 * 3_600_000).toISOString(), prev: "{}" };
-    await T.tableInternals.mutate((s: Any) => void [OWNER, ADMIN].forEach((m) => (s.pipeline[m.id].entries.find((e: Any) => /_m1$/.test(e.id)).markUndo = { ...old })));
+    await T.tableInternals.mutate((s: Any) => void [OWNER, ADMIN, TEST, TESTA].forEach((m) => (s.pipeline[m.id].entries.find((e: Any) => /_m1$/.test(e.id)).markUndo = { ...old })));
     await moneyTick(clock + 3 * 3_600_000);
     is("an Undo past its minutes is deleted for the owner; another admin's waits for the daily look, as today", [!!(await stored("pd_m1")).markUndo, !!(await stored("pp_m1", ADMIN.id)).markUndo], [false, true]);
+    is("...the same for each one's test member", [!!(await stored("pt_m1", TEST.id)).markUndo, !!(await stored("pa_m1", TESTA.id)).markUndo], [false, true]);
     await back();
     // A workflow's step adds a company they closed: on the new Pipeline that deal wakes up as a target of its own.
     const { stepPipe } = await import("../lib/workflows/steps");
@@ -377,6 +428,12 @@ try {
     await back();
     all3("owner");
     is("a workflow's step adds a deal as the owner's own page would", mine, as1);
+    {
+      const { ownerRules } = await import("../lib/ownerFirst");
+      const by = async (m: { token: string }) => ownerRules((await T.memberForToken(m.token))!, async () => P.pipe2On() && P.moneyOn());
+      is("work done for a member (a workflow, a note at its time, their calendar): the owner's and their test member's by the new rules, nobody else's", await Promise.all([OWNER, TEST, TESTA, ADMIN, MEMBER].map(by)), [true, true, false, false, false]);
+      is("...even when the owner's request starts it", await asOwner(OWNER.id, () => by(TESTA)), false);
+    }
     check("a won deal of the owner's is not moved back by a workflow, and the step asks by the owner's rules", /const moved = await ownerRules\(m, async \(\) => \{\s+if \(pipe2On\(\) && e\.stage === "won"/.test(readFileSync(path.join(ROOT, "lib/workflows/graphRun.ts"), "utf8")));
     check("a note that goes at its time counts on the deal by the member's own rules", /ownerRules\(me, \(\) => perform\(token, a\)\)/.test(readFileSync(path.join(ROOT, "lib/send/index.ts"), "utf8")));
   }
