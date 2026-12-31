@@ -129,6 +129,30 @@ async function served() {
   try {
     say("\n5a. A new test member");
     const g = await open("tess");
+    /** The start screen at three widths: color blocks, each with a picture of what it makes, no word cut and nothing over a button. */
+    const startLooks = async (name: string, title: string) => {
+      for (const [w, h] of [[1440, 1000], [2000, 1330], [390, 844]] as const) {
+        await g.setViewportSize({ width: w, height: h });
+        await g.waitForTimeout(500);
+        const at = await g.evaluate(() => {
+          const box = (x: string) => document.querySelector(x)!.getBoundingClientRect();
+          const ways = [...document.querySelectorAll<HTMLElement>("[data-start] [data-way]")];
+          const over = (x: Element) => { const r = x.getBoundingClientRect(); x.scrollIntoView({ block: "center" }); const s = x.getBoundingClientRect(); return !!r && [0.02, 0.5, 0.98].every((k) => x.contains(document.elementFromPoint(s.left + s.width * k, s.top + s.height / 2))); };
+          const colors = ways.map((x) => getComputedStyle(x.querySelector(":scope > div")!).backgroundColor);
+          const pics = ways.map((x) => x.querySelectorAll(".cst-wp .pp-doc").length);
+          const cut = ways.some((x) => [...x.querySelectorAll<HTMLElement>("h2, .m-btn, .cst-tab, .cst-wq")].some((y) => y.scrollWidth > y.clientWidth + 1 || y.getBoundingClientRect().right > x.getBoundingClientRect().right + 1));
+          const clear = [...document.querySelectorAll("[data-start] [data-way] .m-btn")].every(over);
+          const order = [box('[data-way="app"]').top, box('[data-way="questions"]').top, box(".cst-ex").top];
+          scrollTo(0, 0);
+          return { h1: document.querySelector("[data-start] h1")!.textContent, colors, pics, cut, clear, order, end: box('[data-way="questions"]').bottom - box(".cst-ex").bottom };
+        });
+        const plain = ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)"];
+        check(`${name} at ${w}: its title, two color blocks with pictures, no word cut, every button clear`, at.h1 === title && at.colors.length === 2 && new Set(at.colors).size === 2 && !at.colors.some((x) => plain.includes(x)) && at.pics.join() === "3,1" && !at.cut && at.clear, at);
+        check(w === 390 ? "  on a phone the example comes after both" : "  the blocks end level with the example", w === 390 ? at.order[0] < at.order[1] && at.order[1] < at.order[2] : Math.abs(at.end) < 2, at);
+        await shot(g, `${name}-${w}`);
+      }
+      await g.setViewportSize({ width: 1440, height: 1000 });
+    };
     const next = async (key: string) => (await g.locator("[data-next]").click(), await g.locator(`[data-flow="${key}"]`).waitFor());
     const pick = (t: string) => g.locator(".cst-q, .cst-qq").getByRole("button", { name: t, exact: true }).first().click();
     await g.goto(`${app.base}/`);
@@ -139,7 +163,7 @@ async function served() {
     await shot(g, "t01-home");
     await g.locator('.m-nav [data-nav="evidence"]').click();
     await g.locator("[data-start]").waitFor({ timeout: 40_000 });
-    await shot(g, "t02-start");
+    await startLooks("t02-start", "Build your first case study");
     await g.locator("[data-questions]").click();
     await g.locator('[data-flow="client"]').waitFor();
     await shot(g, "t03-client");
@@ -208,6 +232,9 @@ async function served() {
       await g.locator(".cst-back").first().click();
     }
     await shot(g, "t16-bank");
+    await g.getByRole("button", { name: "New case study" }).click();
+    await startLooks("t16b-next", "Build your next case study");
+    await g.locator(".cst-back").click();
     await g.locator("[data-open-proof]").click();
     await g.locator("[data-company]").waitFor();
     await g.getByLabel("Name", { exact: true }).fill("Rowan Advisory");
@@ -238,6 +265,60 @@ async function served() {
     await g.locator("[data-proof-edit]").waitFor({ state: "detached" });
     check("the Proof page is down at once", (await fetch(`${app.base}/proof/tess-rowan`)).status === 404);
     await shot(g, "t23-down");
+
+    say("\n5b2. A new client name while a link is out");
+    const toName = async () => {
+      await g.goto(`${app.base}/?p=evidence`);
+      await g.locator("[data-bank], [data-ready], [data-check], .cst-back").first().waitFor({ timeout: 40_000 });
+      for (let i = 0; i < 5 && !(await g.locator("[data-bank]").count()); i++) (await g.locator(".cst-back").first().click(), await g.waitForTimeout(400));
+      await g.locator("[data-case]").first().getByRole("button").first().click();
+      await g.getByRole("button", { name: "Change it" }).click();
+      await g.locator("[data-check] .pp-doc").getByRole("button").filter({ has: g.locator(".pp-cn") }).first().click();
+      await g.locator('[data-edit="client"]').waitFor();
+    };
+    const type = async (name: string) => {
+      await g.locator('[data-edit="client"] input').fill(name);
+      await g.getByRole("button", { name: "Save the change" }).click();
+    };
+    const opensNow = async () => {
+      await r.goto(url);
+      await r.waitForTimeout(700);
+      return /no longer shared/i.test(await r.locator("body").innerText()) ? "off" : await r.locator(".pp-cn strong").first().innerText();
+    };
+    await toName();
+    check("the check page edits the client's name", (await g.locator('[data-edit="client"]').innerText()).includes("The client’s name") && (await g.locator('[data-edit="client"] input').inputValue()) === "Birchwell Software");
+    await shot(g, "s01-name");
+    await type("Birchwood Labs");
+    const box = g.locator("[data-same]");
+    await box.waitFor();
+    for (const [w, h] of [[1440, 1000], [390, 844]] as const) {
+      await g.setViewportSize({ width: w, height: h });
+      await g.waitForTimeout(400);
+      const at = (await box.boundingBox())!;
+      check(`the question is in the middle of the screen at ${w}`, Math.abs(at.x + at.width / 2 - w / 2) < 2 && Math.abs(at.y + at.height / 2 - h / 2) < 2, at);
+      check("  its words", /^Is this the same company\?\s+A different company ends the link you sent and your public page\s+Same company\s+Different company$/.test((await box.innerText()).trim()), await box.innerText());
+      check("  the shade covers the whole screen, top bar and menu too", await g.evaluate(() => [[5, 5], [innerWidth - 5, 5], [innerWidth / 2, 30], [5, innerHeight - 5]].every(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".cst-same"))));
+      if (shots) await g.screenshot({ path: path.join(shots, `s02-question-${w}.png`) });
+    }
+    await g.setViewportSize({ width: 1440, height: 1000 });
+    await g.keyboard.press("Escape");
+    await box.waitFor({ state: "detached" });
+    check("closed without an answer: nothing is saved, and the typed name is still there", (await opensNow()) === "Birchwell Software" && (await g.locator('[data-edit="client"] input').inputValue()) === "Birchwood Labs");
+    await g.getByRole("button", { name: "Save the change" }).click();
+    await g.locator("[data-same-yes]").click();
+    await g.locator('[data-edit="client"]').waitFor({ state: "detached" });
+    await shot(g, "s03-same-saved");
+    check("Same company: the link the buyer has opens, with the new name", (await opensNow()) === "Birchwood Labs", await opensNow());
+    await toName();
+    await type("Copperline Tools");
+    await g.locator("[data-same-no]").click();
+    await g.locator('[data-edit="client"]').waitFor({ state: "detached" });
+    check("Different company: that link ends", (await opensNow()) === "off", await opensNow());
+    if (shots) await r.screenshot({ path: path.join(shots, "s04-link-ended.png") });
+    await toName();
+    await type("Copperline Tool");
+    await g.locator('[data-edit="client"]').waitFor({ state: "detached" });
+    check("one letter put right asks nothing", !(await box.count()));
 
     say("\n5c. The owner with old cases, today");
     const o = await open("admin");

@@ -169,9 +169,11 @@ check("a client on a finished case goes on Merlin for an admin, not for a member
   const opens = async () => (await CS.casePage("birchwel-marcus-abcd2345efgh")).status;
   const drafts = async (id: string) => JSON.stringify((await T.loadState()).proposals?.filter((p) => p.memberId === id));
   const draft = (id: string) => T.tableInternals.mutate((d) => void (d.proposals = [{ id: "pr_1", memberId: id, p3: { proof: [{ id: "ev_1", title: "Win rate up at Birchwel Software", client: "Birchwel Software", named: true, story: "Birchwel Software grew.", outs: [], why: "" }] } }] as never));
+  // The member's own answer to "Is this the same company?", which only a name this far off asks.
+  const other = (name: string) => (name.startsWith("Copperline") ? { sameClient: false } : {});
   for (const [how, k, save] of [
-    ["the old editor", "early", (name: string) => E.saveCase(tok("early"), { id: "ev_1", clientName: name })],
-    ["the case study page", "ada", (name: string) => S.saveStudy(tok("ada"), { id: "ev_1", client: { name } })],
+    ["the old editor", "early", (name: string) => E.saveCase(tok("early"), { id: "ev_1", clientName: name, ...other(name) })],
+    ["the case study page", "ada", (name: string) => S.saveStudy(tok("ada"), { id: "ev_1", client: { name }, ...other(name) })],
   ] as const) {
     await shared(k, "Birchwel Software");
     await draft(`mem_${k}`);

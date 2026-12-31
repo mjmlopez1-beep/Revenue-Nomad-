@@ -25,6 +25,7 @@ import type { PaperPart } from "../../../../../c/Paper";
 import { RN_SIGNUP } from "@/lib/rnlink/model";
 import { CONNECT_WORDS } from "@/lib/visitors/words";
 import { Shot } from "./Shot";
+import { WayPic } from "./WayPic";
 import { LinkFor, Note, PlanCard, UseIt } from "./Use";
 import { BankFiles, BankMade, BankWay, useBankDrive } from "../../../../gdrive/BankDrive";
 import * as proof from "../proof/api";
@@ -389,24 +390,30 @@ function Home({ files, v, top, full, sure, setSure, ask, go, onRow, openRow, fin
     </section>
   ) : null;
   const ways = (
-    <div className="cst-ways">
+    <div className={`cst-ways${free || files || rn ? "" : " two"}`}>
       {files}
       {free ? null : (
         <section className="cst-card" data-way="app">
           <span className="cst-tab green">{files ? "Claude or ChatGPT" : "From work you already have"}</span>
-          <div>
-            <h2 className="cst-big">{files ? "Build it from your past work" : "Claude or ChatGPT builds it from your past work"}</h2>
-            <AppButtons go={build} cls="full" />
+          <div className="cst-wy">
+            <div>
+              <h2 className="cst-big">{files ? "Build it from your past work" : "Claude or ChatGPT builds it from your past work"}</h2>
+              <AppButtons go={build} cls="full" />
+            </div>
+            <WayPic of="pages" />
           </div>
         </section>
       )}
       <section className="cst-card" data-way="questions">
         <span className="cst-tab">About 2 minutes</span>
-        <div>
-          <h2 className="cst-big">Answer 6 questions and Merlin designs it</h2>
-          <button type="button" className={`m-btn ${free ? "m-btn-primary" : "m-btn-secondary"} cst-b1 full`} onClick={ask} data-questions>
-            Start the questions
-          </button>
+        <div className="cst-wy">
+          <div>
+            <h2 className="cst-big">Answer 6 questions and Merlin designs it</h2>
+            <button type="button" className="m-btn m-btn-primary cst-b1 full" onClick={ask} data-questions>
+              Start the questions
+            </button>
+          </div>
+          <WayPic of="questions" />
         </div>
       </section>
       {rn}

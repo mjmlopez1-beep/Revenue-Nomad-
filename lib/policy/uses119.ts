@@ -1,5 +1,5 @@
 /**
- * Words for a later Privacy version, NOT approved and printed nowhere: what has to change before Merlin's own form may stand behind Talk on a
+ * Words for the Privacy version after 1.18, approved by the owner on December 31, 2026 and printed nowhere until that version is out: what has to change before Merlin's own form may stand behind Talk on a
  * private case study link (RN_CASE_TALK, lib/cases/who.ts TALK_SINCE). `was` is the sentence as it is published today (lib/policy/uses.ts caseLink,
  * LEADS, LEADS_WHEN), `now` the one that takes its place, `add` a new one at the end of LEADS. scripts/test-cases-owner.mts holds that each `was`
  * is still there word for word and that no page says a `now` before its version.
