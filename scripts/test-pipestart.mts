@@ -146,9 +146,9 @@ try {
   check("a LinkedIn page is nobody's website", !linked.ok, linked);
   check("nothing went on the shared list", (await names()).join() === list0.join(), await names());
   const byName = await typed("Renee Oduya", "cinderhollow.example");
-  const byNumber = await typed("123", "harborlinedata.example");
+  const byNumber = await typed("123", "alderfield.example");
   const [n1, n2] = (await names()).slice(-2);
-  check("with their website, the company goes by the website's name", byName.ok && byNumber.ok && /^cinder ?hollow$/i.test(n1) && /^harborline ?data$/i.test(n2), [byName, byNumber, n1, n2]);
+  check("with their website, the company goes by the website's name", byName.ok && byNumber.ok && /^cinder ?hollow$/i.test(n1) && /^alder ?field$/i.test(n2), [byName, byNumber, n1, n2]);
   const again = await typed("Dana", "https://www.cinderhollow.example/about");
   check("the same website again is the same company", again.ok && again.id === byName.id && (await names()).length === list0.length + 2, again);
   const plain = await typed("Quillfen Studio");
