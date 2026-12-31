@@ -1,11 +1,11 @@
 "use client";
 /**
- * "Talk to <first name>" on a case study shared by a private link (RN_CASE_TALK): Merlin's own form, in a small window over the page. It holds what
- * the member typed for whom the link is for. Once it is sent, their booking page, when they have one.
+ * "Talk to <first name>" on a case study shared by a private link (RN_CASE_TALK): Merlin's own form, in a small window over the page. It starts
+ * empty: a link gets passed on, so what the member typed for the reader is never on it. Once it is sent, their booking page, when they have one.
  */
 import { useRef, useState, type FormEvent } from "react";
 
-export function TalkForm({ token, me, form }: { token: string; me: { first: string; initials: string; photo: string }; form: { name: string; email: string; book: string; stamp: string } }) {
+export function TalkForm({ token, me, form }: { token: string; me: { first: string; initials: string; photo: string }; form: { book: string; stamp: string } }) {
   const box = useRef<HTMLDialogElement>(null);
   const [at, setAt] = useState<"" | "busy" | "sent" | "own">("");
   const [bad, setBad] = useState("");
@@ -57,11 +57,11 @@ export function TalkForm({ token, me, form }: { token: string; me: { first: stri
               ) : null}
               <label>
                 Your name
-                <input name="name" autoComplete="name" required maxLength={80} defaultValue={form.name} />
+                <input name="name" autoComplete="name" required maxLength={80} />
               </label>
               <label>
                 Your work email
-                <input type="email" name="email" autoComplete="email" required maxLength={160} defaultValue={form.email} />
+                <input type="email" name="email" autoComplete="email" required maxLength={160} />
               </label>
               <label>
                 What you need help with (optional)

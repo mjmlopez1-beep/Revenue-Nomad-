@@ -14,7 +14,7 @@
  *   setBooking   where "Talk to <first name>" goes. Empty: an email to the member. And the email their pages show
  *   pdfOf        the case as a PDF
  */
-import { caseTalkFor, loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { casePagesFor, caseTalkFor, loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { createHash } from "node:crypto";
 import { isDriveDraft } from "../gdrive/drop";
 import { rnLinkOn } from "../rnlink/client";
@@ -39,7 +39,6 @@ import { sameClient } from "./same";
 import { keepWas } from "../evidence/scrub";
 import { nameTyped, readyToName } from "./named";
 import { dropPub, hidePub } from "../proof/core";
-import { casePagesOn } from "../proof/flag";
 import { numsOf, ownHead, paperOf, type PaperBlockData, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
 import type { CaseStudy, Gap } from "./types";
 
@@ -226,7 +225,7 @@ export async function listCases(token: string | null, o: { origin?: string } = {
     signIn: me.email ?? "",
     ...(offer === "look" ? { rnAsk: true as const } : offer && (can === "all" || !mine.length) ? { rn: offer } : {}),
     ...(caseTalkFor(s, me.id) ? { talk: true as const } : {}),
-    ...(casePagesOn() ? { pages: true as const } : {}),
+    ...(casePagesFor(s, me.id, nowMs) ? { pages: true as const } : {}),
     limit: EVIDENCE_LIMITS.cases,
     now: iso(nowMs),
   };

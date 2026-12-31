@@ -10,7 +10,7 @@
  *               for Claude, the proposal triggers and the Deal desk.
  *   contracts   Contracts: uploading an agreement, Merlin placing its fields, sending it for e-signature,
  *               saved contracts.
- *   evidence    Evidence Bank: the cases, matching, the workflow steps that use them.
+ *   evidence    Evidence Bank: the cases, matching, the workflow steps that use them. A test member the owner made has it while RN_CASES is on.
  *
  * Owner, 2026-12-15: "Proposals and Contracts should be just not available right now. Neither of them
  * have been stress tested. I don't want anyone to be able to get into those pages." So while their
@@ -57,10 +57,18 @@ const adminEmail = (email: string | null | undefined) => {
   return !!email && admins.includes(email.toLowerCase());
 };
 
+/**
+ * Who Evidence Bank is open to though RN_SOON names it, besides an admin: the test members the owner made, while the two-page case studies are
+ * on (RN_CASES, lib/table.ts says who they are). Kept by name, one for every copy of this module in the process. Unset in the browser, which reads Me.soon.
+ */
+const g = globalThis as { __merlinSoonPast?: (email: string) => boolean };
+export const setSoonPast = (fn: (email: string) => boolean): void => void (g.__merlinSoonPast = fn);
+const past = (k: SoonKey, email: string | null | undefined): boolean => k === "evidence" && !!email && !!g.__merlinSoonPast?.(email.toLowerCase());
+
 /** The features that are soon for this member (by their email): for an admin, only those soon for everyone (Proposals and Contracts while their switch is off). */
-export const soonOf = (email: string | null | undefined, list: SoonKey[] = soonList()): SoonKey[] => (adminEmail(email) ? list.filter(soonForAll) : list);
+export const soonOf = (email: string | null | undefined, list: SoonKey[] = soonList()): SoonKey[] => (adminEmail(email) ? list.filter(soonForAll) : list.filter((k) => !past(k, email)));
 /** Is this feature soon for this member: on the list, and they are not an admin unless it is soon for everyone. */
-export const soonFor = (key: SoonKey, email: string | null | undefined, list: SoonKey[] = soonList()): boolean => list.includes(key) && (soonForAll(key) || !adminEmail(email));
+export const soonFor = (key: SoonKey, email: string | null | undefined, list: SoonKey[] = soonList()): boolean => list.includes(key) && (soonForAll(key) || (!adminEmail(email) && !past(key, email)));
 
 /** The tag on a nav entry, a plan row or a card. */
 export const SOON_TAG = "Coming soon";

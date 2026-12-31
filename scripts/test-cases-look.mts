@@ -127,7 +127,7 @@ async function inProcess() {
 
   say("\n7. Talk to Vera");
   const page = await CS.casePage(token);
-  check("the page has Merlin's own form, with what the member typed", page.form?.name === "Marcus Bell" && page.form.email === "marcus@coppervale.example", page);
+  check("the page has Merlin's own form, and nothing the member typed for the reader", !!page.form?.stamp && !/marcus@coppervale|"(name|email)":"Marcus/i.test(JSON.stringify({ ...page, paper: { ...page.paper, quote: null, quotes: null } })), page);
   const { settleLead } = await import("../lib/proof/leads");
   const no = () => false;
   const send = (x: object, who: object = {}) => CS.takeTalk({ token, sent: { name: "Marcus Bell", email: "marcus.bell@gmail.com", note: "Can we talk this week?", web: "", t: page.form!.stamp, ...x } as never, memberToken: null, ...who }, no, no, NOW + 60_000);
@@ -400,10 +400,11 @@ async function served() {
       if (talk) {
         await p.getByRole("button", { name: "Talk to Ada" }).first().click();
         await p.locator("dialog.ppt[open]").waitFor();
-        check("the form holds the name the member typed", (await p.getByLabel("Your name").inputValue()) === "Marcus Bell");
+        check("the form starts empty", (await p.getByLabel("Your name").inputValue()) === "" && (await p.getByLabel("Your work email").inputValue()) === "");
         const off = await p.locator("dialog.ppt[open]").evaluate((x) => { const r = x.getBoundingClientRect(); return [r.left + r.width / 2 - innerWidth / 2, r.top + r.height / 2 - innerHeight / 2].map(Math.abs); });
         check("the form opens in the middle of the screen", off.every((x) => x <= 10), off);
         await shot(p, "talk-form", false);
+        await p.getByLabel("Your name").fill("Marcus Bell");
         await p.getByLabel("Your work email").fill("marcus@coppervale.example");
         await p.getByLabel(/What you need help with/).fill("Our forecast is a guess. Can we talk this week?");
         await p.getByRole("button", { name: "Send", exact: true }).click();
