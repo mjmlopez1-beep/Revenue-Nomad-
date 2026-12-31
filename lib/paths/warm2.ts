@@ -26,6 +26,7 @@ import { ownTitle } from "../memberName";
 import { publicNameOk, seatNameFor } from "../seatName";
 import { looksFractional } from "../growCore";
 import { handBack, inTurn } from "../radar/steps";
+import { marksOf } from "./marks";
 import { foundFor, knownTally, nowClause, ownEmailFor, ownSightings, who, type Found } from "./index";
 import { hiddenMember, isTest, linksOf } from "./links";
 import { contactEvidence, tieView } from "./tieLabel";
@@ -318,6 +319,7 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
     proof: c ? proofOf(c, cx.nowMs) : null,
     met: rel === "connected" || (!!c && metOf(c, cx.nowMs)),
     google: !!c && c.src.length > 0 && c.src.every((x) => x === "google"),
+    ...marksOf(cx.seed, cx.s, cx.m, c),
     ...(wrote ? { wrote } : {}),
     asked: asked && { company: asked.company, name: asked.name, at: asked.at },
     ...(!on && cx.askable(c, member) ? { askable: true as const } : {}),

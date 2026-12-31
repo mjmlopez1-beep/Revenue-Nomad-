@@ -42,6 +42,7 @@ import { asksFirst, catchUpRoute, headlineRoute, helloRoute, metFirst, peerAct, 
 import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
 import { personKey } from "./match";
+import { marksOf } from "./marks";
 import { noteSentTo } from "./wrote";
 import { leadersOfContact, pathRaw, peerSeat, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { saidKnown } from "./tieLabel";
@@ -550,7 +551,7 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
   const firsts: string[] = [];
   const keys: string[] = [c ? `c:${c.key}` : `d:${raw.directory?.key ?? p.via.name}`];
   const srcs: Draft["srcs"] = [];
-  const via: RouteNode = { role: "person", label: p.via.name, sub: p.via.title, initials: initialsOf(p.via.name) };
+  const via: RouteNode = { role: "person", label: p.via.name, sub: p.via.title, initials: initialsOf(p.via.name), ...marksOf(cx.seed, cx.s, cx.m, c) };
   let decides = false;
   let targetFirst = "whoever decides";
   let hired = 0;

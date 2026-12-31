@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { DayWay } from "@/lib/dayTypes";
 import { linkedInPeopleSearch } from "@/lib/moves";
+import type { SourceMark } from "@/lib/sourceMarks";
 import { firstOf } from "@/lib/partners";
 import { useApp } from "../../shell/pages";
 import type { CoInfo } from "../../model";
@@ -22,15 +23,15 @@ export interface Step5 {
   /** find: where to look. */
   href?: string;
   /** Under the facts: "You know Dana", "Iris Calmade decides". */
-  who?: { name: string; say: string } | null;
+  who?: { name: string; say: string; marks?: readonly SourceMark[] } | null;
 }
 const named = (w: DayWay) => w.nodes.filter((n) => n.role !== "you" && !/^(?:You|Who decides|They|Someone)\b/.test(n.label));
 /** Who a way in goes through, in a few words. */
 export function whoOf(w: DayWay): Step5["who"] {
   const at = named(w);
-  if (w.kind === "know" && at.length) return ((p) => ({ name: p.label, say: `You know ${firstOf(p.label)}` }))(at[at.length - 1]);
+  if (w.kind === "know" && at.length) return ((p) => ({ name: p.label, say: `You know ${firstOf(p.label)}`, marks: p.marks }))(at[at.length - 1]);
   if (w.kind === "write" && at.length) return /decides there\.$/.test(w.head) ? { name: at[at.length - 1].label, say: `${at[at.length - 1].label} decides` } : null;
-  if ((w.kind === "intro" || w.kind === "held") && at.length) return ((p) => ({ name: p.label, say: /^You know /.test(w.head) ? `You know ${firstOf(p.label)}` : `Ask ${firstOf(p.label)}` }))(at[0]);
+  if ((w.kind === "intro" || w.kind === "held") && at.length) return ((p) => ({ name: p.label, say: /^You know /.test(w.head) || p.marks?.includes("google") ? `You know ${firstOf(p.label)}` : `Ask ${firstOf(p.label)}`, marks: p.marks }))(at[0]);
   return null;
 }
 /** The step from the record. */

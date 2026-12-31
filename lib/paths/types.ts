@@ -25,6 +25,7 @@ import type { FitBand } from "../idealClient";
 import type { PeopleCount, WarmCount } from "../countRules";
 import { LINKEDIN } from "../externalSteps";
 import type { NetSource, Warmth } from "../google/types";
+import type { SourceMark } from "../sourceMarks";
 import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
@@ -367,6 +368,8 @@ export interface KnownPersonView {
   said?: true;
   /** Which of the member's Google sources they came from (Contacts, Gmail, Calendar), for the exact source line. */
   gsrc?: NetSource[];
+  /** The logos of where they came from (lib/paths/marks.ts, RN_LOOK5). */
+  marks?: SourceMark[];
   /** The day they connected on LinkedIn (YYYY-MM-DD), from the member's own connections file. */
   connected?: string | null;
   /** The first email or meeting day in the member's own Google metadata (YYYY-MM-DD), and which. Never what was written. */
@@ -523,6 +526,8 @@ export interface RouteNode {
   undated?: true;
   /** The seat there by the title every page gives it ("Fractional CGO", lib/seatTitle.ts), when they hold or held one. */
   seat?: string;
+  /** The member's own contact: the logos of where they came from (lib/paths/marks.ts, RN_LOOK5). */
+  marks?: SourceMark[];
   /** They hold a seat there now (or one with no dates), and the member has been in touch with them (lib/outreachStory.ts peerTieOf): "Catch up with", else "Say hello to". */
   met?: true;
 }

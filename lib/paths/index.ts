@@ -41,6 +41,7 @@ import { styleOf, type VoiceProfile } from "../voice";
 import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WORDS } from "./csv";
 import { peerSeat, findAllSteps, isInviteOnly, leadersOfContact, neverInTouch, monthIdx, type Contact, type ContactTarget, type Known, type Me, type World } from "./find";
 import { firstWord, personKey } from "./match";
+import { marksOf } from "./marks";
 import { contactEvidence, tieView } from "./tieLabel";
 import { linkedInRowKey, contactRowKey, linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
 import { askViews, asksOf, asksSteps, namesReady, forgetSame, saySame, sameSaidOf, unsaySame } from "./same";
@@ -435,6 +436,7 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
       was.companyId ??= c.companyId;
       if (!was.email && c.email) was.emailFrom = c.emailFrom ?? null;
       was.email ??= c.email;
+      was.app ??= c.app;
       if (c.gsrc?.length) was.gsrc = [...new Set([...(was.gsrc ?? []), ...c.gsrc])];
       was.slug ??= c.slug;
       was.linkedin ??= c.linkedin;
@@ -517,6 +519,7 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
           ...(saidOf.has(`g:${p.key}`) ? { said: saidOf.get(`g:${p.key}`)! } : {}),
           src: ["google"], warmth: p.warmth, shown: (p.meetings > 0 || p.emails > 0) && p.last ? p.warmth : null, why: p.why, met: p.meetings > 0 || p.emails > 0, connected: null, member: email ? (w.memberByEmail.get(email) ?? null) : null,
           meetings: p.meetings, emails: p.emails, both: p.both, firstMet: p.first, lastMet: p.last,
+          ...((app) => (app ? { app } : {}))(p.src.includes("claude") ? n.claude?.companies[co.internal]?.people.find((x) => x.key === p.key)?.app : undefined),
           gsrc: [...p.src], ...(email ? { emailFrom: emailSourceOf(p.src) } : {}),
         });
       }
@@ -1415,6 +1418,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
         email,
         ...(email && emailFrom ? { emailFrom } : {}),
         ...(c.gsrc?.length ? { gsrc: c.gsrc } : {}),
+        ...marksOf(seed, s, m, c),
         ...(connected ? { connected } : {}),
         ...(first ? { first: first.slice(0, 10), firstKind: firstMeeting ? ("Meeting" as const) : ("Email" as const) } : {}),
         ...(then ? { then } : {}),

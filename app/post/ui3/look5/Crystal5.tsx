@@ -45,6 +45,7 @@ import { Av, CoLogo, RowMenu, Wait, type MenuItem } from "../parts";
 import { GROUP_HELP, GROUP_WORD, STRENGTHS, STRENGTH_HELP } from "../signalWords";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { Filter5 } from "./Filter5";
+import { SourceLogo } from "../SourceLogo";
 import { Art5, Card5, Dates, FaceSwitch, L5_TONE, Side5, Strip, useFace5 } from "./parts";
 import { StepButton, useStep5 } from "./step";
 
@@ -99,7 +100,7 @@ function useCard(r: CRow, p: { c: AppCtx; fn: string | null; today: string; onEx
   const known = useKnown().known;
   const own = (known?.people ?? []).find((x) => x.company === i.c.id && !x.away) ?? null;
   const dec = i.c.hidden || own ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "") && decidesFor(x.p, c.me.function, i.c.name, sizeOnFile(i.c))) ?? null;
-  const who = step.who !== undefined ? step.who : own ? { name: own.name, say: `You know ${firstOf(own.name)}` } : dec?.p.cells.name?.s === "value" ? { name: String(dec.p.cells.name.v), say: `${dec.p.cells.name.v} decides` } : null;
+  const who = step.who !== undefined ? step.who : own ? { name: own.name, say: `You know ${firstOf(own.name)}`, marks: own.marks } : dec?.p.cells.name?.s === "value" ? { name: String(dec.p.cells.name.v), say: `${dec.p.cells.name.v} decides` } : null;
 
   const items: MenuItem[] = [
     { icon: "eye", label: "Open the company", onClick: explore, act: "open" },
@@ -191,6 +192,7 @@ function CoCard({ r, p }: { r: CRow; p: Pass }) {
         <span className="l5-kn">
           <Av name={x.who.name} s={28} />
           {x.who.say}
+          {x.who.marks?.length ? <SourceLogo marks={x.who.marks} /> : null}
         </span>
       )}
       {x.button("l5-bt")}

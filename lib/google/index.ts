@@ -1502,7 +1502,7 @@ const waitsForKeep = (n: MemberNetwork | undefined, nowMs: number) => process.en
 const waitingPeople = (w: ClaudeWaiting | undefined) => (w ? Object.values(w.companies).reduce((a, x) => a + x.people.length, 0) + (w.fractionals?.length ?? 0) : 0);
 
 /** People from save_my_network into the member's own network, merged with what is there: the one way in, at once or once kept. How many companies took. */
-function putClaude(n: MemberNetwork, incoming: Iterable<[string, NetCompany]>, frs: ClaudeFractional[], at: string, nowMs: number, over: () => void): number {
+function putClaude(n: MemberNetwork, incoming: Iterable<[string, NetCompany]>, frs: ClaudeFractional[], at: string, nowMs: number, over: () => void, app: FoundBy | null = null): number {
   const known = networkIds(n);
   const cl = (n.claude ??= { at, companies: {}, unmatched: 0, real: 0, saves: [], named: [] });
   cl.named = cl.named.filter((x) => nowMs - Date.parse(x.at) < DAY);
@@ -1515,7 +1515,7 @@ function putClaude(n: MemberNetwork, incoming: Iterable<[string, NetCompany]>, f
       }
       cl.named.push({ id, at });
     }
-    const c = { ...c0 };
+    const c = app ? { ...c0, people: c0.people.map((p) => ({ ...p, app })) } : { ...c0 };
     const was = cl.companies[id];
     if (was) {
       const people = new Map(was.people.map((p) => [p.key, p]));
@@ -1592,7 +1592,7 @@ export async function keepWaiting(token: string | null, ids: unknown, shown: unk
       if (fresh.length) (rest.companies[id] = { ...c, people: fresh }), (since += fresh.length);
       const people = c.people.filter((p) => pick.has(waitId(m.m.id, id, p.key)));
       if (!people.length) continue;
-      const over = !putClaude(n, [[id, { ...sums(people), ...(c.domain ? { domain: c.domain } : {}), people }]], [], at, nowMs, () => undefined);
+      const over = !putClaude(n, [[id, { ...sums(people), ...(c.domain ? { domain: c.domain } : {}), people }]], [], at, nowMs, () => undefined, w.by ?? null);
       if (over) (rest.companies[id] = { ...c, people: [...people, ...fresh] }), (left += people.length);
       else (kept += people.length), names.push(...people.map((p) => p.name ?? ""));
     }
@@ -1750,7 +1750,7 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
     const cl = (n.claude ??= { at, companies: {}, unmatched: 0, real: 0, saves: [], named: [] });
     cl.saves = [...cl.saves.filter((x) => nowMs - Date.parse(x) < DAY), at];
     cl.unmatched = notOnMerlin;
-    return putClaude(n, incoming, frs, at, nowMs, () => skipped.over_todays_limit++);
+    return putClaude(n, incoming, frs, at, nowMs, () => skipped.over_todays_limit++, app);
   });
   const s = await loadState();
   const top = companiesOf(seed, s, netOf(s, member.id), nowMs)

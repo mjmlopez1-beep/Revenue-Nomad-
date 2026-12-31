@@ -82,6 +82,8 @@ export interface DayNode {
   sub: string | null;
   /** "You", who they go through, who decides. */
   role: "you" | "via" | "decides";
+  /** The member's own contact: the logos of where they came from (RN_LOOK5). */
+  marks?: import("./sourceMarks").SourceMark[];
 }
 export type WayKind =
   /** Someone the member knows who decides there. */

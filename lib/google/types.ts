@@ -65,6 +65,8 @@ export interface NetPerson {
   org?: string;
   /** A saved contact (Google Contacts). */
   saved?: boolean;
+  /** The member's own app that saved them (claude), when it is known which: the logo beside them (lib/sourceMarks.ts). */
+  app?: FoundBy;
   src: NetSource[];
 }
 

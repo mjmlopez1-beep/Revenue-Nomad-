@@ -52,6 +52,8 @@ export interface W2Who {
   /** The two have met, written or talked, on file. False: only a connection or an address book entry, so a note says hello first. */
   met: boolean;
   /** Known only from the member's Google: their name stays on the member's own screens. */
+  /** The logos of where they came from (RN_LOOK5). */
+  marks?: import("../sourceMarks").SourceMark[];
   google: boolean;
   /** An ask still open with them, at any company. */
   asked: OpenAsk | null;
