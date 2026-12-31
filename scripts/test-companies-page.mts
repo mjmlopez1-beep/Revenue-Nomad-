@@ -146,8 +146,21 @@ try {
     check("Watching with nothing in it says so, with one way on", await till(async () => (await page.locator("[data-empty] h2").textContent()) === "You aren\u2019t watching any companies yet."));
     await page.locator("[data-empty] button").click();
     check("  See all companies opens All", await till(async () => (await page.locator('.cg3-tabs [data-tab="all"]').getAttribute("aria-selected")) === "true"));
-    await page.locator(".cg3-foot button", { hasText: "Full table" }).click();
+    const fulls = page.locator(".cg3 button:visible", { hasText: /^Full table$/ });
+    check("Full table is one button, in the row with Sort", (await fulls.count()) === 1 && (await page.locator(".cg3-rt button:visible", { hasText: /^Full table$/ }).count()) === 1);
+    await page.locator(".cg3-face button").last().click();
+    const beside = await till(async () => (await page.locator(".cg3-rt > *").evaluateAll((l) => l.map((x) => (x as HTMLElement).innerText.trim()).join("|"))).startsWith("Columns|Full table"));
+    check("  and beside Columns on the table", beside);
+    await fulls.first().click();
     check("Full table opens the full table", await till(async () => (await page.locator(".cg3").count()) === 0 && (await page.locator(".u3-tg, .wb, [data-workbench]").count()) > 0));
+    const isBack = async () => (await page.locator(".cg3 .cg3-tw, .cg3 .cg3-card").count()) > 0;
+    await page.goBack();
+    check("  the browser's Back is Companies", await till(isBack));
+    await fulls.first().click();
+    await page.getByRole("button", { name: "Back to Companies" }).click();
+    check("  and so is Back to Companies", await till(isBack));
+    await page.goForward();
+    check("  Forward is the full table again", await till(async () => (await page.locator(".cg3").count()) === 0 && (await page.getByRole("button", { name: "Back to Companies" }).count()) === 1));
     await ctx.close();
   }
   {
@@ -164,7 +177,8 @@ try {
   }
   {
     const { ctx, page } = await open("pro", 390, 844);
-    check("a phone: one column, nothing wider than the screen, every button 44px tall", await page.evaluate(() => { const c = [...document.querySelectorAll(".cg3-card")].slice(0, 2).map((x) => x.getBoundingClientRect().left); return document.documentElement.scrollWidth <= window.innerWidth && c[0] === c[1] && [...document.querySelectorAll(".cg3 button")].every((x) => x.getBoundingClientRect().height >= 43.5); }));
+    check("a phone: one column, nothing wider than the screen, every button 44px tall", await page.evaluate(() => { const c = [...document.querySelectorAll(".cg3-card")].slice(0, 2).map((x) => x.getBoundingClientRect().left); return document.documentElement.scrollWidth <= window.innerWidth && c[0] === c[1] && [...document.querySelectorAll(".cg3 button")].filter((x) => x.getClientRects().length > 0).every((x) => x.getBoundingClientRect().height >= 43.5); }));
+    check("  Full table is on screen once there too", (await page.getByRole("button", { name: "Full table" }).count()) === 1);
     await ctx.close();
   }
   check("no error on the page", !errors.length, errors);

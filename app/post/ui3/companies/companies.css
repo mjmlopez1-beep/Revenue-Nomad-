@@ -104,6 +104,7 @@
 .u3p .cg3-empty h2 { margin: 0; font: 700 var(--m-fs-28)/1.15 var(--m-f-display); letter-spacing: -0.02em; text-wrap: balance; }
 .u3p .cg3-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); }
 .u3p .cg3-foot > :last-child { margin-left: auto; }
+.u3p .cg3-phone { display: none; }
 
 @media (max-width: 1180px) {
   .u3p .cg3-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -126,6 +127,8 @@
   .u3p :is(.cg3-tabs, .cg3-sigs, .cg3-filters) { flex-wrap: nowrap; margin: 0 -16px; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; }
   .u3p :is(.cg3-tabs, .cg3-sigs, .cg3-filters)::-webkit-scrollbar { display: none; }
   .u3p .cg3-tabs { max-width: none; }
+  .u3p .cg3-desk { display: none; }
+  .u3p .cg3-phone { display: inline-block; }
   .u3p :is(.cg3-f, .cg3-sigs button, .cg3-face button) { min-height: 44px; }
   .u3p .cg3-filters > * { flex: none; }
   .u3p .cg3-rt { margin-left: 0; }

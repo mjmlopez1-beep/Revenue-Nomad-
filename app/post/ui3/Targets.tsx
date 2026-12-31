@@ -105,6 +105,7 @@ export function Ui3Targets() {
   const [over, setOver] = usePlace<boolean>("companies.over", false);
   const view = asked ?? face;
   const toList = () => (setOver(false), setView("list"));
+  const toTable = () => (openHere(), setOver(true), setView("table"));
   useLayoutEffect(() => {
     if (!asked) return;
     setView(asked);
@@ -124,9 +125,9 @@ export function Ui3Targets() {
       </>
     );
   if (pick) return <MarketList c={c} pick={pick} onClear={() => setPick(null)} />;
-  if (c.me.coTabs) return <CompaniesPage onTable={() => setView("table")} />;
+  if (c.me.coTabs) return <CompaniesPage onTable={toTable} />;
   // Lookalikes is Crystal Ball's (owner, 2026-12-15): "Find clients like my past clients" opens it there.
-  return <List onTable={() => (openHere(), setOver(true), setView("table"))} onLike={() => openLookalikes(c)} c={c} />;
+  return <List onTable={toTable} onLike={() => openLookalikes(c)} c={c} />;
 }
 
 function TableHead({ onBack }: { onBack: () => void }) {

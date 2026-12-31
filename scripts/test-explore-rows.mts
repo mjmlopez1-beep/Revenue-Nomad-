@@ -77,6 +77,24 @@ for (const who of ["LONG", "TRIAL"] as const)
     await p.context().close();
   });
 
+/* ---------- the search finds a name on screen ---------- */
+await step("People, TRIAL: a company named on screen is found by its name", async () => {
+  const p = await table("TRIAL", "people");
+  const named = await p.locator(`${ROW} .locked-name-shown`).first().evaluate((e: Element) => e.firstChild!.textContent!.trim());
+  await p.getByPlaceholder("Search a name, company or title").first().fill(named.toLowerCase());
+  await nap(900);
+  const all = await p.locator(`${ROW} .wb-td-co`).allInnerTexts();
+  r.check("People, TRIAL: a company named on screen is found by its name", all.length > 0 && all.every((x: string) => x.includes(named)), [named, all.length]);
+  await p.context().close();
+});
+await step("People, FREE: a locked company is never found by its name", async () => {
+  const p = await table("FREE", "people");
+  await p.getByPlaceholder("Search a name, company or title").first().fill("Norwood");
+  await nap(900);
+  r.check("People, FREE: a locked company is never found by its name", (await p.locator(ROW).count()) === 0, await p.locator(ROW).count());
+  await p.context().close();
+});
+
 /* ---------- a long name and its price ---------- */
 for (const t of ["people", "seats"] as const)
   await step(`${t}: the price never sits over a long name`, async () => {
