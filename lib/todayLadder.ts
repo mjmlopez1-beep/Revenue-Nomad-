@@ -49,6 +49,8 @@ const SAME = 3;
 const MIX_READS = 2;
 /** The rungs that say the same thing to the member: a fractional was hired there. */
 const kindOf = (r: Rung) => (r === "signs" ? "hired" : r);
+/** What a pick tells the member, whatever its rung: a near fit may have only a hire to tell of, or nothing at all (null). */
+const tells = (x: Stand): string | null => (/You haven't added .+ yet\.$/.test(x.head) ? null : / hired /.test(x.head) ? "hired" : / matches your ideal client on /.test(x.head) ? "near" : kindOf(x.rung));
 /** A reading of every company serves this long after someone saved something: the member's own record is read fresh each time. */
 const BOOK_MS = 300_000;
 
@@ -352,12 +354,14 @@ export async function fillsFor(token: string, x: FillAsk): Promise<{ fills: Fill
     const looked = new Set<string>([...had, ...kept]);
     const infos = new Map<string, CoInfo>();
     let mix = true;
-    let looks = 0;
+    /** How many places this turn may fill, and the reason it must not give again. */
+    let upTo = need;
+    let not: string | null = null;
     const full = (rung: Rung) => out.filter((f) => kindOf(f.stand.rung) === kindOf(rung)).length >= SAME;
     const from = async (rung: Rung, all: readonly { id: string; first: number }[]) => {
       const mine = [...(wait.get(rung) ?? [])].filter((id) => !had.has(id));
       const line = [...all].sort((a, b) => b.first - a.first || (a.id < b.id ? -1 : 1));
-      for (let at = 0, reads = 0; out.length < need && !(mix && (full(rung) || reads >= MIX_READS)) && (at < line.length || mine.length); reads++) {
+      for (let at = 0, reads = 0; out.length < upTo && !(mix && full(rung)) && !((mix || not) && reads >= MIX_READS) && (at < line.length || mine.length); reads++) {
         const ids: string[] = [];
         for (; at < line.length && ids.length < LOOK; at++) {
           const id = pub(line[at].id);
@@ -375,22 +379,35 @@ export async function fillsFor(token: string, x: FillAsk): Promise<{ fills: Fill
         const reach = (c: (typeof cands)[number]) => (warm.has(c.id) ? 2 : bestBuyer(c.i.c, x.me.function) ? 1 : 0);
         const order = cands.map((c, k) => ({ c, k, reach: reach(c), sure: seatOf(c.i, namedFn(x.me.function)).taken ? 0 : 1, met: metOf(look.icp, coFitFacts(c.i.c)) })).sort((a, b) => b.sure - a.sure || b.reach - a.reach || b.met - a.met || a.k - b.k);
         for (const { c } of order) {
-          if (out.length >= need) break;
-          if (mix && full(c.stand.rung)) wait.set(c.stand.rung, (wait.get(c.stand.rung) ?? new Set()).add(c.id));
+          if (out.length >= upTo || (mix && full(c.stand.rung)) || (not && [not, null].includes(tells(c.stand)))) wait.set(c.stand.rung, (wait.get(c.stand.rung) ?? new Set()).add(c.id));
           else take(c.i, c.stand, warm.has(c.id));
         }
       }
     };
-    // The best first, and never one reason all the way down: up to SAME of a kind while a fit has another to give. Then the rest in order.
+    // The best first, and never one reason all the way down: up to SAME of a kind while a fit has another to give. Then the rest in
+    // order, but the last place goes to another reason when the news gave none and every one so far says the same: a near fit's,
+    // then, and never a company with a full-time leader in their function while a fit waits.
     const strong = RUNGS.slice(0, RUNGS.indexOf("near1"));
-    for (const rung of [...strong, ...RUNGS]) {
-      if (out.length >= need) break;
-      mix = looks++ < strong.length;
-      if (rung === "like") {
-        await likes();
-        if (look.like) await from(rung, alike(await bookOf(seed, s, x.nowMs), look.like, near));
-      } else await from(rung, places.by.get(rung)!.map((c) => ({ id: c.id, first: first(c) })));
+    const walk = async (rungs: readonly Rung[]) => {
+      for (const rung of rungs) {
+        if (out.length >= upTo) break;
+        if (rung === "like") {
+          await likes();
+          if (look.like) await from(rung, alike(await bookOf(seed, s, x.nowMs), look.like, near));
+        } else await from(rung, places.by.get(rung)!.map((c) => ({ id: c.id, first: first(c) })));
+      }
+    };
+    const only = () => ((k) => (x.shown.length || k.size !== 1 ? null : [...k][0]))(new Set(out.map((f) => tells(f.stand))));
+    await walk(strong);
+    mix = false;
+    if (only() && need > 1) {
+      upTo = need - 1;
+      await walk(RUNGS);
+      upTo = need;
+      if ((not = only())) await walk(RUNGS.slice(0, RUNGS.indexOf("led")).filter((r) => kindOf(r) !== not));
+      not = null;
     }
+    await walk(RUNGS);
     // Every company was shown: the one shown longest ago comes back first.
     if (out.length < need) {
       const back = [...again.keys()].filter((id) => !had.has(id) && may(id)).slice(0, LOOK);

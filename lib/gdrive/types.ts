@@ -10,7 +10,7 @@
  * Pure: no other server import, so lib/table.ts, lib/moneyStore.ts and lib/google can use it.
  */
 import type { GoogleLink } from "../google/types";
-import { switched } from "../pipeline";
+import { ownersAlone } from "../pipeline";
 import type { State } from "../table";
 
 export const SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";
@@ -20,7 +20,7 @@ export const DRIVE_PICK_MAX = 10;
 export const DRIVE_FILES_MAX = 60;
 
 /** "owner": on only while the owner's own request runs (lib/ownerFirst.ts). Whether it is on for one member: who.ts driveFor. */
-export const driveOn = (): boolean => switched(process.env.RN_GDRIVE);
+export const driveOn = (): boolean => ownersAlone(process.env.RN_GDRIVE);
 /** On for somebody: for work that is nobody's own request. */
 export const driveSet = (): boolean => ["1", "owner"].includes(process.env.RN_GDRIVE ?? "");
 

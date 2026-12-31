@@ -37,7 +37,7 @@ export const crystalMenuOn = (): boolean => ui3Mode() !== "off" && process.env.R
  * (lib/ownerFirst.ts), so off anywhere else; lib/table.ts msg2For asks it for one member. Off, Messages is as it was.
  */
 export const msg2On = (): boolean =>
-  comm3On() && (process.env.RN_MSG2 === "1" || (process.env.RN_MSG2 === "owner" && (globalThis as { __merlinOwnerFirst?: { getStore(): string | undefined } }).__merlinOwnerFirst?.getStore() !== undefined));
+  comm3On() && (process.env.RN_MSG2 === "1" || (process.env.RN_MSG2 === "owner" && (globalThis as { __merlinOwnerFirst?: { getStore(): { test: boolean } | undefined } }).__merlinOwnerFirst?.getStore()?.test === false));
 
 /** A company's public id as the client has it ("c_" and an opaque tail). */
 export const UI3_ID_RE = /^[a-z]_[A-Za-z0-9_-]{4,40}$/;

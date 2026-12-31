@@ -15,7 +15,7 @@ import { addWords, addsWords, toAdd, winTime, type Aim, type SetupStep, type Win
 import { bookIn, bookOf, booksIn, pageOf } from "./moneyStore";
 import { ownerFirst, byTheirRules } from "./ownerFirst";
 import * as P from "./pipeline";
-import { isOwner, loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "./table";
+import { getsOwners, loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "./table";
 
 const copy = (a: Aim | undefined): Aim => ({ ...a, ...(a?.setup ? { setup: { ...a.setup } } : {}) });
 export async function aimFor(token: string | null): Promise<{ aim: Aim; empty: boolean } | null> {
@@ -94,7 +94,7 @@ export async function aimTick(nowMs: number): Promise<number> {
   if (!asked.length) return 0;
   const seed = await loadSeed();
   // The clock is nobody's own page: each member's reminder goes by the rules their page has (lib/ownerFirst.ts).
-  const as = <V>(id: string, fn: () => V): V => byTheirRules(id, isOwner(T.memberIndex(seed, s).byId.get(id) ?? null), fn);
+  const as = <V>(id: string, fn: () => V): V => byTheirRules(id, getsOwners(seed, s, T.memberIndex(seed, s).byId.get(id) ?? null), fn);
   const ids = asked.filter((id) => as(id, on));
   if (!ids.length) return 0;
   await T.prepare(seed, s);

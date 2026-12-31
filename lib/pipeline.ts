@@ -389,8 +389,11 @@ export interface PipelineEntry {
   createdAt: string;
   updatedAt: string;
 }
-/** "1" is on for everyone. "owner" is on only while the owner's own request runs (lib/ownerFirst.ts), so off anywhere else. */
-export const switched = (v: string | undefined): boolean => v === "1" || (v === "owner" && (globalThis as { __merlinOwnerFirst?: { getStore(): string | undefined } }).__merlinOwnerFirst?.getStore() !== undefined);
+const whoseTurn = () => (globalThis as { __merlinOwnerFirst?: { getStore(): { test: boolean } | undefined } }).__merlinOwnerFirst?.getStore();
+/** "1" is on for everyone. "owner" is on only while the owner's own request runs, or their test member's (lib/ownerFirst.ts), so off anywhere else. */
+export const switched = (v: string | undefined): boolean => v === "1" || (v === "owner" && !!whoseTurn());
+/** The same for what reads something real: "owner" is the owner alone, and no test member. */
+export const ownersAlone = (v: string | undefined): boolean => v === "1" || (v === "owner" && whoseTurn()?.test === false);
 /** The new Pipeline (RN_PIPE2=1, or =owner; server-read): the app learns it from the view. Off, nothing below reads or writes its fields. */
 export const pipe2On = (): boolean => switched(process.env.RN_PIPE2);
 /** Money, the new Pipeline's third tab (RN_MONEY=1 on top of RN_PIPE2=1). The app learns it from the view too. */
@@ -400,7 +403,7 @@ export const moneyKept = (hasBook: boolean): boolean => moneyOn() || (hasBook &&
 /** The look approved on Dec 28, 2026 for Deals and Money (RN_BI=1 on top of RN_PIPE2=1). Off, both are as they were. */
 export const biOn = (): boolean => pipe2On() && switched(process.env.RN_BI);
 /** "Build it with Claude or ChatGPT" on Money's first step (RN_MONEY_BUILD=1 on top of Money and its look; lib/moneyBuild.ts). Off, no page, answer or tool says a word about it. */
-export const moneyBuildOn = (): boolean => moneyOn() && biOn() && switched(process.env.RN_MONEY_BUILD);
+export const moneyBuildOn = (): boolean => moneyOn() && biOn() && ownersAlone(process.env.RN_MONEY_BUILD);
 /** How long "Mark as sent" can be undone. */
 export const MARK_UNDO_MS = 10 * 60_000;
 /**
