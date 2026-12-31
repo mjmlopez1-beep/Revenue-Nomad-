@@ -159,6 +159,8 @@ const CLAUDE_OK = new Set([
   "app/post/ui3/work/money/Start.tsx",
   "app/post/ui3/work/money/Sow.tsx",
   "app/post/ui3/work/money/bi/Build.tsx",
+  // Money's start page opens the same way in, with RN_MONEY_BUILD (owner, Dec 31, 2026).
+  "app/post/ui3/work/money/bi/Begin.tsx",
   "app/landing/faq.ts",
   "app/landing/WorksWith.tsx",
   "app/landing/Features.tsx",

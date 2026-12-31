@@ -410,8 +410,9 @@ try {
         await toMoney(p);
         await p.locator(`${MONEY} [data-start-not]`).click();
         await gone(p, MONEY);
+        const act = await oneAct(p, "client");
         const t: string = await p.locator(".bi-page").innerText();
-        check("the working page, its example says it is one, and one designed action", (await oneAct(p, "client")) && /An example of your next 12 months/.test(t) && (t.match(/Add a client/g) ?? []).length === 1, t.slice(0, 300));
+        check("the working page, its example says it is one, and one designed action", act && /An example of your next 12 months/.test(t) && (t.match(/Add a client/g) ?? []).length === 1, t.slice(0, 300));
         await over("Money, Not now", "MNot", MONEY);
       });
       for (const [k, go, name] of [["MClient", "client", "Add a client"], ["MGoal", "goal", "Set my goal"], ["MBuild", "build", "Build my list"]] as const)
