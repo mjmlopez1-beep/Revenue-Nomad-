@@ -210,7 +210,7 @@ try {
   check(`Pipeline is read as fast as before (${on.toFixed(0)} ms, ${off.toFixed(0)} ms off)`, on < off * 1.25 + 15, { on, off });
 
   const pw = PORT ? findPlaywright() : null;
-  if (!pw) console.log("\nThe pages are not opened here: PIPESTART_PORT is not set, or no browser");
+  if (!pw) console.log("\nSKIP the pages: PIPESTART_PORT is not set, or no browser");
   else {
     console.log("\n8. The pages");
     const base = `http://localhost:${PORT}`;
