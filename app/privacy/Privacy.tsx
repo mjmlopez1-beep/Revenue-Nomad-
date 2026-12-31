@@ -3,8 +3,7 @@
  * lib/proposals, lib/billing, lib/email.ts, lib/notify, lib/backup.ts, lib/mcp, lib/leaders,
  * app/remove) and kept in step with the data page (app/data, docs/data-flows.md). The "Google user
  * data" part (#google) carries Google's Limited Use disclosure, word for word as the verification
- * kit (docs/google-verification.md) quotes it. What the owner or a lawyer still has to check is in
- * that kit, never on this page. Plain words, short sentences.
+ * kit (docs/google-verification.md) quotes it. Plain words, short sentences.
  */
 import { Fragment } from "react";
 import { POD_SEES } from "@/lib/pods/core";
