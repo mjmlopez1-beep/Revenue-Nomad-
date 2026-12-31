@@ -115,8 +115,8 @@ export function writeHome4(dir: string, t0 = Date.now()): void {
         // Two of the day's companies were open while it lasted.
         (s.planOpens ??= {})[id] = Object.fromEntries([PICKABLE[0], PICKABLE[3]].map((x) => [x[0], iso(t0 - 20 * DAY)]));
         if (st === "ended") delete s.paths[id], delete s.network[id];
-        // One company they gave up on, open to them, with facts missing: the card asks for those.
-        else if (st === "endedgave") pipe([{ ...e(1, CO.renee, "lost", { ago: 20 }), dates: { lost: iso(t0 - 20 * DAY) } }]);
+        // One target, open to them, with facts missing: the card asks for those.
+        else if (st === "endedgave") pipe([e(1, CO.marcus, "reach", { ago: 3 })]);
         else pipe([e(1, CO.marcus, "sent", { ago: 6, due: -2, to: mb }), e(2, CO.renee, "reach", { ago: 3 })]);
         break;
     }

@@ -45,7 +45,7 @@ const dayOf = async (tok: string): Promise<Any> => D.homeDay(tok, "UTC", now, nu
 /** Which card leads in each state, on Pro and on Free (where the company is locked until it is opened). */
 const LEADS: Record<State4, [string | null, string]> = {
   target: ["best", "best"], note: ["note", "note"], way: ["note", "best"], nobody: ["way", "best"], asked: ["sent", "sent"], sent: ["sent", "sent"], reply: ["follow", "follow"],
-  late: ["follow", "follow"], done: ["done", "done"], steps: ["follow", "follow"], alone: ["best", "best"], empty: ["empty", "empty"], week4: ["follow", "follow"], away: ["best", "best"], stop: ["follow", "follow"], first: ["best", "best"], ended: [null, "best"], endedgave: [null, "best"], endedaha: [null, "best"],
+  late: ["follow", "follow"], done: ["done", "done"], steps: ["follow", "follow"], alone: ["best", "best"], empty: ["empty", "empty"], week4: ["follow", "follow"], away: ["best", "best"], stop: ["follow", "follow"], first: ["best", "best"], ended: [null, "best"], endedgave: [null, "note"], endedaha: [null, "best"],
 };
 const has = (s: State4, p: Plan4) => LEADS[s][p === "pro" ? 0 : 1] !== null;
 const every = STATES.flatMap((s) => (["pro", "free"] as const).filter((p) => has(s, p)).map((p) => [s, p] as const));
@@ -333,7 +333,7 @@ try {
             await page.reload({ waitUntil: "domcontentloaded" });
             await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
             await page.waitForTimeout(1500);
-            check(`${at}: the example map put away, and its step not counted, after a reload too`, (await page.locator("[data-home4-map]").count()) === 0 && ((t: string) => (/You've done \d+ of 11/.test(was) ? t === was : t !== was && !/You've done/.test(t)))(await page.locator("[data-home4-trail]").innerText()), was);
+            check(`${at}: the example map put away, and its step not counted, after a reload too`, (await page.locator("[data-home4-map]").count()) === 0 && (await page.locator("[data-home4-trail] h2").innerText()) === P.stepsHead(...((m) => [Number(m[1]), 11, 10 - Number(m[1])] as const)(/You've done (\d+) of 11/.exec(was)!)), was);
           }
           if (s.startsWith("ended") || (s === "late" && p === "free")) {
             const o = await page.evaluate(() => {
