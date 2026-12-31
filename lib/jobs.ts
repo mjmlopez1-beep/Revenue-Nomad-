@@ -120,6 +120,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("opened notes", async () => (await import("./pipelineActions")).sweepOpened(nowMs));
   // Companies looking at fractionals (lib/visitors, RN_VISITORS): totals past their time go, and those of a closed account. Nothing while none were ever stored.
   await part("visitors", async () => (await import("./visitors/tick")).visitorsTick(nowMs));
+  // Merlin's own dated history (lib/past, RN_HISTORY): folded once a day, what is past its time goes, and Monday's lists are frozen. Off, only the letting go, and nothing while none was kept.
+  await part("history", async () => (await import("./past/tick")).pastTick(nowMs));
   // Money (lib/moneyStore.ts, RN_MONEY) and the new Pipeline: an Undo past its minutes and a draft past its days go, with the switch on or off. At most hourly, and nothing while none is on file.
   await part("money", async () => (await import("./moneyStore")).moneyTick(nowMs));
   // "Remind me" on Money (lib/moneyAimStore.ts, RN_BI): on that day one line in the member's own bell, with what to add to their proposals.

@@ -109,6 +109,10 @@ import { onFeed, onPosting, onSources, wideDaily, wideRun } from "./scan/run";
 import { listingWords, NO_LINK_DAYS } from "./noLink";
 import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type PostingFetch } from "./scan/posting";
 import { DISCOVER_PER_RUN_WIDE, GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
+import { jobKey } from "./past/facts";
+import { pageLooks, seatLook } from "./past/looks";
+import { dropJobs, noteLooks } from "./past/store";
+import { historyOn, type Look } from "./past/types";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, clinicalLead, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, securityLead, functionOf, openFunction, roleByFunction, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
@@ -20032,13 +20036,18 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const others = new Map<string, RawRole[]>();
   const sources = atsSources(boards, { fetch: feed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), firstRead: (d) => jobsWide() && !!fresh[d]?.board, roles: (d, j) => roles.set(d, j), others: (d, j) => others.set(d, j) });
   const save = async () => {
+    const looks: Look[] = [];
+    const never: string[] = [];
     // Everything read before the change: who is on file where, and what each posting says (18,000 postings of a few pages each).
     await warmSiteNames();
     const due = graphDue();
     for (const jobs of roles.values()) for (const j of jobs) if ((readPosting(j), due())) await breathe();
-    return mutate((d, seedD) => {
+    const done = await mutate((d, seedD) => {
       const at = new Date(now).toISOString();
       const ids = hostsOnFile(seedD, d);
+      looks.length = never.length = 0;
+      if (historyOn()) for (const [x, jobs] of roles) if (ids.has(x)) looks.push({ id: ids.get(x)!, day: at, k: "job", jobs, known: Object.fromEntries((readOf(d.careerRoles?.[ids.get(x)!])?.roles ?? []).map((r) => [jobKey(r.t, r.u), r.s])) });
+      for (const x of notTheirs.keys()) if (ids.has(x)) never.push(ids.get(x)!);
       const g = notTheirs.size ? readGraph(seedD, d) : null;
       const ats = (d.scan.ats ??= {});
       Object.assign(ats, fresh);
@@ -20051,6 +20060,10 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
       if (others.size) noteOthersRoles(d, others, ids);
       return { found: Object.values(fresh).filter((e) => e.board).length, tried: Object.keys(fresh).length, gone: gone.size };
     }, { graph: true });
+    // The dated history (lib/past), once the state has it.
+    await dropJobs(never);
+    await noteLooks(looks);
+    return done;
   };
   return { sources, save };
 }
@@ -20958,8 +20971,9 @@ export type AboutSaved = "filled" | "unchanged" | "kept" | "skipped" | "failed";
 export const saveAbout = viaWeb("saveAbout", saveAboutHere);
 async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | null, nowIso?: string): Promise<AboutSaved[]> {
   if (outcomes.some((o) => o.s === "filled")) await readySelfDescribed(breathe);
-  return mutate((s, seed) => {
-    const now = nowIso ?? new Date().toISOString();
+  const day = nowIso ?? new Date().toISOString();
+  const saved = await mutate((s, seed) => {
+    const now = day;
     const about = (s.about ??= { companies: {}, lastRun: null });
     const g = readGraph(seed, s);
     const out: AboutSaved[] = [];
@@ -21080,6 +21094,9 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
       }
     }
   }, { graph: true });
+  // The menu, the software and the plans those pages showed, in the dated history (lib/past), once the state has the read.
+  await noteLooks(outcomes.flatMap((o, i) => (saved[i] === undefined ? [] : pageLooks(o.companyId, day, o.past))));
+  return saved;
 }
 
 /** Pilot metrics: the run under way (or the last one), and every company's status on file. */
@@ -22266,8 +22283,10 @@ function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord 
 export const saveLeaders = viaWeb("saveLeaders", saveLeadersHere);
 function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | null, nowIso?: string): Promise<number> {
   const told = noneTold();
+  const looks: Look[] = [];
   return mutate((s, seed) => {
     Object.assign(told, noneTold());
+    looks.length = 0;
     const now = nowIso ?? new Date().toISOString();
     const all = (s.leaders ??= {});
     const g = readGraph(seed, s);
@@ -22300,6 +22319,12 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         // Only what one reader read twice is a change, so a new rule never makes news by itself.
         const by = prev?.by ?? 1;
         const sameReader = by === leadersReader();
+        if (historyOn()) {
+          // Seats by title and place only (lib/past): the names are compared there and not kept.
+          const seats = seatLook(now, o, prev, !!prev && sameReader && leadersReadOk(prev) && !!prev.team && teamEvidence(prev));
+          if (seats) looks.push(seats);
+          looks.push(...pageLooks(o.companyId, now, o.past));
+        }
         // A leader on file is gone: only when the last read and this one both read the site (a failure keeps what was on
         // file), the leader was read on a team page, and that same page was read again and showed people without them.
         // A page cut short or drawn by script shows nobody (lib/leaders/run.ts), so it never makes a leader "leave".
@@ -22416,7 +22441,8 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     offPaidBack(s, seed, now, new Set(outcomes.map((o) => o.companyId)));
     if (run) s.leadersRun = { ...run };
     return n;
-  }, { graph: true }).then((n) => {
+  }, { graph: true }).then(async (n) => {
+    await noteLooks(looks);
     if (!told.aside && !told.customers && !told.starts && !told.credits) return n;
     for (const k of Object.keys(told) as (keyof LeadersTold)[]) toldSoFar[k] += told[k];
     console.log(`leaders read again: ${toldLine(told)}. Since the start: ${toldLine(toldSoFar)}`);

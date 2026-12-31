@@ -536,6 +536,9 @@ run sells2 env SELLS2_PORT="$PORT" npx tsx scripts/test-sells2.mts
 # Companies' own news pages (lib/news, RN_NEWS): made-up releases in eight layouts, half of them traps; robots.txt; the second sign each
 # function needs; a dry run that stops at 100 and changes nothing; the list only an admin opens, gone after 14 days.
 run news env NEWS_PORT="$PORT" npx tsx scripts/test-news.mts
+# Merlin's own dated history (lib/past, RN_HISTORY): jobs, seats, the menu, software, prices and dated news, first and last seen, never written over; no name kept; the store
+# beside the state, 24 months, the weekly copy; off keeps nothing; Monday's frozen lists and their rules. In process, made-up companies, no network.
+run past npx tsx scripts/test-past.mts
 # Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
 run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 # Every company the nightly readers read is kept (scripts/test-reads-kept.mts): 90 made-up sites answer after different waits, twelve at a time, so every save of 20 has reads still on their way. About and leaders both: none lost, none left uncounted. In process.

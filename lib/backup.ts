@@ -56,7 +56,7 @@ let snappedDay: string | null = null;
 /** A daily snapshot's file name: the gzipped one, or an older uncompressed one. */
 export const BACKUP_FILE = /^intel-\d{4}-\d{2}-\d{2}\.json(\.gz)?$/;
 /** The folders of the data volume whose files are backed up off-site. */
-export const FILE_FOLDERS = ["proposals", "documents", "members"] as const;
+export const FILE_FOLDERS = ["proposals", "documents", "members", "history-safe"] as const;
 /** The local record of what files went up. */
 export const FILES_MANIFEST = "files-manifest.json";
 

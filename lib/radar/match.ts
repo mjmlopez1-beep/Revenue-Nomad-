@@ -416,6 +416,13 @@ export interface Scored extends RawSignal {
   outside?: true;
 }
 
+/**
+ * No opening by itself (RN_NEED): a seat that is taken (a leader in place, a full-time hire took it, a fractional still in it), a
+ * "first hire" at a company too big for it, or a Low guess from what happened in another function.
+ */
+export const noOpening = (y: Scored, fn: string | null): boolean =>
+  !!y.held || !!y.doubt || y.kind === "tenure" || y.endReason === "Converted to full-time" || y.endReason === "Replaced by full-time hire" || (y.band === "Low" && y.fn !== fn && !(y.kind === "sales-build" && fn === "Sales"));
+
 /** The signals that fit the member's ideal client: what a count of fits may count (the ones tagged outside left out). */
 export const fitsOnly = <X extends { outside?: true }>(xs: readonly X[]): X[] => xs.filter((x) => !x.outside);
 

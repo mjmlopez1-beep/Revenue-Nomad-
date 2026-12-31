@@ -87,7 +87,7 @@ import { passToken, passesReady, pastStandIn, taintState, untaintIfKept } from "
 import "./passFile";
 import { memberMoveFindings, moveLineCleaner } from "../people/fromState";
 import { asOfOf, hourEnd, companyFacts, detectSignals, detectSignalsSliced, fundingCompanies, observedTransitions, observedTransitionsSliced, recentFills, recordHeadcount, signalDates, standingSignals, standingSignalsSliced, freshPasses, passesFresh, warmPasses, type RawSignal } from "./signals";
-import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, beforeSteps, profileOf, signalsFor, signalsSteps, icpIsEmpty, type RadarProfile, type Scored } from "./match";
+import { deliverable, icpMisses, inIcp, matchWhy, noOpening, pickDaily, beforeSteps, profileOf, signalsFor, signalsSteps, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { OUT_MAX, isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
@@ -657,13 +657,10 @@ function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: b
   // [google network] the page ranks by who the member knows too (networkWarmth: nothing with RN_GOOGLE off).
   const scored = yield* signalsSteps(raw, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
   const live = scored.filter((x) => !keptKeys.has(x.key));
-  // Read now, never kept with a delivery (RN_NEED). No opening by itself: a seat that is taken (a leader in place, a full-time hire
-  // took it, a fractional still in it), a "first hire" at a company too big for it, or a Low guess from what happened in another function. And a change that makes work beside
-  // whoever holds the seat (match.ts workBeside).
-  const noOpening = (y: Scored) =>
-    !!y.held || !!y.doubt || y.kind === "tenure" || y.endReason === "Converted to full-time" || y.endReason === "Replaced by full-time hire" || (y.band === "Low" && y.fn !== p.fn && !(y.kind === "sales-build" && p.fn === "Sales"));
+  // Read now, never kept with a delivery (RN_NEED): no opening by itself (match.ts noOpening), and a change that makes work
+  // beside whoever holds the seat (workBeside).
   const marksOf = (y: Scored): Pick<RadarSentRow, "sd" | "bs"> =>
-    p.work ? { ...(noOpening(y) ? { sd: 1 as const } : {}), ...(y.beside ? { bs: 1 as const } : {}) } : {};
+    p.work ? { ...(noOpening(y, p.fn) ? { sd: 1 as const } : {}), ...(y.beside ? { bs: 1 as const } : {}) } : {};
   const rowNow = (y: Scored): RadarSentRow => ({ ...sentRow(y), ...marksOf(y) });
   // A kept row reads as its signal scores for the member now, where the signal is still in view (its band and why-now as the
   // page shows them; its line, and what the email said, stay): for a member who tuned their ball (lib/radar/tune.ts), and for
