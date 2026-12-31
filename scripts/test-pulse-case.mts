@@ -615,7 +615,7 @@ async function served() {
         await head.filter({ hasText: phone ? "Dana" : "Marcus" }).waitFor();
         check(`a link at ${width}: made, copied and not opened yet`, /link is not opened yet/.test(await head.innerText()), await head.innerText());
         const url = await p.evaluate(() => navigator.clipboard.readText());
-        check("the copied address names the client and the buyer", new RegExp(`/c/alderbrook-labs-${phone ? "dana" : "marcus"}-[a-z2-9]{12}$`).test(url), url);
+        check("the copied address names the client, never the buyer", /\/c\/alderbrook-labs-[a-z2-9]{12}$/.test(url), url);
         await flat("the links");
 
         // A buyer, in a browser of their own that says it is a person's.

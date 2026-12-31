@@ -179,7 +179,7 @@ async function inProcess() {
     await S.readyStudy(V, c.id, {}, NOW);
     const l = await CS.createLink(V, { caseId: c.id, name: "Marcus Bell" }, {}, NOW);
     if (via === "new") await S.saveStudy(V, { id: c.id, client: { name: "Birchwell", site: "birchwell.example" } } as never, {}, NOW);
-    else await E.saveCase(V, { id: c.id, clientName: "Birchwell" }, {}, NOW);
+    else await E.saveCase(V, { id: c.id, clientName: "Birchwell", sameClient: true }, {}, NOW);
     return { id: c.id, l };
   };
   for (const via of ["new", "old"] as const) {
@@ -198,6 +198,8 @@ async function inProcess() {
     const at = st.evidence![VERA].find((c) => c.id === cid)!;
     check("  nor in a proposal, the connector or the outreach list", !/birchwel/i.test(text([E.proofItem(sd, st, at), E.safeText(at, told), S.blockFor(sd, st, VERA, cid)])), E.proofItem(sd, st, at));
     check("  what the member wrote is kept as it is", at.answers.problem === told);
+    await T.tableInternals.mutate((s) => void (s.evidence![VERA].find((c) => c.id === cid)!.clientWas = [{ name: "A client company" }]));
+    check("  an earlier name never stops a plain label from being saved", !(await refused(E.saveCase(V, { id: cid, clientLabel: "A client company" }, {}, NOW))));
     const { docAsPrinted } = await import("../lib/evidence/printed");
     const gone = docAsPrinted(sd, st, VERA, { blocks: [{ kind: "proof", title: "Proof", text: "Birchwel: win rate went from 18% to 31%.\nBirchwel had no forecast." }, { kind: "", title: "Why me", text: "I did this at Birchwel." }] } as never, { name: "Larkfield Energy" });
     check("  a proposal sent under the first spelling loses it too", !/birchwel/i.test(text(gone)), gone);
@@ -254,13 +256,53 @@ async function inProcess() {
     await go(c.id);
     return { was: await opens(l.url), url: l.url };
   };
-  const typed = await other(undefined, (cid) => S.saveStudy(V, { id: cid, client: { name: "Acme Wealth" } } as never, {}, NOW));
-  const older = await other("acmehealth.example", (cid) => E.saveCase(V, { id: cid, clientName: "Acme Wealth" }, {}, NOW));
+  const typed = await other(undefined, (cid) => S.saveStudy(V, { id: cid, client: { name: "Acme Wealth" }, sameClient: false } as never, {}, NOW));
+  const older = await other("acmehealth.example", (cid) => E.saveCase(V, { id: cid, clientName: "Acme Wealth", sameClient: false }, {}, NOW));
   const { clientChanged } = CS;
   const legacy = { caseShare: { m: [{ caseId: "c", short: "abcdefghjkmn", token: "t", to: { name: "Marcus Bell" }, hideClient: false }] }, proposals: [] };
   clientChanged(legacy as never, "m", { id: "c", clientNamed: true, clientName: "Notion" } as never, { id: "c", clientNamed: true, clientName: "Motion" } as never, NOW);
   check("  a link from before the two pages: a new address, and it still names its client", legacy.caseShare.m[0].short !== "abcdefghjkmn" && !legacy.caseShare.m[0].hideClient, legacy.caseShare.m[0]);
   check("an address that says Acme Health never opens Acme Wealth's case study", typed.was.status === "off" && older.was.status === "off", [typed, older]);
+
+  say("\n11b. Is this the same company?");
+  {
+    const asks = async (go: Promise<unknown>) => go.then(() => null, (e) => (e as { ask?: { was: string; now: string; links: number; page: boolean } }).ask ?? `no question: ${(e as Error).message}`);
+    const fresh = async (site?: string) => {
+      const c = await S.saveStudy(V, { client: { name: "Juniperfell", ...(site ? { site } : {}) }, role: "Fractional VP Sales", fn: "Sales", start: "2025-01", end: "2025-09", sit: "Juniperfell had no forecast.", built: "Wrote the sales process and hired two reps.", now: "The team closes without the founder" } as never, {}, NOW);
+      await T.tableInternals.mutate((s) => void (s.evidence![VERA].find((x) => x.id === c.id)!.page!.asked = true));
+      await S.readyStudy(V, c.id, {}, NOW);
+      return c.id;
+    };
+    const rename = (cid: string, f: object = {}, client: object = { name: "Copperfield" }) => S.saveStudy(V, { id: cid, client, ...f } as never, {}, NOW);
+    const byId = async (cid: string) => (await S.listCases(V, {}, NOW)).cases.find((x) => x.id === cid)!;
+    const none = await fresh();
+    check("nothing was sent: no question", (await asks(rename(none))) === null);
+    for (const via of ["here", "by their app"] as const) {
+      const change = (cid: string, f: object = {}) => (via === "here" ? rename(cid, f) : E.saveCase(V, { id: cid, clientName: "Copperfield", ...f }, { agent: "Claude" }, NOW));
+      const same = await fresh();
+      const l = await CS.createLink(V, { caseId: same, name: "Marcus Bell" }, {}, NOW);
+      const q = await asks(change(same));
+      check(`a new name ${via} with a link out: asked first, and nothing is saved`, text(q) === text({ was: "Juniperfell", now: "Copperfield", links: 1, page: false }) && (await byId(same)).c.clientName === "Juniperfell" && (await opens(l.url)).status === "ok", q);
+      await change(same, { sameClient: true });
+      if (via === "by their app") await S.readyStudy(V, same, {}, NOW);
+      const after = await opens(l.url);
+      check("  Same company: the name is saved and the link opens", (await byId(same)).c.clientName === "Copperfield" && after.status === "ok" && after.paper?.client === "Copperfield", after.status);
+      const other = await fresh();
+      const m = await CS.createLink(V, { caseId: other, name: "Marcus Bell" }, {}, NOW);
+      await change(other, { sameClient: false });
+      check("  Different company: the name is saved and the link ends", (await byId(other)).c.clientName === "Copperfield" && (await opens(m.url)).status === "off");
+    }
+    const kept = await fresh("juniperfell.example");
+    const k = await CS.createLink(V, { caseId: kept, name: "Marcus Bell" }, {}, NOW);
+    await rename(kept, { sameClient: true });
+    check("Same company keeps the website on file", (await byId(kept)).c.clientSite === "juniperfell.example");
+    check("the same website settles it: no question, and the link opens", (await asks(rename(kept, {}, { name: "Juniper Fell Group", site: "juniperfell.example" }))) === null && (await opens(k.url)).status === "ok");
+    check("  another website settles it too", (await asks(rename(kept, {}, { name: "Copperfield", site: "copperfield.example" }))) === null && (await opens(k.url)).status === "off");
+    const off = await fresh();
+    const o = await CS.createLink(V, { caseId: off, name: "Marcus Bell" }, {}, NOW);
+    await CS.changeLink(V, o.id, { on: false }, {}, NOW);
+    check("a link the member turned off asks nothing", (await asks(rename(off))) === null);
+  }
 
   say("\n12. A number beside one date");
   const one1 = (k: string, before: string, after: string) => F({ ...OLD_CASES[5], title: "", outcomes: [{ k, before, after }], answers: { ...OLD_CASES[5].answers, numbers: "" } } as never, { me, named: true } as never);

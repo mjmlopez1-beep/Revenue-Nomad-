@@ -8,16 +8,17 @@ import { Lane } from "../../../../../ui/instant";
 import { tapVia } from "../../../../instantStores";
 import type { CaseRow, CasesView, PastClient } from "@/lib/cases/store";
 import type { PaperDoc } from "@/lib/cases/paper";
+import type { SameAsk } from "@/lib/evidence/types";
 
 export type { CaseRow, CasesView, PastClient };
-export type Fail = { error: string; upgrade?: string; status?: number };
+export type Fail = { error: string; upgrade?: string; status?: number; /** A new client name: is it the same company? (./Same.tsx) */ ask?: SameAsk; /** They closed the question: nothing was saved. */ left?: true };
 export const failed = (x: unknown): x is Fail => !!x && typeof x === "object" && typeof (x as Fail).error === "string";
 
 async function call<T>(init?: RequestInit): Promise<T | Fail> {
   try {
     const r = await fetch("/api/cases", init ?? { cache: "no-store" });
     const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!r.ok) return { error: errorText(r.status, j.error, "That didn't go through. Try again."), status: r.status, ...(typeof j.upgrade === "string" ? { upgrade: j.upgrade } : {}) };
+    if (!r.ok) return { error: errorText(r.status, j.error, "That didn't go through. Try again."), status: r.status, ...(typeof j.upgrade === "string" ? { upgrade: j.upgrade } : {}), ...(j.ask ? { ask: j.ask as SameAsk } : {}) };
     return j as T;
   } catch {
     return { error: "Merlin couldn't be reached. Check your connection and try again." };

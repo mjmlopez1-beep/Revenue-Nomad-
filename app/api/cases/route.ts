@@ -26,7 +26,7 @@ async function answer(work: () => Promise<unknown>) {
   try {
     return NextResponse.json(await work(), { headers: NO_STORE });
   } catch (e) {
-    if (e instanceof EvidenceProblem) return err(e.message, e.status, e.upgrade);
+    if (e instanceof EvidenceProblem) return e.ask ? NextResponse.json({ error: e.message, ask: e.ask }, { status: e.status, headers: NO_STORE }) : err(e.message, e.status, e.upgrade);
     throw e;
   }
 }
@@ -39,6 +39,8 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "save", id?, ...fields }        A new case (no id) or changes: CaseRow. Fields: client { seatId } or { name, site?, companyId? },
  *                                            role, fn, start, end, wrong, did, nums, now, does, head, sit, built, quote, chart, owned, steps,
  *                                            quote2, still, look, color, at, notes, later. Sent empty, a part is taken off.
+ *                                            409 { error, ask } when a new client name would end links already sent and nothing on file says whether
+ *                                            it is the same company: sent again with sameClient true or false.
  * POST { op: "ready", id }                   Looks right: CaseRow. 409 while a question is left.
  * POST { op: "approve", id, on? }            Approve it, or (on: false) its Undo: CaseRow. 409 while a blank or a part is left.
  * POST { op: "name", id, named }             The client is fine with being named (their website is read once), or hidden everywhere.

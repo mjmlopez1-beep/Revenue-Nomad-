@@ -21,9 +21,9 @@ import { printer, type Printer } from "../evidence/printed";
 import { bigOf, caseIn, quoteOut, reviewOf, safeText, staysSent, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
-import { withUnit, type EvidenceCase } from "../evidence/types";
+import { EvidenceProblem, SAME_ASK, withUnit, type EvidenceCase } from "../evidence/types";
 import { hideInDrafts, renameInDrafts } from "../cases/hide";
-import { sameClient } from "../cases/same";
+import { sameClient, sameSure } from "../cases/same";
 import { stampNow } from "../proof/stamp";
 import { lookHomeOn } from "../visitors/env";
 import { plainOf } from "../cases/read";
@@ -155,14 +155,28 @@ export function hideOne(s: State, l: ShareLink, client: string | undefined, wasN
 }
 
 /**
+ * A new name for a client the member's links or public page already name, and nothing on file says whether it is the same company: they are
+ * asked before anything is saved, so nobody hears from a buyer that a link ended. `said`: their answer.
+ */
+export function askSame(s: State, memberId: string, was: EvidenceCase, c: EvidenceCase, said: unknown, nameAlone = false): void {
+  if (typeof said === "boolean" || !was.clientName || !c.clientName || was.clientName === c.clientName) return;
+  if (sameSure(was, nameAlone ? { clientName: c.clientName } : c) !== null) return;
+  const links = was.clientNamed && c.clientNamed && addressWords(was.clientName) ? mineIn(s, memberId).filter((l) => l.caseId === c.id && l.on && l.short && !l.hideClient).length : 0;
+  const page = !!s.proof?.by[memberId]?.pages.some((p) => p.caseId === c.id && p.on && !p.held);
+  if (links || page) throw new EvidenceProblem(SAME_ASK, 409, undefined, { was: was.clientName, now: c.clientName, links, page });
+}
+/** Whether the case is still about the same company: the member's answer, or what is on file. */
+export const stillSame = (was: EvidenceCase, c: EvidenceCase, said: unknown, nameAlone = false): boolean => (typeof said === "boolean" ? said : sameClient(was, nameAlone ? { clientName: c.clientName } : c));
+
+/**
  * `nameAlone`: only a name was given, and the website and record on the case are still the first client's, so they say nothing.
  * A named client was hidden, or has another name (lib/evidence/store.ts saveCase too). The same company spelled right: what was sent keeps working,
  * and a proposal in progress takes the spelling. Hidden, or another company: an address that named the old one ends, a proposal in progress loses
  * their name, and the color and logo go. A link from before the two-page look is hidden only when the client is: that one stays hidden.
  */
-export function clientChanged(s: State, memberId: string, was: EvidenceCase, c: EvidenceCase, nowMs: number, nameAlone = false): void {
+export function clientChanged(s: State, memberId: string, was: EvidenceCase, c: EvidenceCase, nowMs: number, nameAlone = false, said?: unknown): void {
   if (!was.clientNamed || !was.clientName || (c.clientNamed && was.clientName === c.clientName)) return;
-  if (c.clientNamed && sameClient(was, nameAlone ? { clientName: c.clientName } : c)) return renameInDrafts(s.proposals, memberId, c.id, was.clientName, c.clientName!);
+  if (c.clientNamed && stillSame(was, c, said, nameAlone)) return renameInDrafts(s.proposals, memberId, c.id, was.clientName, c.clientName!);
   if (c.page) (delete c.page.brand, delete c.page.asked);
   for (const l of s.caseShare?.[memberId] ?? []) {
     if (l.caseId !== c.id) continue;

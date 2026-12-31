@@ -18,6 +18,7 @@ import { Switch } from "../../parts";
 import { WIc } from "../../icons";
 import * as api from "./api";
 import { ChartFields, Field, MonthPick, NumRow, OwnedFields, QuoteFields, SourcePick, StepsFields, chartOut, draftOf, numOf, type ChartDraft } from "./Fields";
+import { useSave } from "./Same";
 import { chartStart, docOf, monthName, nameOf, theirs } from "./model";
 
 const TITLE: Record<string, string> = { client: "The client while hidden", does: "What they do", role: "Your title", dates: "When you worked there", head: "The headline", sit: "The situation", built: "What you built", now: "What is different now", quote: "The quote", chart: "The chart", owned: "What you owned", steps: "The dates", quote2: "The second quote", still: "Still running today" };
@@ -32,7 +33,7 @@ function Editor({ row, d, part, view, onRow, onSaved, onClose }: { row: api.Case
   useFormEnd(form);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [t, setT] = useKept(form, "t", () => ({ client: c.clientLabel, does: c.page.does ?? "", role: c.role, head: d.head, sit: d.sit, built: c.page.did?.length ? d.built : c.answers.did, now: c.page.now ?? "", still: (c.page.still ?? []).join("\n") })[part as "head"] ?? "");
+  const [t, setT] = useKept(form, "t", () => ({ client: c.clientNamed && c.clientName ? c.clientName : c.clientLabel, does: c.page.does ?? "", role: c.role, head: d.head, sit: d.sit, built: c.page.did?.length ? d.built : c.answers.did, now: c.page.now ?? "", still: (c.page.still ?? []).join("\n") })[part as "head"] ?? "");
   const [start, setStart] = useKept(form, "start", c.start);
   const [end, setEnd] = useKept(form, "end", c.end);
   // An old case's numbers are its outcomes; its first change gives it a page of its own.
@@ -45,9 +46,10 @@ function Editor({ row, d, part, view, onRow, onSaved, onClose }: { row: api.Case
   const n = j ? nums[Number(j)] : undefined;
   const from: CaseSource | undefined = n ? n.src : part === "quote" ? c.page.qsrc : part === "quote2" ? c.page.quote2?.src : part === "chart" ? c.page.chart?.src : undefined;
 
+  const { save: put, dialog } = useSave();
   const send = async (f: Record<string, unknown>) => {
     setBusy(true);
-    const r = await api.save({ id: row.id, ...f });
+    const r = await put({ id: row.id, ...f });
     setBusy(false);
     if (api.failed(r)) return setErr(r.error);
     onRow(r);
@@ -72,6 +74,7 @@ function Editor({ row, d, part, view, onRow, onSaved, onClose }: { row: api.Case
     if (part === "owned") return void send({ owned });
     if (part === "steps") return void send({ steps: steps.filter((x) => x.what.trim() && x.date) });
     if (part === "still") return void send({ still: t.split("\n").map((x) => x.trim()).filter(Boolean) });
+    if (part === "client" && c.clientNamed) return t.trim() ? void send({ client: { name: t.trim() } }) : setErr("Add the client’s name");
     if (part === "client") return void send({ label: t });
     if ((part === "sit" || part === "built") && !t.trim()) return setErr("This part needs a few words");
     // Typed here, a title is shown as it was typed.
@@ -132,7 +135,7 @@ function Editor({ row, d, part, view, onRow, onSaved, onClose }: { row: api.Case
       }}
     >
       <header>
-        <h2>{n ? n.k || "Number" : TITLE[part]}</h2>
+        <h2>{n ? n.k || "Number" : part === "client" && c.clientNamed ? "The client’s name" : TITLE[part]}</h2>
         <button type="button" className="cst-lk" onClick={onClose}>
           Close
         </button>
@@ -162,6 +165,7 @@ function Editor({ row, d, part, view, onRow, onSaved, onClose }: { row: api.Case
           </button>
         ) : null}
       </div>
+      {dialog}
     </form>
   );
 }

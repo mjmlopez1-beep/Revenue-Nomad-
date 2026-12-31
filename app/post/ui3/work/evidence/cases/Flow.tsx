@@ -16,6 +16,7 @@ import type { PaperIn } from "@/lib/cases/paper";
 import { hostOf } from "@/lib/companyDirectory";
 import { WIc } from "../../icons";
 import { useDialog } from "../../parts";
+import { useSave } from "./Same";
 import * as api from "./api";
 import { ChartFields, MonthPick, NumRow, OwnedFields, Own, Picks, QuoteFields, SourcePick, StepsFields, chartOut, draftOf, numOf, type ChartDraft, type NumDraft, type QuoteDraft, type Steps } from "./Fields";
 import { chartOf as cleanChart } from "@/lib/cases/clean";
@@ -178,10 +179,14 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     setErr("");
   }, [i, sub]);
 
+  const { save, dialog } = useSave();
+  /** They closed the question about the client: they stay where they are. */
+  const left = useRef(false);
   const store = async (f: Record<string, unknown>, goTo: number | null): Promise<api.CaseRow | null> => {
     const body = { ...(row ? { id: row.id } : {}), ...f, ...(asking && goTo ? { at: goTo } : {}) };
     if (row && !Object.keys(f).length && !(asking && goTo)) return row;
-    const r = await api.save(body);
+    const r = await save(body);
+    left.current = api.failed(r) && !!r.left;
     if (api.failed(r)) return setErr(r.error), null;
     setRow(r);
     onRow(r);
@@ -250,6 +255,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   const later = async () => {
     const r = read(key, true);
     if (!busy && "f" in r && (row ? Object.keys(r.f).length : key === "client" && r.f.client)) await store(r.f, i + 1);
+    if (left.current) return void (left.current = false);
     onClose();
   };
   const back = () => {
@@ -507,6 +513,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
           <Shot d={live} h={1.294} only={side === 2 && live.pages === 2 && i > 0 ? 2 : 1} label="Your page so far" />
         </aside>
       </div>
+      {dialog}
     </div>
   );
   function onlyKnow(n: NumDraft) {

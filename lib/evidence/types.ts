@@ -263,11 +263,21 @@ export const CHECK_THIS = "Check this";
 export const LOOKS_RIGHT = "Looks right";
 
 /** A problem to say in a sentence, with the status for the route and the upgrade link on a plan refusal. */
+/** A new name for a client whose old one is in addresses already sent: how many links end if it is another company, and whether their public page does. */
+export const SAME_ASK = "Is this the same company?";
+export interface SameAsk {
+  was: string;
+  now: string;
+  links: number;
+  page: boolean;
+}
 export class EvidenceProblem extends Error {
   constructor(
     message: string,
     public status = 400,
     public upgrade?: string,
+    /** The question to answer first ("Is this the same company?"): the save is sent again with `sameClient`. */
+    public ask?: SameAsk,
   ) {
     super(message);
   }

@@ -43,9 +43,9 @@ import { casesOn } from "../cases/flag";
 import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
-import { keepWas, spellingsOf } from "./scrub";
-import { clientChanged } from "../caseShare/store";
-import { dropPub, hidePub } from "../proof/core";
+import { clientSpellings, keepWas, spellingsOf } from "./scrub";
+import { askSame, clientChanged, stillSame } from "../caseShare/store";
+import { dropPub, hidePub, renamePub } from "../proof/core";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
@@ -422,7 +422,8 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     const l = line(p.clientLabel, L.label);
     c.clientLabel = l || clientLabelOf(c);
   } else if (autoLabel) c.clientLabel = clientLabelOf(c);
-  if (scrubClient(c.clientLabel, spellingsOf(c), "the client", { near: false }) !== c.clientLabel) throw new EvidenceProblem(LABEL_NAMES);
+  // By the name it has now: an earlier client's ("Tools Company") must not keep a plain label from being saved.
+  if (scrubClient(c.clientLabel, clientSpellings(c.clientName, c.clientSite), "the client", { near: false }) !== c.clientLabel) throw new EvidenceProblem(LABEL_NAMES);
   // The text: the member's own words stay; otherwise it follows the answers.
   if (has("text")) {
     const t = cleanAnswer(p.text, L.text);
@@ -798,6 +799,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     applyPatch(work, patch, now(nowMs));
     settle(work, casesFor(s, me.id));
     markWho(work, o.agent, o.keepCheck);
+    if (casesOn()) askSame(s, me.id, c, work, input.sameClient, true);
     nameTyped(seed, s, me.id, c, work, nowMs);
     if (!work.quote) delete c.quote;
     if (!work.took) delete c.took;
@@ -808,10 +810,10 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     keepWas(c, work);
     const was = { ...c };
     Object.assign(c, work);
-    if (c.clientName !== was.clientName) dropPub(s, me.id, c.id);
+    if (c.clientName !== was.clientName) casesOn() && c.clientName && stillSame(was, c, input.sameClient, true) ? renamePub(s, me.id, c.id, c.clientName) : dropPub(s, me.id, c.id);
     else if (was.clientNamed && !c.clientNamed) hidePub(s, me.id, c.id);
     // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
-    if (casesOn()) clientChanged(s, me.id, was, c, nowMs, true);
+    if (casesOn()) clientChanged(s, me.id, was, c, nowMs, true, input.sameClient);
     return caseView(c, o.agent === undefined);
   });
 }

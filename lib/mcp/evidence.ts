@@ -42,6 +42,8 @@ const wrap = async <T>(work: () => Promise<T>): Promise<T> => {
   try {
     return await work();
   } catch (e) {
+    if (e instanceof EvidenceProblem && e.ask)
+      throw new ToolProblem(`Nothing is saved yet. The member already shared this case study as "${e.ask.was}". Ask the member if "${e.ask.now}" is the same company, never answer for them, then call again with same_company: true (what they shared keeps working) or false (it ends).`);
     if (e instanceof EvidenceProblem) throw new ToolProblem(gateSay(e.message, e.upgrade));
     throw e;
   }
@@ -143,6 +145,7 @@ interface SaveArgs extends StudyArgs {
   quote_where?: string;
   client_named?: boolean;
   client_name?: string;
+  same_company?: boolean;
   client_label?: string;
   role?: string;
   function?: string;
@@ -179,6 +182,7 @@ export async function saveEvidenceTool(ctx: Ctx, a: SaveArgs): Promise<ToolOut> 
     ...(Object.keys(answers).length ? { answers } : {}),
     ...(a.client_named !== undefined ? { clientNamed: a.client_named } : {}),
     ...(a.client_name !== undefined ? { clientName: a.client_name } : {}),
+    ...(a.same_company !== undefined ? { sameClient: a.same_company } : {}),
     ...(a.client_label !== undefined ? { clientLabel: a.client_label } : {}),
     ...(a.role !== undefined ? { role: a.role } : {}),
     ...(a.function !== undefined ? { fn: a.function } : {}),
@@ -359,6 +363,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
         quote_where: z.string().optional().describe("Where that person is based (a city and state), when known."),
         client_named: z.boolean().optional().describe(ctx.cases ? "Send false when the member wants the client hidden. A new case study names the client otherwise." : "Name the client wherever the case is used. Only when the member asks. False by default."),
         client_name: z.string().optional().describe(ctx.cases ? "The client company's name, as the member gives it." : "The client company's name, as the member gives it. Kept private to the member; out of proposals unless client_named."),
+        ...(ctx.cases ? { same_company: z.boolean().optional().describe("Only after this tool asks for it, with the member's own answer: true when the new client name is the same company, false when it is another one.") } : {}),
         client_label: z.string().optional().describe('How the client reads while hidden, like "A health care company, $20M to $50M". Never the name.'),
         role: z.string().optional(),
         function: z.string().optional(),

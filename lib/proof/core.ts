@@ -2,7 +2,7 @@
  * Changes to State.proof that other parts of Merlin make: a client hidden, a case study taken away, an account closed. Kept apart
  * from ./store.ts so lib/table.ts and lib/cases can use it without loading a page's drawing code. Call these inside mutate.
  */
-import { spellingsOf } from "../evidence/scrub";
+import { keepWas, spellingsOf } from "../evidence/scrub";
 import { caseSlug, spent } from "./address";
 import type { CasePub, ProofBook, ProofState } from "./types";
 
@@ -36,6 +36,14 @@ export function dropPub(s: S, memberId: string, caseId: string): void {
   giveUp(b, p.slug);
   b.pages = b.pages.filter((x) => x !== p);
   if (!b.pages.length) delete b.home;
+}
+/** The same company, its name put right: its page stays at its address and says the name the new way. The rest waits for Publish, as any change does. */
+export function renamePub(s: S, memberId: string, caseId: string, name: string): void {
+  const p = bookIn(s, memberId)?.pages.find((x) => x.caseId === caseId);
+  if (!p) return;
+  const was = { ...p.snap };
+  p.snap.clientName = name;
+  keepWas(was, p.snap);
 }
 /** A member's own address goes: here now, at Cloudflare with the next look (./domains.ts hostTick). */
 export function letHostGo(s: S, b: ProofBook): void {

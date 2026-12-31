@@ -237,3 +237,11 @@
 @media (prefers-reduced-motion: reduce) {
   .ui3 .cst-ghosts i, .ui3 .cst-wait i { animation: none; }
 }
+
+/* "Is this the same company?" (./Same.tsx): in the middle on every screen, over the questions too. */
+.ui3.ui3 .m-scrim.cst-same { place-items: center; padding: 16px; z-index: 140; }
+.ui3.ui3 .cst-same > .m-sheet { width: min(440px, 100%); padding: 28px 24px 24px; border-radius: 20px; text-align: center; --m-panel: #fff; }
+.ui3 .cst-same h2:not(:where(.pp-doc *)) { margin: 0; font: 800 var(--m-fs-20)/1.2 var(--m-f-text); letter-spacing: -0.5px; color: var(--m-ink); text-wrap: balance; }
+.ui3 .cst-same p:not(:where(.pp-doc *)) { margin: 10px 0 0; color: var(--m-ink-2); text-wrap: balance; }
+.ui3 .cst-same .m-sheet > div { display: grid; gap: 10px; margin-top: 22px; }
+.ui3 .cst-same .m-btn { width: 100%; justify-content: center; }

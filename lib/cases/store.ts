@@ -26,7 +26,7 @@ import { clientLabelOf } from "../evidence/draft";
 import { asPrinted, printer } from "../evidence/printed";
 import { EVIDENCE_LIMITS, FULL, NOT_YOURS, type EvidenceCase } from "../evidence/types";
 import { domainOf, readBrand } from "../proposals/p3/brand";
-import { clientChanged, hideOne, linkView, ownerOf } from "../caseShare/store";
+import { askSame, clientChanged, hideOne, linkView, ownerOf, stillSame } from "../caseShare/store";
 import { closeTierName } from "../billing/rules";
 import { photoPath } from "../pictureCore";
 import { publicBase } from "../links";
@@ -35,10 +35,9 @@ import { cleanStudy, month, prose, quoteOf, words } from "./clean";
 import { blankOf, type Blank } from "./blank";
 import { compose, gapsOf } from "./compose";
 import { hideInDrafts } from "./hide";
-import { sameClient } from "./same";
 import { keepWas } from "../evidence/scrub";
 import { nameTyped, readyToName } from "./named";
-import { dropPub, hidePub } from "../proof/core";
+import { dropPub, hidePub, renamePub } from "../proof/core";
 import { numsOf, ownHead, paperOf, type PaperBlockData, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
 import type { CaseStudy, Gap } from "./types";
 
@@ -242,7 +241,7 @@ function doesOf(seed: Seed, s: State, companyId: string): string {
 }
 
 /** The client: a seat the member held, a company they picked, or words they typed. A new client drops what was read from the old one. */
-function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unknown): void {
+function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unknown, said: unknown): void {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const seats = caseParts.seatRecordsIn(seed, s, me.id);
   const seat = typeof o.seatId === "string" && o.seatId ? seats.find((x) => T.pubId(x.seatId) === o.seatId) : undefined;
@@ -265,10 +264,10 @@ function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unkno
     const id = companyIdOf(seed, s, o.companyId);
     if (id) c.companyId = id;
     // Their name spelled right is no new client: what is on file about them stays.
-    if (sameClient(old, c)) (c.clientSite ??= old.clientSite), !c.clientSite && delete c.clientSite, !id && old.companyId && (c.companyId = old.companyId);
+    if (stillSame(old, c, said)) (c.clientSite ??= old.clientSite), !c.clientSite && delete c.clientSite, !id && old.companyId && (c.companyId = old.companyId);
     else Object.assign(c, { industry: "", size: "", revenue: "" });
   }
-  if (was && was !== c.clientName && !sameClient(old, c)) {
+  if (was && was !== c.clientName && !stillSame(old, c, said)) {
     if (c.page) for (const k of ["brand", "asked", "does"] as const) delete c.page[k];
     // A review of the work at the old client says nothing about this one.
     if (reviewOf(c)) (delete c.quote, c.page && delete c.page.qsrc);
@@ -299,7 +298,7 @@ function put(seed: Seed, s: State, me: Member, c: EvidenceCase, p: Record<string
     const [nums, head] = [c.outcomes.length ? numsOf(c) : [], ownHead(c)];
     c.page = { ...(nums.length ? { nums } : {}), ...(head ? { head } : {}) };
   }
-  if (has(p, "client")) putClient(seed, s, me, c, p.client);
+  if (has(p, "client")) putClient(seed, s, me, c, p.client, p.sameClient);
   if (has(p, "role")) {
     c.role = words(p.role, EVIDENCE_LIMITS.short);
     // Theirs, as they wrote it: a name in it is there on purpose.
@@ -360,10 +359,11 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
       const c = change(s, me.id, id, (x) => {
         const old = { ...x };
         put(seed, s, me, x, p, nowMs);
+        askSame(s, me.id, old, x, p.sameClient);
         keepWas(old, x);
       });
-      if (was) clientChanged(s, me.id, was, c, nowMs);
-      if (was && was.clientName !== c.clientName) dropPub(s, me.id, id);
+      if (was) clientChanged(s, me.id, was, c, nowMs, false, p.sameClient);
+      if (was && was.clientName !== c.clientName) stillSame(was, c, p.sameClient) ? renamePub(s, me.id, id, c.clientName!) : dropPub(s, me.id, id);
       nameTyped(seed, s, me.id, was, c, nowMs);
       return rowOf(s, me.id, c, false, nowMs);
     }
