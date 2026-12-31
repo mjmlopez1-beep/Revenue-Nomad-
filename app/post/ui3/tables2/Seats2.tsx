@@ -371,7 +371,7 @@ export function Seats2() {
           )}
           <span className="cg3-rt">
             <AddBtn l="Add a seat" go={() => c.openAdd({ mine: true })} />
-            <ToolsMenu ask="Ask Merlin about these seats" vocab={{ myFn: mineFn, hasIcp }} onAsk={(plan, text) => (setOwn(false), askGo(c, plan, text))} lines={lines} />
+            <ToolsMenu ask="Ask about these seats" vocab={{ myFn: mineFn, hasIcp }} onAsk={(plan, text) => (setOwn(false), askGo(c, plan, text))} lines={lines} />
             {face === "cards" ? !own && sortNow && <One<SortKey> always end label={T.sort} of={t.sorts.map((x) => ({ k: x.key, l: x.label }))} on={sortNow} set={(x) => t.setSort(x)} /> : <Columns heads={SEAT_HEADS} on={cols} set={setCols} />}
             {face === "table" && !own && <SaveView mine={mine} open={(v) => t.openView(v)} save={askSave} />}
           </span>
@@ -450,7 +450,6 @@ export function Seats2() {
         )}
         {filtersOpen && (
           <Win label="Filters" onClose={() => setFiltersOpen(false)}>
-            <h2>Filters</h2>
             <div className="t2-filters">
               <FilterPanel f={t.filters} setF={(f) => t.setFilters(f)} facets={t.facets} me={me} />
             </div>

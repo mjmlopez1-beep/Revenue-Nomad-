@@ -8,7 +8,8 @@
 :is(.u3p, .t2-win) .t2-lime { background: #c9f24d; box-shadow: none; }
 :is(.u3p, .t2-win) .t2-lime .t2-coin { width: 17px; height: 17px; }
 .t2-win .cg3-f { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 15px; border: 0; border-radius: 99px; color: #0b1d18; font: 600 var(--m-fs-14)/1 var(--m-f-text); }
-.t2-tools { width: 268px; }
+.t2-tools { width: 284px; }
+.t2-tools > :first-child { padding: 4px; }
 .t2-tools .cg3-opt em { margin-left: auto; font-style: normal; color: #4b5a54; }
 .u3p .t2-note { margin: 0; font: 500 var(--m-fs-14)/1.4 var(--m-f-text); }
 .u3p .t2-connect { max-width: 640px; }
@@ -33,7 +34,7 @@
 .u3p .t2-tw .sh-btn:hover { background: none; color: #c9f24d; }
 .u3p .t2-tw .sh-btn.on { color: #c9f24d; }
 /* The arrow sits in the gap between two headings, so a column is never wider for it. */
-.u3p .t2-tw .sh-arrow { position: absolute; left: 100%; top: 50%; margin: -6px 0 0 -2px; }
+.u3p .t2-tw .sh-arrow { position: absolute; left: 100%; top: 50%; margin: -5px 0 0 1px; }
 .u3p .t2-tw .t2-two { flex: none; width: max-content; max-width: 172px; }
 .t2-bx { position: relative; display: inline-grid; place-items: center; width: 32px; height: 44px; cursor: pointer; }
 .t2-bx input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -99,6 +100,13 @@ th .t2-bx input:focus-visible + span { outline-color: #c9f24d; }
 .t2-win .t2-pr .cg3-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: #0b1d18; color: #ffffff; font: 700 var(--m-fs-14)/1 var(--m-f-text); white-space: nowrap; }
 .t2-win > :is(.wb-tools, aside) { box-sizing: border-box; flex: none; width: 100%; max-width: none; height: auto; max-height: none; padding: 0; border: 0; overflow: visible; background: none; }
 .t2-win .t2-filters { width: 100%; }
+.t2-win .tp-filters-head { min-height: 44px; padding-right: 56px; }
+.t2-win .tp-filters-title { font: 700 24px/1.2 var(--m-f-display); letter-spacing: -0.015em; }
+.t2-win .wb-selbar { gap: 10px 14px; padding: 0; background: none; color: #0b1d18; }
+.t2-win .wb-selbar > :is(.wb-sel-btn:not(.wb-sel-primary), .wb-sel-clear) { display: none; }
+.t2-win .wb-sel-btn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #efece1; color: #0b1d18; }
+.t2-win .wb-sel-btn.wb-sel-primary { background: #0b1d18; color: #ffffff; }
+.t2-win :is(.wb-sel-after, .wb-sel-wait, .wb-sel-stop) { color: #3c4d46; }
 
 /* The person card opens in the middle too, on these two pages. A phone keeps its sheet. */
 @media (min-width: 761px) {

@@ -248,6 +248,16 @@ for (const [say, env] of [["off", {}], ["owner only, another member", { RN_TABLE
     await p.locator(ROW).first().waitFor();
     x.check(`${t}: the page as it was`, (await p.locator(".cg3.t2, .cg3-face").count()) === 0 && (await p.locator(".wb-host, .wb-list, .wb-scroll").count()) > 0);
     await p.context().close();
+  // Free: a hidden row that is picked opens one window, in the middle, with the unlock and its price and nothing else to press.
+  const f = await go("FREE", "people");
+  await f.locator(`${ROW}`).filter({ hasText: "Name hidden" }).first().locator(".t2-bx").click();
+  await f.locator(".t2-pk").getByRole("button", { name: "Unlock", exact: true }).click();
+  const w = f.locator(".t2-win");
+  await w.waitFor();
+  const btns = (await w.locator(".wb-selbar button:visible").allInnerTexts()).map((x) => x.trim());
+  r.check("Free, a hidden row picked: one button, the unlock and its price", btns.length === 1 && /^Open 1 company · 3 credits$/.test(btns[0]), btns);
+  await shot(f, "people-unlock-picked-1440");
+  await f.context().close();
   }
   const me = await x.call(W.TOK.LONG, "GET", "/api/table");
   const known = await x.call(W.TOK.LONG, "GET", "/api/paths?known=1");

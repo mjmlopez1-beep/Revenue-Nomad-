@@ -380,7 +380,7 @@ export function People2() {
         )}
         <span className="cg3-rt">
           <AddBtn l="Add a person" go={() => c.openAdd({ mode: "person" })} />
-          <ToolsMenu ask="Ask Merlin about these people" vocab={{ myFn: me.function ?? null, hasIcp }} onAsk={(plan, text) => askGo(c, plan, text)} lines={lines} />
+          <ToolsMenu ask="Ask about these people" vocab={{ myFn: me.function ?? null, hasIcp }} onAsk={(plan, text) => askGo(c, plan, text)} lines={lines} />
           {face === "cards" ? <One always end label={T.sort} of={PEOPLE_ORDER} on={order} set={(x) => setOrder(x ?? 0)} /> : <Columns heads={PEOPLE_HEADS} on={cols} set={setCols} />}
           {face === "table" && <SaveView mine={mine} open={(v) => t.openView(v)} save={askSave} />}
         </span>
