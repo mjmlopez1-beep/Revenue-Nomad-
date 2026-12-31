@@ -146,14 +146,14 @@ import { goingNow } from "./seatNow";
 import type { AccuracyReport, ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, guessedIn, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
-import { billingLive, gated, hasPro, pastDueHold, planOf, renewalHold, trialDaysLeft, type PlanRecord } from "./plan";
+import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
 import { agentAsk } from "./agentAsk";
 import { usageStats } from "./usageGuard";
 import { healthStatsSliced } from "./health";
 import { freshness, usageFunnel, type Freshness } from "./funnel";
 import { readVisits } from "./visits";
 import {
-  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
+  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, renewingUntil, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
 import { foundingOn, isFounding } from "./billing/founding";
@@ -18273,9 +18273,10 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     hadTrial: !!rec?.trialStartedAt,
     ending,
     // Cancelled while a renewal was on its way: Pro runs to the end of the period that is being charged.
-    proUntil: (renewalHold(rec, nowMs) && rec?.cancelAt) || (rec?.proUntil ?? null),
+    proUntil: (rec?.cancelAt && renewingUntil(rec, nowMs)) || (rec?.proUntil ?? null),
     interval: rec?.interval ?? null,
     cancelAt: rec?.cancelAt ?? null,
+    ...((until) => (until ? { renewing: { until } } : {}))(renewingUntil(rec, nowMs)),
     pause,
     pausedFrom: pause ? rec?.pausedFrom ?? null : null,
     pausedUntil: pause ? rec?.pausedUntil ?? null : null,

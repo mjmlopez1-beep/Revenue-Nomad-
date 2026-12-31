@@ -489,7 +489,9 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
                   ? `Starts ${planDay(plan.proStartsAt)}.`
                   : plan.pause === "booked"
                     ? `Paused from ${planDay(plan.pausedFrom)}.`
-                    : `Renews ${planDay(plan.proUntil)}, with ${plan.prices.proCredits} credits.`}
+                    : plan.renewing
+                      ? `Your payment is on its way, with ${plan.prices.proCredits} credits.`
+                      : `Renews ${planDay(plan.proUntil)}, with ${plan.prices.proCredits} credits.`}
             </span>
           ) : (
             <span className="cnu-s">

@@ -367,6 +367,14 @@ export const trialOver = (rec: PlanRecord | undefined, nowMs: number) =>
 
 /* ---------- pause and cancel ---------- */
 
+/** A renewal on its way (lib/plan.ts renewalHold): the last day of the period being charged. Null when none is. */
+export function renewingUntil(rec: PlanRecord | undefined, nowMs: number): string | null {
+  if (!rec?.proUntil || !renewalHold(rec, nowMs)) return null;
+  return rec.cancelAt ?? addMonths(rec.proUntil, rec.interval === "year" ? 12 : 1);
+}
+/** What waits for a payment on its way: a pause would take the month's money and give nothing, and its invoice names the old plan. */
+export const PAUSE_WAITS = "Your payment is on its way. You can pause once it goes through.";
+export const MOVE_WAITS = "Your payment is on its way. You can change your plan once it goes through.";
 /**
  * Pause Pro for a month: Pro to the end of the period already paid for, then Free for a month with
  * no charge, then Pro again. Returns the dates (Stripe's pause_collection resumes_at is the end),
@@ -377,6 +385,7 @@ export function pauseDates(rec: PlanRecord | undefined, nowMs: number): { from: 
   if (rec.cancelAt) return { why: `Your plan is set to end. Keep ${paidName(rec.tier)} first, then pause it.` };
   if (proStartsLater(rec, nowMs)) return { why: `Nothing is charged until your trial ends. Pause once ${paidName(rec.tier)} has started.` };
   if (Number.isFinite(ms(rec.pausedUntil)) && ms(rec.pausedUntil) > nowMs) return { why: `${paidName(rec.tier)} is paused already.` };
+  if (renewalHold(rec, nowMs)) return { why: PAUSE_WAITS };
   const end = ms(rec.proUntil);
   const from = Number.isFinite(end) && end > nowMs ? end : nowMs;
   return { from: isoOf(from), until: addMonths(isoOf(from), PAUSE_MONTHS) };

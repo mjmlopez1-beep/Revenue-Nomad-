@@ -11,6 +11,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import Module, { register } from "node:module";
+
+// The page's own words are read from its components: their styles are left out.
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
 
 let passed = 0;
 let failed = 0;
@@ -25,6 +32,7 @@ const DAY = 24 * HOUR;
 const iso = (ms: number) => new Date(ms).toISOString();
 const sec = (ms: number) => Math.floor(ms / 1000);
 type Obj = Record<string, unknown>;
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 for (const k of Object.keys(process.env)) if (/^(RN_|STRIPE_|RESEND_|DATABASE_URL)/.test(k)) delete process.env[k];
 const dir = mkdtempSync(path.join(tmpdir(), "rn-renew-"));
@@ -159,11 +167,28 @@ for (const status of ["unpaid", "canceled", "incomplete", "incomplete_expired", 
 }
 check("nobody without a subscription is held: test members, and a plan that ran out", P.planOf({ proUntil: iso(NOW - MIN), comp: "test" }, NOW) === "free" && P.planOf({ proUntil: iso(NOW - MIN), paidSince: iso(NOW - 60 * DAY) }, NOW) === "free");
 
+{
+  const pro = { subscriptionId: "sub", subStatus: "active", tier: "pro" as const, interval: "month" as const, proUntil: iso(NOW - 30 * MIN) };
+  const WAIT = "Your payment is on its way. You can pause once it goes through.";
+  const p = R.pauseDates(pro, NOW);
+  check("no pause in the hour: it would take a month's money and give nothing", "why" in p && p.why === WAIT, p);
+  check("nor on a yearly plan", (R.pauseDates({ ...pro, interval: "year" }, NOW) as Obj).why === WAIT);
+  check("a pause before the period ends, and after the payment, as before", "from" in R.pauseDates({ ...pro, proUntil: iso(NOW + MIN) }, NOW) && "from" in R.pauseDates({ ...pro, proUntil: iso(NOW + 30 * DAY) }, NOW));
+  const end = (R as Any).renewingUntil as ((r: object, n: number) => string | null) | undefined;
+  check("the end of the period being charged: a month on, a year on, and null out of the hour", !!end && end(pro, NOW) === R.addMonths(pro.proUntil, 1) && end({ ...pro, interval: "year" }, NOW) === R.addMonths(pro.proUntil, 12) && end({ ...pro, proUntil: iso(NOW + MIN) }, NOW) === null && end({ ...pro, payFailedAt: iso(NOW) }, NOW) === null);
+  // Why Pro and Ultra can't be swapped in the hour: the invoice on its way still names the old price, and puts the member back on it.
+  const w = world("month");
+  w.rec().tier = "close";
+  const inv = { id: "in_1", customer: "cus", billing_reason: "subscription_cycle", amount_paid: 5900, parent: { subscription_details: { subscription: "sub", metadata: {} } }, lines: { data: [{ period: { start: sec(w.end), end: sec(w.next) }, price: { id: "price_m" } }] } };
+  R.applyEvent(w.b, { id: "evt_swap", type: "invoice.paid", created: sec(w.end + HOUR), data: { object: inv } }, { nowMs: w.end + HOUR, memberOf: () => "m", tierOf: (x) => (x === "price_m" ? "pro" : null) });
+  check("(moved to Ultra in the hour, the Pro invoice that follows would have made it Pro again)", w.rec().tier === "pro");
+}
+
 console.log("\nIn the app, 30 minutes into a renewal");
 const E = Date.parse(iso(NOW - 30 * MIN));
-writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(NOW - 30 * DAY), members: [member("mem_a", "Ann Hourly"), member("mem_b", "Bea Leaving")], companies: [], engagements: [], contacts: [] }));
+writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(NOW - 30 * DAY), members: [member("mem_a", "Ann Hourly"), member("mem_b", "Bea Leaving"), member("mem_c", "Cy Yearly"), member("mem_d", "Di Later")], companies: [], engagements: [], contacts: [] }));
 const paying = (id: string) => ({ customerId: `cus_${id}`, subscriptionId: `sub_${id}`, subStatus: "active", interval: "month", tier: "pro", paidSince: iso(E - 31 * DAY), proUntil: iso(E), invoiceId: `in_${id}`, periodStart: iso(E - 30 * DAY), cents: 5900 });
-writeFileSync(path.join(dir, "intel.json"), JSON.stringify({ ledger: [], values: {}, billing: { members: { mem_a: paying("a"), mem_b: paying("b") }, events: [], payments: [], ended: [] } }));
+writeFileSync(path.join(dir, "intel.json"), JSON.stringify({ ledger: [], values: {}, billing: { members: { mem_a: paying("a"), mem_b: paying("b"), mem_c: { ...paying("c"), interval: "year", tier: "close", cents: 79000 }, mem_d: { ...paying("d"), proUntil: iso(NOW + 10 * DAY) } }, events: [], payments: [], ended: [] } }));
 try {
   const t = await import("../lib/table.ts");
   const { NextRequest } = await import("next/server");
@@ -171,8 +196,42 @@ try {
   const a = (await me("mem_a")).plan!;
   check("the member's page says Pro, with nothing of an ended plan", a.name === "pro" && !a.paidEnded && !a.trialEnded && !a.payFailed && a.limits.agentAccess === true, a);
   const { POST } = await import("../app/api/billing/route.ts");
-  const ask = async (id: string, op: string) => (await (await POST(new NextRequest("https://merlin.example.com/api/billing", { method: "POST", headers: { cookie: `rn_table=tok-${id}-0001`, "content-type": "application/json", origin: "https://merlin.example.com", host: "merlin.example.com" }, body: JSON.stringify({ op }) }))).json()) as { message?: string; error?: string };
+  const ask = async (id: string, op: string, more: Obj = {}) => (await (await POST(new NextRequest("https://merlin.example.com/api/billing", { method: "POST", headers: { cookie: `rn_table=tok-${id}-0001`, "content-type": "application/json", origin: "https://merlin.example.com", host: "merlin.example.com" }, body: JSON.stringify({ op, ...more }) }))).json()) as { message?: string; error?: string };
+  const month = R.addMonths(iso(E), 1);
+  const year = R.addMonths(iso(E), 12);
+  check("the plan in the view: renewing, with the new end day, and nothing of it out of the hour", (a as Any).renewing?.until === month && ((await me("mem_c")).plan as Any).renewing?.until === year && !(await me("mem_d")).plan!.renewing, (a as Any).renewing);
+  // Every button of the page that leans on the paid period, asked straight at the server: refused, nothing said to Stripe, nothing written.
+  const asked = calls.length;
+  const p1 = await ask("mem_a", "pause");
+  check("pause: refused by the server, in plain words", p1.error === "Your payment is on its way. You can pause once it goes through.", p1);
+  const T1 = "Your payment is on its way. You can change your plan once it goes through.";
+  for (const op of ["tier", "tierPreview"]) {
+    const r = await ask("mem_c", op, { tier: "pro" });
+    check(`${op}, Ultra to Pro: waits for the payment`, r.error === T1, r);
+  }
+  check("Stripe heard nothing, and the member is not paused", calls.length === asked && !(await me("mem_a")).plan!.pause && (await me("mem_c")).plan!.tier === "close", calls.slice(asked));
+  const buy = await ask("mem_a", "checkout", { interval: "year", tier: "pro" });
+  check("a second plan can't be bought in the hour", /^You're on Pro already\./.test(buy.error ?? ""), buy);
+
+  const React = (await import("react")).default;
+  (globalThis as Any).React = React;
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const B = (await import("../app/post/Billing.tsx")) as Any;
+  const day = B.planDay as (x: string) => string;
+  const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+  const show = async (id: string) => { const plan = (await me(id)).plan!; return { status: text(renderToStaticMarkup(React.createElement(B.Status, { plan }))), manage: `${B.cancelLine?.(plan)} ${B.cancelButton?.(plan)}`, first: text(renderToStaticMarkup(React.createElement(B.PlanManageCards, { plan, refresh: async () => {} }))) }; };
+  const pa = await show("mem_a");
+  check("the page before a tap: renewing now, no day that is past, no Pause button", pa.status.includes("Your payment is on its way.") && !pa.status.includes(day(iso(E))) && !pa.first.includes("Pause for a month") && pa.first.includes("Cancel Pro") && pa.first.includes("You can pause once your payment goes through."), pa);
+  check("the page before the cancel: this month is charged, Pro stays until its last day", pa.manage.includes(`This month is charged. You keep Pro until ${day(month)}, then you're on Free.`) && pa.manage.includes(`Cancel at ${day(month)}`) && !pa.manage.includes(day(iso(E))) && !pa.manage.includes("Pause"), pa.manage);
+  const pc = await show("mem_c");
+  check("yearly: this year, and a day a year on", pc.manage.includes(`This year is charged. You keep Ultra until ${day(year)}`) && pc.manage.includes(`Cancel at ${day(year)}`), pc.manage);
+  const pd = await show("mem_d");
+  check("out of the hour the page is as it was", pd.first.includes("Pause for a month") && pd.manage.includes(`Cancel at ${day(iso(NOW + 10 * DAY))}`) && pd.manage.includes("Pause instead of cancelling") && pd.status.includes(`Renews on ${day(iso(NOW + 10 * DAY))}.`) && !/on its way|is charged/.test(pd.manage + pd.status), pd);
   const c = await ask("mem_b", "cancel");
+  const pb = await show("mem_b");
+  check("the page after the cancel: the month is charged, never \"Nothing more is charged\"", pb.status.includes(`Cancelled. This month's payment is already on its way. You keep Pro until ${day(month)}, then you're on Free.`) && !pb.status.includes("Nothing more is charged"), pb.status);
+  const cd = await ask("mem_d", "cancel");
+  check("cancelled out of the hour: nothing more is charged, on the page and in the answer", (await show("mem_d")).status.includes("Nothing more is charged.") && (cd.message ?? "").includes("Nothing more is charged."), cd);
   const b = (await me("mem_b")).plan!;
   const until = R.addMonths(iso(E), 1);
   check("cancelled in that hour: Pro to the end of the month being charged, and the words say so", b.name === "pro" && b.cancelAt === until && b.proUntil === until && /^Cancelled\. This month's payment is already on its way\. You keep Pro until /.test(c.message ?? "") && calls.some((x) => x.includes("cancel_at_period_end=true")), { c, cancelAt: b.cancelAt, name: b.name });
