@@ -27,7 +27,7 @@ export interface DayCo {
 }
 
 export type PickCan =
-  /** Add to targets. */
+  /** Add to pipeline. */
   | "add"
   /** Locked, named on the trial: opened with one of the day's opens, then added. */
   | "open-add"
@@ -329,7 +329,7 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   if (t?.co.name && t.added === "Added today" && !d.pipeline.some((s) => s.key !== "reach" && s.deals.length)) return t.way?.catchUp ? `${t.way.button} at ${t.co.name} next.` : t.way && /^(Ask|Write to) /.test(t.way.button) ? `${t.way.button} about ${t.co.name} next.` : `Write to ${t.co.name} next.`;
   const open = d.picks.filter((p) => p.state === "open").length;
   if (open) return `${cos(d.picks.length)} to target today.`;
-  if (d.picks.length) return d.targets.length ? "Today's companies are in your targets. Write to them next." : "Today's companies are done.";
+  if (d.picks.length) return d.targets.length ? "Today's companies are in your pipeline. Write to them next." : "Today's companies are done.";
   if (d.targets.length) return "No new companies today.";
   if (d.follow.length) return "Your follow-ups come first today.";
   if (d.lead) return "You have a new lead.";
@@ -417,7 +417,7 @@ export const addedWords = (day: string, today: string) => (day === today ? "Adde
 /* ---------- a tap, before the server answers ---------- */
 
 export type DayTap =
-  /** Add to targets on a pick (its deal's id comes with the server's answer). */
+  /** Add to pipeline on a pick (its deal's id comes with the server's answer). */
   | { t: "add"; id: string }
   /** Undo it. */
   | { t: "undo"; id: string }

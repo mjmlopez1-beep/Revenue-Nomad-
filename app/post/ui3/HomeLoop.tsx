@@ -359,7 +359,7 @@ export function usePick(p: DayPick) {
         // The trial: opened with one of the day's opens first, then added. A refusal there says why itself.
         if (p.can === "open-add" && !(await open!())) return false;
         const r = await pipelineAct({ type: "pipeline.add", companyIds: [id], from: "crystal" });
-        toast(r.ok ? `${name} is in your targets.` : r.message, !r.ok);
+        toast(r.ok ? `${name} is in your pipeline.` : r.message, !r.ok);
         return r.ok;
       });
     });
@@ -425,7 +425,7 @@ function PickRow({ p }: { p: DayPick }) {
           <>
             <span className="dl-in" role="status">
               <Ic n="check" />
-              In your targets
+              In your pipeline
             </span>
             <button type="button" className="dl-link" data-pick-undo disabled={busy || waiting} onClick={() => void undo()}>
               Undo
@@ -439,8 +439,8 @@ function PickRow({ p }: { p: DayPick }) {
         ) : (
           <>
             {p.can === "add" || p.can === "open-add" ? (
-              <button type="button" className="m-btn m-btn-primary" data-pick-add disabled={busy} aria-label={`Add ${name} to targets`} onClick={() => void add()}>
-                Add to targets
+              <button type="button" className="m-btn m-btn-primary" data-pick-add disabled={busy} aria-label={`Add ${name} to pipeline`} onClick={() => void add()}>
+                Add to pipeline
               </button>
             ) : p.can === "open-free" ? (
               <button type="button" className="m-btn m-btn-primary" data-pick-open disabled={busy} onClick={() => void openFree()}>
@@ -547,7 +547,7 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
         <p className="dl-moves">
           <b>
             <Ic n="check" />
-            In your targets.
+            In your pipeline.
           </b>{" "}
           {moves}
         </p>

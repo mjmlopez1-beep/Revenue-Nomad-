@@ -220,5 +220,5 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     const rel = (shown(buyer.p.cells.relationship) ?? "Decision maker").toLowerCase();
     return { title: `Reach out to ${n}`, body: `${t ? `${t}, ` : ""}${rel} here. Merlin drafts the note in your voice and you send it from your own mail.`, go: "draft", draftId: buyer.p.id, btn: `Draft a note to ${first(n)}` };
   }
-  return { title: "Add it to your targets", body: "Merlin adds it to your pipeline and moves the stage as you reach out, talk and send a proposal.", go: "add", btn: CO_ACT_WORDS.pipeline };
+  return { title: "Add it to your pipeline", body: "Merlin adds it to your pipeline and moves the stage as you reach out, talk and send a proposal.", go: "add", btn: CO_ACT_WORDS.pipeline };
 }

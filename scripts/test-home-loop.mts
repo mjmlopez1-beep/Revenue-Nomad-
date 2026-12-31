@@ -6,7 +6,7 @@
  *   npm run build && HOME_LOOP_PORT=7311 npx tsx scripts/test-home-loop.mts   and then the page, in Chromium at 390, 820, 1280 and 1800
  *   HOME_LOOP_SHOTS=<dir>                                            pictures of each state (made-up data)
  *
- * It checks: every count is its list's length; add to targets, Undo, Not now, act and hide each move the company to the
+ * It checks: every count is its list's length; add to pipeline, Undo, Not now, act and hide each move the company to the
  * right place; opening a draft never marks a note sent; money is only what the member typed; a section with nothing is not
  * there; loading shows no number; Free's answer never names a locked company; the meeting question never shows with a
  * calendar connected; a member a year in with deals at every stage; Crystal Ball, todays_moves and Home read one order; a
@@ -126,7 +126,7 @@ async function inProcess() {
   check("the last 7 days list holds only what the range holds, today's moves included", wk.rows.every((r) => in7.has(r.id)));
 
   /* ---------- add, undo, not now ---------- */
-  console.log("\nAdd to targets, Undo, Not now");
+  console.log("\nAdd to pipeline, Undo, Not now");
   const [p1, p2] = d0.picks;
   await act("NEW", { type: "pipeline.add", companyIds: [p1.co.id], from: "crystal" });
   const d1 = await day("NEW");
@@ -157,7 +157,7 @@ async function inProcess() {
   for (const p of d0.picks) await act("NEW", { type: "pipeline.add", companyIds: [p.co.id], from: "crystal" });
   const d4 = await day("NEW");
   const l00 = await day("CAL");
-  check("all three added: the headline is true, the picks stay to undo", d4.picks.every((p) => p.state === "added") && / next\.$/.test(D.dayHead(d4)) && D.dayHead({ ...d4, pipeline: l00.pipeline }) === "Today's companies are in your targets. Write to them next." && d4.targets.length === 4, D.dayHead(d4));
+  check("all three added: the headline is true, the picks stay to undo", d4.picks.every((p) => p.state === "added") && / next\.$/.test(D.dayHead(d4)) && D.dayHead({ ...d4, pipeline: l00.pipeline }) === "Today's companies are in your pipeline. Write to them next." && d4.targets.length === 4, D.dayHead(d4));
 
   /* ---------- a first note ---------- */
   console.log("\nA target's first note");
@@ -622,7 +622,7 @@ async function inBrowser() {
       const id = a.picks[0][0];
       await p.click(`[data-pick="${id}"] [data-pick-add]`);
       const at1 = await p.waitForFunction((x: string) => document.querySelector(`[data-pick="${x}"]`)?.getAttribute("data-pick-state") === "added" && document.querySelector("[data-target]")?.getAttribute("data-target") === x, id, { timeout: 2_000 }).then(() => true, () => false);
-      check(`${tag}: Add to targets turns the row and leads Your targets at once`, at1);
+      check(`${tag}: Add to pipeline turns the row and leads Your targets at once`, at1);
       await p.waitForSelector(`[data-target="${id}"] [data-target-go]`, { timeout: 15_000 });
       const b = await read(p);
       check(`${tag}: every count moved together`, b.targets === a.targets + 1 && b.stages.reach === a.stages.reach + 1 && b.targetsHead.startsWith(`${b.targets} `) && b.picks.length === a.picks.length, [a, b].map((x) => [x.targets, x.stages, x.targetsHead]));
@@ -728,7 +728,7 @@ async function inBrowser() {
       await ready(p);
       await p.waitForLoadState("networkidle").catch(() => {});
       const x = await read(p);
-      check(`the trial before a target ${tag}: the day's five with Add to targets (three first on a phone), no Save and no Follow`, x.picks.length === (w > 640 ? 5 : 3) && (await p.locator("[data-pick-add]").count()) === x.picks.length && !(await p.locator("main").getByRole("button", { name: /^(Save|Follow)$/ }).count()), x);
+      check(`the trial before a target ${tag}: the day's five with Add to pipeline (three first on a phone), no Save and no Follow`, x.picks.length === (w > 640 ? 5 : 3) && (await p.locator("[data-pick-add]").count()) === x.picks.length && !(await p.locator("main").getByRole("button", { name: /^(Save|Follow)$/ }).count()), x);
       await shot(p, `4-trial-${tag}`);
       await ctx.close();
     }

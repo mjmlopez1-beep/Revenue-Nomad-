@@ -537,7 +537,7 @@ function OneNamed({ r, rec, today, fn, go, hold, set }: { r: LookingRow; rec: Co
             <p className="lk-in">{dealWord(deal)}</p>
           ) : (
             <button type="button" className="m-btn m-btn-secondary" disabled={acts.busy === r.id} onClick={() => void acts.addPipe(r.id!).then((x) => pipeAddedToast(toast, x, { id: r.id!, openCompany: c.openCompany, draft: () => go(r.id!), behind: true }))}>
-              Add to targets
+              Add to pipeline
             </button>
           )}
         </>

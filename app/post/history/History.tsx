@@ -214,7 +214,7 @@ export function HistoryCard({ x }: { x: HistoryCard }) {
               </button>
             ) : (
               <button type="button" className="m-btn m-btn-secondary" onClick={() => void a.save(x.co.id)}>
-                Save to targets
+                Add to pipeline
               </button>
             )}
           </>
@@ -318,7 +318,7 @@ export function HistoryBackers({ coId, name }: { coId: string | null; name: stri
       </ul>
       <div className="hs-acts">
         <button type="button" className="m-btn m-btn-primary" onClick={() => void a.save(coId)}>
-          Save to targets
+          Add to pipeline
         </button>
         {b.seat?.name && (
           <button type="button" className="m-btn m-btn-secondary" onClick={() => a.open(b.seat!.id)}>

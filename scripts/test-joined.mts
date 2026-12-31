@@ -155,12 +155,12 @@ async function walk(br: any, BASE: string, w: number) {
       await shot(p, "1-setup-done", false);
       // Whatever is left of the path, a first target turns Home to that company.
       await go(p, PAGE.crystal);
-      const add = p.locator('[data-card] [data-co-act="pipeline"]:visible', { hasText: "Add to targets" }).first();
+      const add = p.locator('[data-card] [data-co-act="pipeline"]:visible', { hasText: "Add to pipeline" }).first();
       await add.waitFor();
-      const co = ((await p.locator("[data-card]").filter({ has: p.locator('[data-co-act="pipeline"]', { hasText: "Add to targets" }) }).first().locator(".m-name span").first().innerText()) as string).split("\n")[0].trim();
+      const co = ((await p.locator("[data-card]").filter({ has: p.locator('[data-co-act="pipeline"]', { hasText: "Add to pipeline" }) }).first().locator(".m-name span").first().innerText()) as string).split("\n")[0].trim();
       await shot(p, "1-crystal-first");
       await add.click();
-      check(T(`Crystal Ball says ${co} is a target at once`), await sees(p, "[data-card]", /In your targets/));
+      check(T(`Crystal Ball says ${co} is a target at once`), await sees(p, "[data-card]", /In your pipeline/));
       await go(p, "/");
       const led = await sees(p, "[data-day-head]", /^Your first target is .+\.$/);
       const home = (await text(p, "[data-target] [data-target-go]")).split(" | ")[0];
@@ -274,7 +274,7 @@ async function walk(br: any, BASE: string, w: number) {
         await p.waitForTimeout(1200);
         const top = await text(p, ".cop-top");
         const l = await limes(p);
-        check(T(`rules 2 and 3, ${c.co}: the company page says the same, with one lime button`), top.includes(c.who) && (c.why ? /Add to targets/.test(l[0] ?? "") : l[0] === c.step) && l.length === 1, { top, l });
+        check(T(`rules 2 and 3, ${c.co}: the company page says the same, with one lime button`), top.includes(c.who) && (c.why ? /Add to pipeline/.test(l[0] ?? "") : l[0] === c.step) && l.length === 1, { top, l });
         if (c.why) {
           const why = await text(p, "[data-co-why]");
           check(T(`rule 4, ${c.co}: the company page's Why now is that reason, with that age`), why.includes(c.why) && /Signal this week/.test(why), why);
@@ -364,7 +364,7 @@ async function walk(br: any, BASE: string, w: number) {
         check(T(`rule 3, ${stage}: Pipeline's card says "${label}" too`), mine.includes(label), mine);
       }
       const page = await text(p);
-      check(T("won: the page says client, never target or prospect"), !/In your targets|Add to targets|Why now/.test(page) && /(is|has been) your client/.test(page), page.slice(0, 400));
+      check(T("won: the page says client, never target or prospect"), !/In your pipeline|Add to pipeline|Why now/.test(page) && /(is|has been) your client/.test(page), page.slice(0, 400));
       check(T("won: they are a client, said once, and the deal's own person is on the list"), (page.match(/your client/gi) ?? []).length === 2 && /Rhea Stone/.test(await text(p, "[data-co-people]")) && !/Nobody is on file/.test(page), [page.match(/your client/gi)?.length, await text(p, "[data-co-people]")]);
       await go(p, PAGE.warm);
       await p.locator("[data-path-row]").first().waitFor().catch(() => {});

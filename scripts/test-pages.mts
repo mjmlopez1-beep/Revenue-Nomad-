@@ -45,7 +45,7 @@ async function rules() {
   const deal = { to: { name: "Tom Marshmade", role: "CEO", label: "Tom" }, seat: false, won: undefined } as never;
   const top = (record: never, o: { locked?: boolean; name?: string | null; deal?: never } = {}) => M.topOf({ name: o.name === undefined ? "Northwind Labs" : o.name, locked: !!o.locked, record, deal: o.deal ?? deal, daysSince: () => 6 });
   const t = (key: string, s: never, ask: unknown = null, line?: string) => top({ status: st(key, ask, line), wayIn: way, nextStep: s } as never);
-  check("not a target: Add to targets is the one button, and nothing to put off", ((x) => x.act === "add" && x.button === "Add to targets" && x.notNow === null)(t("none", step("add", "Add to targets"))));
+  check("not a target: Add to pipeline is the one button, and nothing to put off", ((x) => x.act === "add" && x.button === "Add to pipeline" && x.notNow === null)(t("none", step("add", "Add to pipeline"))));
   check("a target: the way in is the headline, its label the record's own", ((x) => x.head === way.head && x.button === "Ask Priya" && x.notNow === "close")(t("reach", step("ask", "Ask Priya"))));
   check("an intro asked for: when, and Nudge", ((x) => x.head === "You asked Priya 6 days ago." && x.act === "nudge" && x.button === "Nudge Priya")(t("reach", step("nudge", "Nudge Priya"), { who: "Priya Ramanmade" }, "Asked Priya, 6 days ago")));
   check("sent: who it went to, and when", t("sent", step("follow", "Follow up")).head === "You wrote to Tom 6 days ago.");
@@ -275,7 +275,7 @@ async function pages() {
       check(`${who} at ${w}: every button and link takes its own tap`, taps.length === 0, taps);
       await p.evaluate(() => window.scrollTo(0, 0));
       check(`${who} at ${w}: no error on the page`, p.errs.length === 0, p.errs);
-      if (who === "NONE") check(`NONE at ${w}: Add to targets, with the way in under it`, v.lime[0] === "Add to targets" && /Priya Ramanmade can introduce you/.test(v.text), v.lime);
+      if (who === "NONE") check(`NONE at ${w}: Add to pipeline, with the way in under it`, v.lime[0] === "Add to pipeline" && /Priya Ramanmade can introduce you/.test(v.text), v.lime);
       if (who === "TARGET") check(`TARGET at ${w}: the way in's own step`, v.lime[0] === "Ask Priya", v.lime);
       if (who === "WON") {
         check(`WON at ${w}: no signal from before the win reads as a prospect's; a role posted since, in their function, is a new opening`, !/Why now/.test(v.text) && /New opening/.test(v.text) && /posted a new role: Head of Sales\./.test(v.text), v.text.slice(0, 500));
@@ -284,7 +284,7 @@ async function pages() {
         const pair = await p.evaluate(() => [...(document.querySelector(".cop-two.level")?.children ?? [])].map((e) => Math.round(e.getBoundingClientRect().height)));
         check(`${who} at ${w}: Why now and the ideal client stand level`, new Set(pair).size <= 1, pair);
       }
-      if (who === "WON") check("WON: a client and since when, never a target", / has been your client since [A-Z][a-z]{2} \d{4}\.$/.test(v.head) && !/In your targets|Add to targets/.test(v.text), v.head);
+      if (who === "WON") check("WON: a client and since when, never a target", / has been your client since [A-Z][a-z]{2} \d{4}\.$/.test(v.head) && !/In your pipeline|Add to pipeline/.test(v.text), v.head);
       if (who === "FREE") {
         check(`FREE at ${w}: the lime button is the unlock, with its price`, /3 credits/.test(v.lime[0] ?? ""), v.lime);
         // Juniper Grid is one the member has a warm way into (theirs to see), and Eli shows in Fractionals: Northwind and its people never do.
@@ -319,7 +319,7 @@ async function pages() {
     await p.context().close();
   }
 
-  console.log("\nAdd to targets, then the next step, in place");
+  console.log("\nAdd to pipeline, then the next step, in place");
   {
     const p = await open("NONE", `/?c=${NORTH}`);
     await settle(p, READY);
@@ -473,7 +473,7 @@ async function pages() {
     const ok = await p.waitForSelector("[data-role-posted] [data-hire-row]", { timeout: 20_000 }).then(() => true, () => false);
     await p.waitForFunction(() => /v=hiring/.test(location.search), null, { timeout: 10_000 }).catch(() => {});
     const r = await p.evaluate(() => ({ rows: document.querySelectorAll("[data-hire-row]").length + document.querySelectorAll("[data-hire-also]").length, n: Number([...document.querySelectorAll(".cb-tabs .m-tab")].find((e) => e.textContent!.startsWith("Role posted"))?.querySelector(".m-tc")?.textContent ?? NaN), add: document.querySelectorAll('[data-role-posted] [data-co-act="pipeline"]').length, cos: document.querySelectorAll("[data-hire-row]").length, url: location.search }));
-    check(`at ${w}: Role posted lists its count, each with Add to targets, at Hiring now's address`, ok && r.rows === r.n && r.add === r.cos && /v=hiring/.test(r.url), r);
+    check(`at ${w}: Role posted lists its count, each with Add to pipeline, at Hiring now's address`, ok && r.rows === r.n && r.add === r.cos && /v=hiring/.test(r.url), r);
     // Every targets button whole, inside its card or table.
     const cut = await p.evaluate(() => [...document.querySelectorAll('[data-role-posted] [data-co-act="pipeline"]')].filter((b) => {
       const x = b.getBoundingClientRect(), box = b.closest(".hn2-table-box, li")!.getBoundingClientRect();

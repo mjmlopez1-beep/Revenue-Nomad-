@@ -107,7 +107,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
     const r = await acts.addPipe(i.c.id);
     setBusy(false);
     // The card itself moves on to the next step: the toast only says what happened.
-    toast(r.message || (r.ok ? "Added to your targets." : "That didn't go through. Try again."), !r.ok);
+    toast(r.message || (r.ok ? "Added to your pipeline." : "That didn't go through. Try again."), !r.ok);
   };
   const openNote = () => {
     if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });

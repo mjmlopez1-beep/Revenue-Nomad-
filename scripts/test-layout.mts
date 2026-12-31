@@ -235,7 +235,7 @@ if (pw && BUILT) {
           // One lime (main) button per view: count the lime-filled buttons and links on the page, outside sheets and dialogs.
           const lime = [...(main ?? document.body).querySelectorAll<HTMLElement>("button, a")]
             .filter((b) => b.getClientRects().length && !b.closest(".m-sheet, [role='dialog'], .sr-only") && getComputedStyle(b).backgroundColor === "rgb(201, 242, 77)")
-            // Home's daily loop (the approved mockup, owner Dec 21, 2026): each company has its one lime action, Add to targets on
+            // Home's daily loop (the approved mockup, owner Dec 21, 2026): each company has its one lime action, Add to pipeline on
             // a pick and the way in on a target, one a row; nothing else on Home is lime beside them.
             .filter((b) => { const row = b.closest(".dl [data-pick], [data-target]"); return !row || [...row.querySelectorAll<HTMLElement>("button, a")].filter((x) => getComputedStyle(x).backgroundColor === "rgb(201, 242, 77)").length > 1; })
             .map((b) => b.innerText.replace(/\s+/g, " ").trim().slice(0, 40));

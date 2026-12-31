@@ -251,9 +251,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       key: "pipeline",
       on: true,
       gets: "Merlin tracks it from here",
-      label: "Add it to your targets",
+      label: "Add it to your pipeline",
       why: "Target is the first stage.",
-      go: "Add to targets",
+      go: "Add to pipeline",
       // The new Home: a deal that was lost doesn't undo the step.
       done: targetsOn || (!!me.home4 && !!st.pipeline),
       result: live.targets ? `${many(live.targets, "company", "companies")} in your pipeline.` : "Your pipeline has started.",

@@ -101,7 +101,7 @@ export function topOf(x: { name: string | null; locked: boolean; /** Nothing is 
     const won = status.key === "won" && !x.client.money ? (deal?.seat ? "See the terms" : deal?.won ? "Add your seat" : "Add the terms") : null;
     return { tab: "Your client", head: since ? `${who} has been your client since ${since}.` : `${who} is your client.`, act: won ? "terms" : x.client.money ? "money" : "none", button: won ?? (x.client.money ? "Open in Money" : ""), notNow: null };
   }
-  if (status.key === "none") return { tab: "Not a target yet", head: `Add ${who} to your targets.`, act: "add", button: "Add to targets", notNow: null };
+  if (status.key === "none") return { tab: "Not a target yet", head: `Add ${who} to your pipeline.`, act: "add", button: "Add to pipeline", notNow: null };
   if (status.key === "won") return { tab: "Your client", head: `${who} is your client.`, act: "terms", button: deal?.seat ? "See the terms" : deal?.won ? "Add your seat" : "Add the terms", notNow: null };
   if (status.key === "lost" || status.key === "notnow" || status.key === "quiet") {
     const on = status.at ? ` on ${shortDay(dayAt(status.at))}` : "";

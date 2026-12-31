@@ -152,7 +152,7 @@ function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: strin
       <Card
         data-h3-lead={p.co.id}
         data-h3-kind={added ? "added" : shut ? "locked" : "pick"}
-        tab={added ? "In your targets" : "Start here"}
+        tab={added ? "In your pipeline" : "Start here"}
         tone={added ? "moss" : ""}
         logo={p.co.name ? <DayLogo co={p.co} s={48} /> : <Lock />}
         head={sayRole(p.head)}
@@ -167,7 +167,7 @@ function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: strin
               </button>
             ) : (
               <button type="button" className={`m-btn ${lime}`} disabled={busy} onClick={() => void add()} data-pick-add>
-                Add to targets
+                Add to pipeline
               </button>
             )}
             {added ? (

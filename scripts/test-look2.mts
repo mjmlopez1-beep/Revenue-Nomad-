@@ -318,7 +318,7 @@ try {
     const one = p.locator("[data-looking-one]");
     await one.locator("[data-look-main]").waitFor();
     await sleep(500);
-    check("one company: a single main button, and beside it Add to targets, Not a fit and Wrong company", (await one.locator(".m-btn-primary").count()) === 1 && (await one.getByRole("button", { name: "Not a fit" }).count()) === 1 && (await one.getByRole("button", { name: "Wrong company" }).count()) === 1 && (await one.getByRole("button", { name: "Add to targets" }).count()) === 1, await one.innerText());
+    check("one company: a single main button, and beside it Add to pipeline, Not a fit and Wrong company", (await one.locator(".m-btn-primary").count()) === 1 && (await one.getByRole("button", { name: "Not a fit" }).count()) === 1 && (await one.getByRole("button", { name: "Wrong company" }).count()) === 1 && (await one.getByRole("button", { name: "Add to pipeline" }).count()) === 1, await one.innerText());
     check("the person beside it is never said to have looked", !/(Dana|Ruth)[^.]*(looked|visited|read your|opened)/i.test(await one.innerText()));
     await shot(p, "pro-company", w);
     if (phone) {

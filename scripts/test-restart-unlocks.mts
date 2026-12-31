@@ -171,7 +171,7 @@ for (const [n, once] of ["", "1"].entries()) {
       await pic(p, "home-free");
     });
 
-    await run("Home, Add to targets", async () => {
+    await run("Home, Add to pipeline", async () => {
       const p = await open("NEW", 1280);
       const add = p.locator("[data-pick-add]").first();
       await add.waitFor();
@@ -185,7 +185,7 @@ for (const [n, once] of ["", "1"].entries()) {
       await p.reload({ waitUntil: "domcontentloaded" });
       await p.locator("[data-day-head]").first().waitFor();
       await sleep(2500);
-      check("Home: Add to targets, taken just before a restart: one deal, and Home doesn't ask for it again", deals() === n0 + 1 && (await p.locator(`[data-pick="${id}"] [data-pick-add]`).count()) === 0, { n0, now: deals() });
+      check("Home: Add to pipeline, taken just before a restart: one deal, and Home doesn't ask for it again", deals() === n0 + 1 && (await p.locator(`[data-pick="${id}"] [data-pick-add]`).count()) === 0, { n0, now: deals() });
       await pic(p, "home-add");
     });
 

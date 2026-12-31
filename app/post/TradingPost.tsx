@@ -3696,7 +3696,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       setRecordType("people");
       return openShellPage("table");
     }
-    // Add to targets with nothing explored yet: Crystal Ball, where each company has the button.
+    // Add to pipeline with nothing explored yet: Crystal Ball, where each company has the button.
     return openShellPage((ui3 && k === "pipeline" ? "radar" : "warm") as ShellPage);
   });
   // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.

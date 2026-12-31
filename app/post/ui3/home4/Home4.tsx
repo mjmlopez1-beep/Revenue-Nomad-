@@ -374,7 +374,7 @@ function Target({ l, added }: { l: Extract<Lead, { k: "note" | "way" | "adding" 
   };
   const not = added ? <UndoAdd p={added} /> : <Quiet onClick={later} aria-label={`Not now: ${name}`}>Not now</Quiet>;
   const sheet = open ? <NextStepSheet id={t.co.id} rec={null} onClose={() => setOpen(false)} /> : null;
-  if (l.k === "adding") return <Card kind="adding" co={t.co} h={`${name} is in your targets.`} p="Finding who you know there." acts={<><Go onClick={() => c.openCompany(t.co.id)}>Open the company</Go>{not}</>} art={<Reach me={c.me} who={null} co={t.co} />} />;
+  if (l.k === "adding") return <Card kind="adding" co={t.co} h={`${name} is in your pipeline.`} p="Finding who you know there." acts={<><Go onClick={() => c.openCompany(t.co.id)}>Open the company</Go>{not}</>} art={<Reach me={c.me} who={null} co={t.co} />} />;
   if (l.k === "note") {
     const n = l.note;
     return (
@@ -422,7 +422,7 @@ function Best({ p }: { p: DayPick }) {
       acts={
         <>
           {p.can === "add" || p.can === "open-add" ? (
-            <Go onClick={() => void add()} disabled={busy} data-pick-add>Add to targets</Go>
+            <Go onClick={() => void add()} disabled={busy} data-pick-add>Add to pipeline</Go>
           ) : p.can === "open-free" ? (
             <Go onClick={() => void openFree()} disabled={busy} data-pick-open>Unlock free</Go>
           ) : (
@@ -472,7 +472,7 @@ function FirstCard({ l, d, read, guided, onNotNow }: { onNotNow: () => void; l: 
         co={co}
         h={l.note ? `Your note to ${to ? firstOf(to) : l.name} is ready.` : l.head}
         p={l.note ? l.head : null}
-        acts={<><Go onClick={() => void use()} disabled={busy} data-first-use>{l.note ? "Read the note" : "Add to targets"}</Go>{not}</>}
+        acts={<><Go onClick={() => void use()} disabled={busy} data-first-use>{l.note ? "Read the note" : "Add to pipeline"}</Go>{not}</>}
         art={l.note ? <Paper note={{ to: to ?? l.name, body: l.note.body }} role={l.who?.title ?? null} /> : <Poster co={co} facts={l.facts} lines={[]} />}
       />
       {open ? <NextStepSheet id={l.id} rec={null} onClose={() => (setOpen(false), void read())} /> : null}
@@ -566,8 +566,8 @@ function Company({ p }: { p: DayPick }) {
             <Ic n="x" />
           </button>
           {p.can === "add" || p.can === "open-add" ? (
-            <button type="button" className="h4-b" disabled={busy} onClick={() => void add()} aria-label={`Add ${name} to targets`} data-pick-add>
-              Add to targets
+            <button type="button" className="h4-b" disabled={busy} onClick={() => void add()} aria-label={`Add ${name} to pipeline`} data-pick-add>
+              Add to pipeline
             </button>
           ) : p.can === "open-free" ? (
             <button type="button" className="h4-b w" disabled={busy} onClick={() => void openFree()} data-pick-open>
@@ -584,7 +584,7 @@ function Company({ p }: { p: DayPick }) {
       ) : (
         <span className="h4-in" role="status">
           <Ic n="check" />
-          {p.state === "added" ? "In your targets" : p.asked ? "Intro asked" : "Note sent"}
+          {p.state === "added" ? "In your pipeline" : p.asked ? "Intro asked" : "Note sent"}
           {p.state === "added" ? (
             <button type="button" disabled={busy || waiting} onClick={() => void undo()} data-pick-undo>
               Undo

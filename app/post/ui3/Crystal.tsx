@@ -7,7 +7,7 @@ import { PageShell } from "./frames";
 /**
  * Crystal Ball in the new design (find-design/v5 flagship): the editorial top with the count, the
  * new ones and the ideal client; tabs by the kind of signal; and one row a company, once (owner, Dec 22, 2026: the
- * strongest list on top said the same companies twice), strongest first, with Add to targets and the opening its strongest signal
+ * strongest list on top said the same companies twice), strongest first, with Add to pipeline and the opening its strongest signal
  * points at, how it fits the member's practice (and the buying signals, apart), Explore (Crystal Ball's own open: free on Trial and Pro, one a
  * day on Free, else the record with its price), Watch (follow) and Why it matters (every signal,
  * dated, why now, where Merlin found it, and how it fits).
@@ -439,7 +439,7 @@ function Tab({ on, n, onClick, children, tip }: { on: boolean; n: number | null;
 }
 
 /**
- * Add to targets from a row (the one verb, on every surface, coActs.ts): a company the member can see goes in; a locked one
+ * Add to pipeline from a row (the one verb, on every surface, coActs.ts): a company the member can see goes in; a locked one
  * that opens free for the member (the trial below its cap, Free's first move today) opens, then goes in, in one tap (Getting
  * started's Pick your first target step, journey.ts: "Explore a company you have a warm way into and move it to your pipeline").
  */
@@ -572,7 +572,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="open" onClick={onExplore} title={go !== CO_ACT_WORDS.open ? "Your first move today opens free, with all but rates, emails and phones." : undefined}>
             {go}
           </button>
-          {/* Add to targets on each company, or that it is one already (the strongest list's own button, on the one list now). */}
+          {/* Add to pipeline on each company, or that it is one already (the strongest list's own button, on the one list now). */}
           {!i.c.hidden && inPipe ? (
             <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
               <Ic n="check" />

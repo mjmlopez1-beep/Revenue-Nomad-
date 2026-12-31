@@ -486,7 +486,7 @@ export function hideRow(log: PipelineLog, key: string, undo: boolean, nowMs: num
 }
 
 /**
- * Today's picks the member added to their targets (Home's "Add to targets", source "crystal"): public or internal ids are
+ * Today's picks the member added to their targets (Home's "Add to pipeline", source "crystal"): public or internal ids are
  * the caller's. Each keeps its place among the day's picks until the member's own day ends in `tz` (the day "Added today"
  * reads, lib/dayTypes.ts addedWords), so the member sees where it went and can undo it, and the next morning brings new
  * ones. A company added from anywhere else is no pick of the day.
