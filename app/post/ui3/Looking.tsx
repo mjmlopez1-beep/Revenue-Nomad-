@@ -13,6 +13,7 @@
  * A company the member's plan doesn't name (view.plan) comes from the server with no name, website or id, only what it is, and is drawn from
  * that alone: Free, and Pro or Ultra once the month's names are used. Its one button leads to the plan that names it.
  */
+import { AddWord, DealWord } from "./AddWord";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toTop, usePlace } from "../../ui/place";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
@@ -42,7 +43,7 @@ import { Ic } from "./icons";
 import { Av, CoLogo, Wait } from "./parts";
 import { coTitle } from "./model";
 import { pipeAddedToast, useCoActs } from "./data";
-import { askedOf, dealOf, dealWord, pastTarget, stepWords } from "./dealState";
+import { askedOf, dealOf, pastTarget, stepWords } from "./dealState";
 import { setLookCount } from "./lookCount";
 import { useStill } from "./still";
 import { FromVisit } from "./LookNote";
@@ -535,10 +536,10 @@ function OneNamed({ r, rec, today, fn, go, hold, set }: { r: LookingRow; rec: Co
             {stepWords(rec, deal) ?? "Write a note"}
           </button>
           {deal ? (
-            <p className="lk-in">{dealWord(deal)}</p>
+            <p className="lk-in"><DealWord d={deal} /></p>
           ) : (
             <button type="button" className="m-btn m-btn-secondary" disabled={acts.busy === r.id} onClick={() => void acts.addPipe(r.id!).then((x) => pipeAddedToast(toast, x, { id: r.id!, openCompany: c.openCompany, draft: () => go(r.id!), behind: true }))}>
-              Add to targets
+              <AddWord />
             </button>
           )}
         </>

@@ -9,6 +9,7 @@
  * run, nothing spent) and shows it in the bar, with the balance after and any limit that stops part
  * of it; only the quote's own button runs it (run.ts, in batches of 60).
  */
+import { AddWord } from "../ui3/AddWord";
 import { useEffect, useState, type ReactNode } from "react";
 import type { UnlockQuote } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -20,7 +21,6 @@ import { useUi } from "../ui";
 import { companyItems, unlockItems } from "./pickItems";
 import { appDeps, creditWords, fetchQuote, quoteWords } from "./quote";
 import { runUnlock } from "./run";
-import { CO_ACT_WORDS } from "../ui3/coActs";
 
 /** The pure halves (what Unlock and Open buy), kept where they were for every caller. */
 export { companyItems, unlockItems };
@@ -146,7 +146,7 @@ export function SelectionBar({
           )}
           {wait > 0 && <span className="wb-sel-wait">{wait === 1 ? "1 opens" : `${wait} open`} after the company</span>}
           <button type="button" className="wb-sel-btn" onClick={onPipeline} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then it can go in your targets."}>
-            {CO_ACT_WORDS.pipeline}
+            <AddWord />
           </button>
           <button type="button" className="wb-sel-btn" onClick={onNotes} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then Merlin drafts the note."}>
             Draft notes

@@ -9,6 +9,7 @@
  * names as a reader opened a private link this member sent them, by the name the member typed (lib/visitors/people.ts).
  * Free sees the same page with no names: the server sends none.
  */
+import { AddWord, DealWord } from "../AddWord";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toTop, useMore, usePlace, usePlaceOf } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
@@ -30,7 +31,7 @@ import { icpIsBlank } from "@/lib/idealClient";
 import { lookView, onLookView, setLookView, takeLookSetup } from "../crystalView";
 import { Fits } from "./HomeCard";
 import { pipeAddedToast, useCoActs } from "../data";
-import { dealOf, dealWord, pastTarget, stepWords } from "../dealState";
+import { dealOf, pastTarget, stepWords } from "../dealState";
 import { ui3Action } from "@/lib/ui3";
 import { PageShell } from "../frames";
 import { Ic } from "../icons";
@@ -613,10 +614,10 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
             {mainOpens(rec, deal) ? "Open the company" : stepWords(rec, deal) ?? "Write a note"}
           </button>
           {deal ? (
-            <p className="lk-in">{dealWord(deal)}</p>
+            <p className="lk-in"><DealWord d={deal} /></p>
           ) : (
             <button type="button" className="m-btn m-btn-secondary" disabled={adding} aria-busy={adding} onClick={() => add(r.id!, () => go(r.id!))}>
-              Add to targets
+              <AddWord />
             </button>
           )}
         </>

@@ -15,6 +15,7 @@
  *   Waiting   placeholder rows. A read that failed is a short card with Try again.
  *   Back      the page comes back as it was (rows, ask, scroll) from what this tab kept (hireClient.ts), then refreshes.
  */
+import { AddWord } from "../ui3/AddWord";
 import { isOpen } from "@/lib/pipeline";
 import { YOUR_CLIENT, askedOf, clientOf, dealWord, pastTarget, stepWords, useDeal } from "../ui3/dealState";
 import { NextStepSheet } from "../ui3/NextStep";
@@ -35,7 +36,6 @@ import { useMedia } from "../hooks";
 import { isOpenRole, namedFn } from "../model";
 import { asAsk, markAsSent, pipelineAct, useTargetIds } from "../pipelineStore";
 import { useCoActs } from "../ui3/data";
-import { CO_ACT_WORDS } from "../ui3/coActs";
 import { useUi } from "../ui";
 import { useApp } from "../shell/pages";
 import { PageShell } from "../ui3/frames";
@@ -127,7 +127,7 @@ function TargetBtn({ r }: { r: HireRow }) {
       onClick={(e) => (e.stopPropagation(), void acts.addPipe(r.co.id).then((a) => toast(a.message || "Added to your targets.", !a.ok)))}
     >
       <Ic n="plus" />
-      {CO_ACT_WORDS.pipeline}
+      <AddWord />
     </button>
   );
 }
@@ -867,7 +867,7 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
                   <th scope="col">Your best way in</th>
                   {embedded && (
                     <th scope="col">
-                      <span className="sr-only">Add to targets</span>
+                      <span className="sr-only"><AddWord /></span>
                     </th>
                   )}
                 </tr>

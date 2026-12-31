@@ -1,6 +1,7 @@
 "use client";
 
 /** The panel beside a conversation: who they are, where they have worked, and the company in question with what to do about it. */
+import { AddWord } from "../ui3/AddWord";
 import { useRef, useState, type ReactNode } from "react";
 import type { FractionalRec } from "@/lib/tableTypes";
 import type { Pic } from "@/lib/avatar";
@@ -13,7 +14,6 @@ import { LockedName, useToast, val } from "../../ui/shared";
 import { FactCell, useLayer } from "../ui";
 import { useApp } from "../shell/pages";
 import { pipelineAct } from "../pipelineStore";
-import { CO_ACT_WORDS } from "../ui3/coActs";
 import { clientOf } from "../ui3/dealState";
 import { Ic } from "../ui3/icons";
 import { CoMark } from "../ui3/work/parts";
@@ -154,7 +154,7 @@ function Company({ x, intro, entries, onPass }: { x: NonNullable<About["co"]>; i
       )}
       {named && !entry && !clientOf(app.me, x.id) && (
         <button type="button" className="m-btn m-btn-secondary" disabled={busy} onClick={() => void add()}>
-          {CO_ACT_WORDS.pipeline}
+          <AddWord />
         </button>
       )}
       {named && (

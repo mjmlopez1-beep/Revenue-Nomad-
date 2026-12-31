@@ -19,6 +19,7 @@ import type { RouteView } from "@/lib/paths/types";
 import { dealNext, factsOf, stepCard, type NextKey } from "@/lib/dealNext";
 import { LINE, STAGE_WORDS, isOpen, shortDay, type PipelineRec, type Stage } from "@/lib/pipeline";
 import type { Cell, ClientMark } from "@/lib/tableTypes";
+import { addWords } from "../coActs";
 import { nameKey, seatDates, type CoPerson, type SeatLine, peerLine } from "../coIntel";
 
 /** Rows a list shows before "See all N". */
@@ -90,7 +91,7 @@ const CLIENT_AT: ReadonlySet<Stage | "none"> = new Set(["none", "won", "lost", "
 export const saysClient = (key: Stage | "none", client: Pick<ClientMark, "current"> | null | undefined): boolean => key === "won" || (!!client?.current && CLIENT_AT.has(key));
 
 /** The top card for a company, from its record and its deal. `today`: the member's own day. */
-export function topOf(x: { name: string | null; locked: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; /** Their client now (Me.clients). */ client?: Pick<ClientMark, "current" | "words" | "money"> | null; today?: string; daysSince: (iso: string) => number }): TopCard {
+export function topOf(x: { name: string | null; locked: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; /** Their client now (Me.clients). */ client?: Pick<ClientMark, "current" | "words" | "money"> | null; today?: string; /** Me.pipeStart. */ pipe?: boolean; daysSince: (iso: string) => number }): TopCard {
   const who = x.name ?? "This company";
   const { status, wayIn, nextStep } = x.record;
   if (x.locked) return { tab: "Locked", head: x.name ? (x.empty ? `Open ${x.name} to add what you know.` : `Open ${x.name} to see who decides.`) : "Open this company to see its name.", act: "unlock", button: "", notNow: null };
@@ -101,7 +102,7 @@ export function topOf(x: { name: string | null; locked: boolean; /** Nothing is 
     const won = status.key === "won" && !x.client.money ? (deal?.seat ? "See the terms" : deal?.won ? "Add your seat" : "Add the terms") : null;
     return { tab: "Your client", head: since ? `${who} has been your client since ${since}.` : `${who} is your client.`, act: won ? "terms" : x.client.money ? "money" : "none", button: won ?? (x.client.money ? "Open in Money" : ""), notNow: null };
   }
-  if (status.key === "none") return { tab: "Not a target yet", head: `Add ${who} to your targets.`, act: "add", button: "Add to targets", notNow: null };
+  if (status.key === "none") return { tab: "Not a target yet", head: `Add ${who} to your ${x.pipe ? "pipeline" : "targets"}.`, act: "add", button: addWords(x.pipe).add, notNow: null };
   if (status.key === "won") return { tab: "Your client", head: `${who} is your client.`, act: "terms", button: deal?.seat ? "See the terms" : deal?.won ? "Add your seat" : "Add the terms", notNow: null };
   if (status.key === "lost" || status.key === "notnow" || status.key === "quiet") {
     const on = status.at ? ` on ${shortDay(dayAt(status.at))}` : "";

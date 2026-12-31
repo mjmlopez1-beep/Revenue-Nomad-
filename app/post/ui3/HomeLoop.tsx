@@ -9,6 +9,7 @@
  * Every button does the one thing it names. A draft opens Merlin's own note sheets, where nothing goes out without the
  * member's tap, and a target moves to Sent only when they say the note is out or it was sent there.
  */
+import { AddWord, InWord } from "./AddWord";
 import { firstOrFormer } from "@/lib/formerName";
 import { draftOpen } from "../journey";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -22,13 +23,13 @@ import { picTitle } from "@/lib/paths/ties";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { followUpHref } from "@/lib/caseShare/types";
 import type { CoInfo } from "../model";
-import { useApp } from "../shell/pages";
+import { useApp, useAppMaybe } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
 import { trySave } from "../../ui/tryAgain";
 import { SlackConnect } from "../../ui/SlackConnect";
 import { useUi } from "../ui";
-import { loadPipeline, pipelineAct, undoAll, usePipeline } from "../pipelineStore";
+import { loadPipeline, pipelineAct, pipelineNow, undoAll, usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -336,8 +337,9 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
   );
 }
 
-/** What a pick's buttons do, on this page and on the new Home (home3/Home3.tsx). */
-export function usePick(p: DayPick) {
+/** What a pick's buttons do, on this page, on the new Home (home3/Home3.tsx) and on Pipeline (`deals`: a company added there leaves the list, so its Undo comes with the toast). */
+export function usePick(p: DayPick, deals = false) {
+  const pipe = useAppMaybe()?.me.pipeStart;
   const ui = useUi();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -359,9 +361,16 @@ export function usePick(p: DayPick) {
         // The trial: opened with one of the day's opens first, then added. A refusal there says why itself.
         if (p.can === "open-add" && !(await open!())) return false;
         const r = await pipelineAct({ type: "pipeline.add", companyIds: [id], from: "crystal" });
-        toast(r.ok ? `${name} is in your targets.` : r.message, !r.ok);
+        const entry = deals && r.ok ? pipelineNow()?.entries.find((e) => e.company === id)?.id : undefined;
+        toast(r.ok ? `${name} is in your ${deals || pipe ? "pipeline" : "targets"}.` : r.message, !r.ok, entry ? { action: { label: "Undo", onClick: () => void out(entry) } } : undefined);
         return r.ok;
       });
+    });
+  const out = (entry: string) =>
+    tapDay({ t: "undo", id }, async () => {
+      const r = await pipelineAct({ type: "pipeline.remove", id: entry });
+      toast(r.ok ? `${name} is out of your pipeline.` : r.message, !r.ok);
+      return r.ok;
     });
   const undo = () =>
     run(async () => {
@@ -425,7 +434,7 @@ function PickRow({ p }: { p: DayPick }) {
           <>
             <span className="dl-in" role="status">
               <Ic n="check" />
-              In your targets
+              <InWord />
             </span>
             <button type="button" className="dl-link" data-pick-undo disabled={busy || waiting} onClick={() => void undo()}>
               Undo
@@ -440,7 +449,7 @@ function PickRow({ p }: { p: DayPick }) {
           <>
             {p.can === "add" || p.can === "open-add" ? (
               <button type="button" className="m-btn m-btn-primary" data-pick-add disabled={busy} aria-label={`Add ${name} to targets`} onClick={() => void add()}>
-                Add to targets
+                <AddWord />
               </button>
             ) : p.can === "open-free" ? (
               <button type="button" className="m-btn m-btn-primary" data-pick-open disabled={busy} onClick={() => void openFree()}>
@@ -547,7 +556,7 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
         <p className="dl-moves">
           <b>
             <Ic n="check" />
-            In your targets.
+            <InWord />.
           </b>{" "}
           {moves}
         </p>

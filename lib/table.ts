@@ -223,7 +223,7 @@ import type { ClaimPilotState } from "./claimMail";
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
 import { lookAt } from "./moneyLook";
-import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, moneyKept, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
+import { OPEN_STAGES, askIntro, biOn, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, moneyKept, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forAll, inJob, inTurn, runSliced } from "./radar/steps";
@@ -6944,6 +6944,8 @@ export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m
 export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home4Env() && home4On(ownersOwn(seed, s, m));
 /** How Pipeline and Money begin (RN_PIPE_START, lib/pipeStart.ts), the same way. */
 export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
+/** Whether this member has the look their start pages are drawn on: RN_BI, for everyone or for the owner alone. */
+const biFor = (m: Member | null): boolean => !!m && (isOwner(m) ? asOwner(m.id, biOn) : biOn());
 /** Whether they ever saved anything in Money: its start page is behind them. Only that, never what. */
 export const usedMoney = (s: State, memberId: string): boolean => !!s.money?.[memberId];
 /** Either of them: both ask for the path's steps one at a time and keep what the member put away. */
@@ -11216,6 +11218,7 @@ async function fullView(
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
       ...(home4For(seed, s, me) ? { home4: true as const } : {}),
+      ...(pipeStartFor(seed, s, me) && biFor(me) ? { pipeStart: true as const } : {}),
       ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).

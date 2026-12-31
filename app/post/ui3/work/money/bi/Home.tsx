@@ -20,11 +20,13 @@ import { usd } from "../chart";
 import { useMo } from "../nav";
 import { ADD_PRICE, ADD_START, LOCKED, ROW } from "@/lib/moneyWords";
 import { loadMoney } from "../store";
+import type { MoneyAct } from "@/lib/pipeStart";
 import { useAppMaybe } from "../../../../shell/pages";
 import { Back, CoName, Dollars, Logo, LogoGo, asDollars, useCo } from "../parts";
 import { BiChart, Legend } from "./Chart";
 import { Lane, useOver } from "../../../../../ui/instant";
 import { saveAim, useAim } from "./aimStore";
+import { MoneyStart } from "./slot";
 
 /** Names in the table before "See 28 more". */
 const SHOWS = 10;
@@ -60,6 +62,17 @@ export function BiOne({ side }: { side: NonNullable<Side> }) {
   );
 }
 
+/** Nothing of theirs is in Money, and nothing waits for them there. */
+export const nobodyYet = (page: MoneyPage): boolean => page.empty && !page.earned.years.some((y) => y.heard) && !page.uncounted && !page.needPay.length && !page.drafts.length && !page.told && !page.past.length;
+/** RN_PIPE_START: the next thing in Money they have not done, if it can be done today. */
+function useAhead(): MoneyAct | undefined {
+  const { page } = useMo();
+  const start = usePipeline().view?.start;
+  const { sow, build } = page.start.ways;
+  const can: Record<MoneyAct, boolean> = { client: nobodyYet(page), goal: page.goal.cents === null, upload: sow, build: !!build };
+  return start?.ahead.find((k) => can[k]);
+}
+
 export function BiHome({ at }: { at?: Side }) {
   const { page, wide, tabs, go, home, findClient, openDeal, addDeal } = useMo();
   const co = useCo();
@@ -85,7 +98,8 @@ export function BiHome({ at }: { at?: Side }) {
   const numbers = money || page.earned.cents > 0;
   const setup = aim && !aim.setup?.done && (aim.setup || page.empty);
   const heard = page.earned.years.find((y) => y.heard);
-  const none = page.empty && !heard && !page.uncounted && !page.needPay.length && !page.drafts.length && !page.told && !page.past.length;
+  const none = nobodyYet(page);
+  const ahead = useAhead();
   return (
     <div className="bi-page">
       {tabs}
@@ -95,10 +109,10 @@ export function BiHome({ at }: { at?: Side }) {
           <Remind day={add?.day ?? null} aim={aim} />
         </div>
         <div className="bi-act">
-          {setup && <Btn onClick={() => go({ k: "setup" })}>Set up</Btn>}
+          {setup && !ahead && <Btn onClick={() => go({ k: "setup" })}>Set up</Btn>}
           {/* With numbers on the page the goal is in its own card there. */}
           {!none && !numbers && <Btn onClick={() => go({ k: "aim" })}>{page.goal.cents === null ? "Set your goal" : "Change goal"}</Btn>}
-          <Btn lime={none} onClick={() => go({ k: "start" })}>
+          <Btn lime={none && ahead !== "client"} onClick={() => go({ k: "start" })}>
             + Add a client
           </Btn>
           <Btn onClick={addDeal}>+ Add a deal</Btn>
@@ -109,6 +123,7 @@ export function BiHome({ at }: { at?: Side }) {
           )}
         </div>
       </header>
+      {ahead && <MoneyStart k={ahead} />}
       {page.draftsWords && (
         <button type="button" className="bi-news" onClick={() => go({ k: "sow", id: page.drafts[0]?.id })}>
           {page.draftsWords} <b>Check them</b>

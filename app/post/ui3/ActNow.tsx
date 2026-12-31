@@ -1,5 +1,7 @@
 "use client";
 
+import { CO_ACT_WORDS } from "./coActs";
+import { AddWord, DealWord } from "./AddWord";
 import { Failed } from "../states";
 /**
  * Act now and My signals (RN_SIGNALS, lib/signals), in Crystal Ball's own tab of the new design.
@@ -35,8 +37,7 @@ import { NoEmail } from "../NoEmail";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
 import { PassButton } from "../PeerSheets";
-import { CO_ACT_WORDS } from "./coActs";
-import { dealWord, pastTarget, useDeal } from "./dealState";
+import { pastTarget, useDeal } from "./dealState";
 
 /* ---------- the list, fetched once a visit and shared ---------- */
 
@@ -265,12 +266,12 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
           {r.inPipe || added || deal ? (
             <span data-co-act="pipeline">
               <Chip kind="forest" sm icon="check">
-                {busy === "pipe" ? "Adding to your pipeline" : dealWord(deal)}
+                {busy === "pipe" ? "Adding to your pipeline" : <DealWord d={deal} />}
               </Chip>
             </span>
           ) : (
             <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="pipeline" disabled={!!busy} aria-busy={busy === "pipe" || undefined} onClick={() => void pipe()}>
-              {CO_ACT_WORDS.pipeline}
+              <AddWord />
             </button>
           )}
           {/* One main button per row: Draft a note and Refer it open from the three-dot menu. */}

@@ -1,5 +1,7 @@
 "use client";
 
+import { CO_ACT_WORDS } from "./coActs";
+import { AddWord, DealWord } from "./AddWord";
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { localDay } from "@/lib/localDay";
 import { PageShell } from "./frames";
@@ -52,7 +54,6 @@ import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
 import { DraftBtn, PersonBtn, useClayBack } from "./PersonCard";
 import { PassButton } from "../PeerSheets";
-import { CO_ACT_WORDS } from "./coActs";
 import { dealWord, pastTarget, useDeal } from "./dealState";
 import { NextStepSheet, stepWords } from "./NextStep";
 import { reasonFor } from "./reasonFor";
@@ -574,12 +575,12 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           {!i.c.hidden && inPipe ? (
             <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
               <Ic n="check" />
-              {dealWord(deal)}
+              <DealWord d={deal} />
             </span>
           ) : !i.c.hidden || lockedAdd ? (
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-co-act="pipeline" disabled={opening || acts.busy === i.c.id} title={lockedAdd ? "Opens it free, then adds it" : undefined} onClick={() => void (i.c.hidden ? openAndAdd() : addPipe())}>
               <Ic n="plus" />
-              {CO_ACT_WORDS.pipeline}
+              <AddWord />
             </button>
           ) : null}
           {/* One main button per row: Draft a note, Refer it and Watch open from the three-dot menu. */}

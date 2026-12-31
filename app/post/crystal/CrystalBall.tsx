@@ -23,6 +23,7 @@
  * one confirm, from Crystal Ball so its plan rules apply), Add to pipeline, Follow, Draft notes, Not
  * now and Clear. "+" adds any Companies column.
  */
+import { AddWord, DealWord } from "../ui3/AddWord";
 import { NextStepSheet } from "../ui3/NextStep";
 import { dayAt, localDay } from "@/lib/localDay";
 import { useRecord } from "../ui3/recordStore";
@@ -541,7 +542,7 @@ export function CrystalBallPage() {
                 </button>
               )}
               <button type="button" className="wb-sel-btn" onClick={() => void toPipeline(pickedRows.map((r) => r.i.c.id))}>
-                {CO_ACT_WORDS.pipeline}
+                <AddWord />
               </button>
               <button type="button" className="wb-sel-btn" onClick={() => void follow(pickedRows.filter((r) => !r.i.c.hidden).map((r) => r.i.c.id))} disabled={pickedRows.every((r) => r.i.c.hidden)}>
                 Follow
@@ -912,10 +913,10 @@ function WhyPanel({
             {m.goText}
           </button>
           {inPipe ? (
-            <span className="cb-chip">{dealWord(deal)}</span>
+            <span className="cb-chip"><DealWord d={deal} /></span>
           ) : (
             <button type="button" className="btn btn-outline" onClick={onPipe}>
-              {CO_ACT_WORDS.pipeline}
+              <AddWord />
             </button>
           )}
         </div>

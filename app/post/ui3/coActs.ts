@@ -17,6 +17,8 @@
 export const CO_ACTS = ["open", "pipeline", "draft", "refer"] as const;
 export type CoAct = (typeof CO_ACTS)[number];
 export const CO_ACT_WORDS: Record<CoAct, string> = { open: "Open", pipeline: "Add to targets", draft: "Write a note", refer: "Refer it" };
+/** The same two, as a member's screen says them. `pipe` (Me.pipeStart, RN_PIPE_START; owner, Dec 31, 2026): the pipeline by its name, on every page. */
+export const addWords = (pipe?: boolean): { add: string; in: string } => (pipe ? { add: "Add to pipeline", in: "In your pipeline" } : { add: CO_ACT_WORDS.pipeline, in: IN_PIPELINE });
 /** The state once added, in the same place as Add to targets. */
 export const IN_PIPELINE = "In your targets";
 /** True when the keys read in CO_ACTS order (gaps allowed, no repeats). */

@@ -27,6 +27,12 @@ export type Lead =
 const NOW: ReadonlySet<DayFollow["kind"]> = new Set(["sign", "replied", "intro", "late", "due", "meet"]);
 const can = (p: DayPick) => p.can !== "capped";
 
+/** The one of the day's companies to start with: one they can act on now, before one that is locked. */
+export function bestOf(ps: readonly DayPick[]): DayPick | undefined {
+  const open = ps.filter((p) => p.state === "open");
+  return open.find((p) => can(p) && p.can !== "pro" && p.can !== "open-page") ?? open.find(can);
+}
+
 /** `sentDay`: the member's own day a deal's note went out. */
 export function leadOf(d: HomeDay, entries: readonly Sent[], sentDay: (e: Sent) => string | null): Lead {
   const now = d.follow.find((f) => NOW.has(f.kind));
@@ -47,8 +53,7 @@ export function leadOf(d: HomeDay, entries: readonly Sent[], sentDay: (e: Sent) 
   const next = out.filter((e) => e.due && e.due > d.day).sort((a, b) => a.due!.localeCompare(b.due!))[0] ?? null;
   // Somebody has their note and nothing waits: they are caught up, with the day's companies under it.
   if (next && !shut) return { k: "done", next };
-  const open = d.picks.filter((p) => p.state === "open");
-  const best = open.find((p) => can(p) && p.can !== "pro" && p.can !== "open-page") ?? open.find(can);
+  const best = bestOf(d.picks);
   if (best) return { k: "best", p: best };
   if (shut) return { k: "way", t: shut };
   if (!d.ready) return { k: "fn" };
