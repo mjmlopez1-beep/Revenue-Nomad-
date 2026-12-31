@@ -557,8 +557,13 @@ for (const width of [390, 1280]) {
     const m = members.shift()!;
     const { ctx, page } = await begin(m, 1280, false);
     const two = await ctx.newPage();
-    await two.goto(`${there}/`, { waitUntil: "domcontentloaded" });
+    await two.goto(`${there}/?p=settings&sec=profile`, { waitUntil: "domcontentloaded" });
     await two.locator(".m-gear:visible").first().waitFor();
+    const box = two.locator("input[type=text]:visible, input:not([type]):visible, textarea:visible").first();
+    await box.waitFor();
+    await sleep(800);
+    await box.fill("Made up, and not saved");
+    const at = two.url();
     await page.bringToFront();
     await flip(page, HIDE);
     outIn = null;
@@ -570,6 +575,8 @@ for (const width of [390, 1280]) {
     const back = await until(() => two.evaluate(() => getComputedStyle(document.documentElement).visibility !== "hidden" && !!document.querySelector(".m-gear")).catch(() => false), 25_000);
     const took = Date.now() - from;
     check("a sign-out that never arrives: the other tab hides, then shows the member again within 20 seconds", hid && back && took > 8000 && took < 20_000, { hid, back, took });
+    await sleep(1500);
+    check("...in the place they were, with what they typed", two.url() === at && (await box.inputValue({ timeout: 3000 }).catch(() => "")) === "Made up, and not saved", { at, now: two.url(), box: await box.inputValue({ timeout: 1000 }).catch(() => null) });
     outIn = 0;
     await ctx.close();
   }
@@ -585,6 +592,44 @@ for (const width of [390, 1280]) {
     await page.close({ runBeforeUnload: true });
     const out = await isOut(ctx, 12_000);
     check("Close, Keep, Sign out, and the page is shut: signed out, and the account stays", waited && out && !closed(m) && (await signedIn(m)), { waited, out, got, closed: closed(m) });
+    await ctx.close();
+  }
+  for (const how of ["the front page", "their link"] as const) {
+    // Signed out from a page shut meanwhile, and the same member signs in again at once.
+    const m = members.shift()!;
+    const { ctx, page } = await begin(m, 1280);
+    outIn = 300;
+    await signOut(page, 1280);
+    await sleep(600);
+    const from = Date.now();
+    await page.close({ runBeforeUnload: true });
+    const out = await isOut(ctx, 8000);
+    outIn = 0;
+    const next = await ctx.newPage();
+    if (how === "the front page") {
+      await next.goto(`${there}/`, { waitUntil: "domcontentloaded" });
+      await until(() => next.evaluate(() => localStorage.getItem("tp_tab") === "-").catch(() => false), 3000);
+      await ctx.addCookies([{ name: "rn_table", value: m.token, url: BASE }]);
+      await next.goto(`${there}/`, { waitUntil: "domcontentloaded" });
+    } else await next.goto(`${there}/?k=${m.token}`, { waitUntil: "domcontentloaded" });
+    const opened = Date.now();
+    const on = await until(() => next.evaluate(() => getComputedStyle(document.documentElement).visibility !== "hidden" && !!document.querySelector(".m-gear")).catch(() => false), 20_000);
+    const took = Date.now() - from;
+    check(`signed out as the page is shut, then signed in again from ${how}: Merlin opens at once`, out && on && Date.now() - opened < 5000 && took < 10_000, { out, on, after: Date.now() - opened, took });
+    await ctx.close();
+  }
+  {
+    // The consent page: a sign-out that fails is said, and they are still signed in.
+    const m = members.shift()!;
+    const { ctx, page } = await begin(m, 1280, false);
+    await consent(page);
+    outIn = null;
+    await page.getByRole("button", { name: "Not you?" }).click();
+    const said = await until(async () => /couldn't be reached|didn't go through/.test(await page.locator("body").innerText()), 15_000);
+    check("Not you? on the app's page, and the sign-out fails: it says so", said && (await page.getByRole("button", { name: "Not you?" }).isVisible()), (await page.locator("body").innerText()).slice(0, 300));
+    outIn = 0;
+    await page.getByRole("button", { name: "Not you?" }).click();
+    check("...tapped again, it signs out", await isOut(ctx, 8000));
     await ctx.close();
   }
   proxy.closeAllConnections();

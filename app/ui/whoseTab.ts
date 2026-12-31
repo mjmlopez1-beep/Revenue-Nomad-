@@ -26,28 +26,54 @@ export const SWITCHED_HEADER = "x-rn-switched";
 const OUT = "-";
 /**
  * A sign-out on its way from a page that was shut meanwhile (OUT, when, and who): nobody hears whether Merlin got it. Every open tab,
- * and one opened now, hides what it shows and asks Merlin until nobody is signed in. After GOING_MS it shows what is true.
+ * and one opened now, hides what it shows and asks Merlin (`hold`). Nobody signed in: it leaves as for any sign-out. Still signed in after
+ * GOING_MS: the sign-out never arrived, and the tab is on screen again as it was, with its place and what was typed in it.
  */
 const GOING_MS = 10_000;
 const ASK_MS = 250;
-const goingFor = (id: string | null): number => {
+/** How long it may still be on its way for this member: 0 when its time is up, null when none was sent. */
+const going = (id: string | null): number | null => {
   const [, at, who] = /^-(\d+):(.*)$/.exec(read(NOW) ?? "") ?? [];
-  const left = at && (!who || !id || who === id) ? Number(at) + GOING_MS - Date.now() : 0;
+  if (!at || (who && id && who !== id)) return null;
+  const left = Number(at) + GOING_MS - Date.now();
   return left > 0 && left <= GOING_MS ? left : 0;
 };
 const plain: typeof fetch = typeof window === "undefined" ? fetch : window.fetch.bind(window);
-/** Until Merlin says that `id` is not signed in here any more, or the time is up. */
-async function goneFor(id: string | null): Promise<void> {
-  const was = read(NOW);
-  while (goingFor(id)) {
+/** Whether `id` is signed out here, as Merlin says. False too when it can't be asked and the time is up. */
+async function isGone(id: string): Promise<boolean> {
+  for (;;) {
+    const was = read(NOW);
     const ask = new AbortController();
-    const end = setTimeout(() => ask.abort(), goingFor(id));
-    const r = await plain("/api/table?unread=1", { cache: "no-store", signal: ask.signal, headers: id ? { [TAB_HEADER]: id } : {} }).catch(() => null);
+    const end = setTimeout(() => ask.abort(), Math.max(going(id) ?? 0, 1000));
+    const r = await plain("/api/table?unread=1", { cache: "no-store", signal: ask.signal, headers: { [TAB_HEADER]: id } }).catch(() => null);
     clearTimeout(end);
-    if (r && (r.status === 401 || r.headers.get(SWITCHED_HEADER) === "1")) return void (read(NOW) === was && write(NOW, OUT));
+    if (r && (r.status === 401 || r.headers.get(SWITCHED_HEADER) === "1")) {
+      if (read(NOW) === was) write(NOW, OUT);
+      return true;
+    }
+    const left = going(id);
+    // Another tab has the answer already.
+    if (left === null) return read(NOW) !== id;
+    if (!left) return false;
     await new Promise((ok) => setTimeout(ok, ASK_MS));
   }
 }
+let holding = false;
+/** `drawn`: this member's page is on screen. Else nothing is yet, and the same address opens again. */
+async function hold(id: string, drawn: boolean): Promise<void> {
+  if (holding || leaving) return;
+  holding = true;
+  document.documentElement.style.visibility = "hidden";
+  const gone = await isGone(id);
+  holding = false;
+  if (gone) return leave(true);
+  if (leaving) return;
+  write(NOW, id);
+  if (!drawn) return window.location.reload();
+  document.documentElement.style.visibility = "";
+}
+/** Nobody is signed in, or somebody just signed in on this page: a sign-out still marked as on its way is over, and holds nobody who signs in now. */
+export const sinceThen = (): void => void (going(null) !== null && write(NOW, OUT));
 /** The last member whose things are in this browser's storage. */
 const LAST = "tp_who";
 
@@ -91,7 +117,7 @@ function clearLast(): void {
 }
 
 /** Off the screen at once, then loaded again. `home`: at the front page, since the address was the last member's place. */
-function leave(home: boolean, who = owner): void {
+function leave(home: boolean): void {
   if (leaving) return;
   leaving = true;
   // A switch still on its way here, and nobody could ask this tab to finish first (clearTheWay): it says so when it is looked at again.
@@ -109,9 +135,8 @@ function leave(home: boolean, who = owner): void {
     try {
       window.sessionStorage.setItem(LOST, JSON.stringify({ who: owner, line: lost }));
     } catch {}
-  const load = () => (home ? window.location.replace("/") : window.location.reload());
-  if (goingFor(who)) void goneFor(who).then(load);
-  else load();
+  if (home) window.location.replace("/");
+  else window.location.reload();
 }
 
 /** The line about that, once: for the member it happened to, or the front page nobody is signed in on. Never for somebody else. */
@@ -134,9 +159,9 @@ export function claimTab(id: string | null): boolean {
     leave(true);
     return false;
   }
-  if (!id) return true;
+  if (!id) return sinceThen(), true;
   // Opened while a sign-out is on its way: nothing is drawn until Merlin has it.
-  if (goingFor(id)) return leave(true, id), false;
+  if (going(id)) return void hold(id, false), false;
   const last = read(LAST);
   // Before this was kept: another member's counts in the storage say somebody else was here.
   const stranger = last ? last !== id : strangers(id);
@@ -176,7 +201,7 @@ export function saySignedOut(): void {
   write(NOW, OUT);
   forgetTyped();
 }
-/** The page is shut or left with the sign-out only just sent. What they typed goes now; the other tabs wait for Merlin's word (goneFor). */
+/** The page is shut or left with the sign-out only just sent. What they typed goes now; the other tabs wait for Merlin's word (hold). */
 export function sayLeaving(): void {
   const now = read(NOW);
   countOut();
@@ -216,9 +241,10 @@ if (typeof window !== "undefined") {
     // The page is going: nothing waits for this answer, and no error shows on the way out.
     return new Promise<Response>(() => {});
   };
-  window.addEventListener("storage", (e) => e.key === NOW && moved() && leave(true));
+  const change = () => (owner && going(owner) !== null ? void hold(owner, true) : leave(true));
+  window.addEventListener("storage", (e) => e.key === NOW && moved() && change());
   // Back to a page the browser kept as it was, or to a tab that slept through the change.
-  const look = () => document.visibilityState === "visible" && moved() && leave(true);
+  const look = () => document.visibilityState === "visible" && moved() && change();
   window.addEventListener("pageshow", look);
   window.addEventListener("focus", look);
   document.addEventListener("visibilitychange", look);
