@@ -412,12 +412,16 @@ console.log("\nRevOps: the private equity path reads whole");
 check("a new platform with its Sales leader gone: the VP RevOps line", /as a platform on Dec 12, with its last Sales leader off the team page · a new platform usually hires its VP RevOps next$/.test(ritaS?.whyNow ?? ""), ritaS?.whyNow);
 const openWay = match.investorWhyNow({ kind: "investor-new-company", inv: { firmId: nfId, firm: "Northfield Capital", day: "2026-12-12", deal: "platform", sales: "open" } }, "RevOps", true);
 eq("  and with a Sales search open", openWay, "Joined Northfield Capital's portfolio as a platform on Dec 12, with a Sales leader search open · a new platform usually hires its VP RevOps next");
-const plain = match.investorWhyNow({ kind: "investor-new-company", inv: { firmId: nfId, firm: "Northfield Capital", day: "2026-12-12" } }, "RevOps", true);
+const plain = match.investorWhyNow({ kind: "investor-new-company", inv: { firmId: nfId, firm: "Northfield Capital", day: "2026-12-12", stake: "control" } }, "RevOps", true);
 check("no platform or Sales search: a weaker line", plain.endsWith("new owners usually rebuild the revenue engine") && !plain.includes("VP RevOps"), plain);
 const addOn = found.find((x) => x.kind === "investor-add-on")!;
 const addS = match.scoreFor(addOn, { ...pRita, any: true }, { nowMs: NOW });
 check("two brands merging: a VP RevOps job", /two brands to merge onto one revenue system, a VP RevOps job/.test(addS?.whyNow ?? ""), addS?.whyNow);
 const mkt = match.investorWhyNow({ kind: "investor-new-company", inv: { firmId: nfId, firm: "Northfield Capital", day: "2026-12-12", deal: "platform", sales: "open" } }, "Marketing", true);
+const bySaid = (inv: object, fn: string) => match.investorWhyNow({ kind: "investor-new-company", inv: { firmId: nfId, firm: "Northfield Capital", day: "2026-12-12", ...inv } }, fn, true);
+check("no word of control: a new investor, never a new owner", [bySaid({}, "RevOps"), bySaid({}, "Marketing"), bySaid({ stake: "minority" }, "Sales")].every((x) => x.endsWith(" · new investors often want faster growth") && !/owner/.test(x)) && bySaid({ stake: "control" }, "Sales").endsWith("new owners usually bring in operators fast"), bySaid({}, "RevOps"));
+const cardWhy = (inv: object) => match.scoreFor({ ...mSig, inv: { ...mSig.inv!, deal: undefined, stake: undefined, ...inv } }, { ...pNate, any: true }, { nowMs: NOW })?.why ?? "";
+check("the card says the same", /^New investors often want faster growth/.test(cardWhy({})) && /^New owners usually bring in operators/.test(cardWhy({ stake: "control" })) && /^New owners usually/.test(cardWhy({ deal: "platform" })), [cardWhy({}), cardWhy({ stake: "control" })]);
 check("another function: the general line", mkt.endsWith("new owners usually bring in operators fast"), mkt);
 check("the why-now never names the company", !JSON.stringify([ritaS?.whyNow, addS?.whyNow]).includes("Marrowgate") && !JSON.stringify(addS?.whyNow).includes("Fernhollow"));
 
