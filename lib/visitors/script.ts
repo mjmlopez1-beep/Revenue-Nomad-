@@ -22,14 +22,16 @@ const LEAVE = (n: string, w: string): string => `${n}.globalPrivacyControl===tru
  * cookie or an id, and it stores nothing in the browser. With Global Privacy Control or Do Not Track on, it sends nothing. Nor does it
  * inside a frame: whoever is there is on another website. An error in it is never seen by the page.
  */
-export const visitorsScript = (origin: string): string =>
+/** `test` (lookSiteEnv): a tab the member opened to test their website says so at once, by the one-time mark after the # of its address. */
+export const visitorsScript = (origin: string, test = false): string =>
   `(function(){try{var d=document,n=navigator,s=d.currentScript,k=s&&s.getAttribute("data-site"),b=s&&s.getAttribute("data-profiles"),last="";` +
   `if(!k||${LEAVE("n", "window")}||n.webdriver)return;` +
   `var z="";try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}` +
-  `function send(){try{var p=location.pathname.toLowerCase(),o={k:k,z:z};` +
+  `function send(${test ? "m" : ""}){try{var p=location.pathname.toLowerCase(),o={k:k,z:z};${test ? "if(m)o.m=m;" : ""}` +
   `if(b){if(p.indexOf(b)!==0)return;var x=p.slice(b.length).split("/")[0];if(!x)return;o.p=x}` +
   `else o.t=/^\\/?(index\\.html?)?$/.test(p)?"home":${PRICING}.test(p)?"pricing":${ABOUT}.test(p)?"about":"other";` +
   `fetch(${JSON.stringify(`${origin}/api/visitors`)},{method:"POST",body:JSON.stringify(o),credentials:"omit",referrerPolicy:"origin",keepalive:true}).catch(function(){})}catch(e){}}` +
+  (test ? `if(!b){var h=/^#merlin=([A-Za-z0-9_-]{22,43})$/.exec(location.hash);if(h)send(h[1])}` : "") +
   `var at=0;setInterval(function(){try{if(location.pathname!==last){last=location.pathname;at=0}if(at<0||d.visibilityState!=="visible")return;at++;if(at>=3){at=-1;send()}}catch(e){}},1000)}catch(e){}})();`;
 
 /** Links nobody is counted from: anything in the address but a campaign's own tags makes it someone's (a sign-in ?k=, an invite, a lead). */

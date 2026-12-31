@@ -225,7 +225,7 @@ export function LookingCard({ d }: { d: Score }) {
   ];
   return (
     <article className="a3-card" data-a3-looking>
-      <Tab tone="moss">Who&apos;s looking</Tab>
+      <Tab tone="moss">Visitors</Tab>
       <h2>{!visits ? "No visit has reached Merlin in 30 days." : d.companies ? `${plural(d.companies, "company", "companies")} looked at members in 30 days.` : "Merlin could name no company in 30 days."}</h2>
       <ul className="a3-list">
         <Line icon="target" title={`Test 1: ${TEST_PEOPLE} people at work`} sub="Pass: 9 in 10 names right" n={checked ? `${d.marks.right} of ${checked} right${checked < TEST_PEOPLE ? "" : d.marks.right * 100 >= checked * TEST_PASS ? ", passed" : ", failed"}` : "None checked"} />
@@ -237,6 +237,8 @@ export function LookingCard({ d }: { d: Score }) {
           <Line key={x.k} icon="x" title={RULED_WORDS[x.k]} n={num(x.n)} />
         ))}
         <Line icon="coin" title="Firecrawl credits" sub={`Stops at ${num(d.limits.day)} a day, ${num(d.limits.month)} a month`} n={num(sum((x) => x.credits))} />
+        <Line icon="coin" title="Spent on visits this month" sub={`Not counted in the $${num(d.spend.budgetUsd)} monthly budget`} n={`${num(d.spend.credits)} credits, $${d.spend.usd.toFixed(2)}`} />
+        <Line icon="coin" title="Credits a named company" sub={d.price.companies ? `This month: ${num(d.price.credits)} for ${num(d.price.companies)} at members' own pages` : "No company named this month"} n={d.price.companies ? (d.price.credits / d.price.companies).toFixed(1) : "None"} />
       </ul>
       {d.line ? (
         <div className="a3-acts">
@@ -331,7 +333,7 @@ export function NamesCard({ names, unchecked, mark }: { names: NamedCompany[]; u
 /** Merlin's visits are in a database of their own: with it away the card says so. */
 export const LookingAway = ({ again }: { again: () => void }) => (
   <article className="a3-card" data-a3-looking-away>
-    <Tab tone="moss">Who&apos;s looking</Tab>
+    <Tab tone="moss">Visitors</Tab>
     <h2>The visits couldn&apos;t be read.</h2>
     <div className="a3-acts">
       <button type="button" className="a3-btn" onClick={again}>

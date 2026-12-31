@@ -348,7 +348,7 @@ function leadFor(plan: PlanView, a: Ask): string {
   if (a.from === "radar") return `Free opens your first move each day, with all but rates, emails and phones. ${OPEN_SHORT} Pro opens all 3 moves, names your whole ${FEATURE_NAME}, and posts signals to Slack as they happen.`;
   if (a.from === "crystal") return `Free opens your first move each day, with all but rates, emails and phones. ${OPEN_SHORT} Pro opens all 3 moves and names your whole ${FEATURE_NAME}.`;
   if (a.from === "followup") return `Pro drafts every follow-up and outreach to any company. ${OPEN_SHORT}`;
-  if (a.from === "looking") return plan.name === "pro" ? `Ultra names ${NAMES_MONTH_MAX.ultra} companies a month that looked at you.` : `Pro names ${NAMES_MONTH_MAX.pro} companies a month that looked at you.`;
+  if (a.from === "looking") return `Pro names ${NAMES_MONTH_MAX.pro} companies a month that looked at you.`;
   if (a.from === "locked") return `On Free a company opens for ${COMPANY_PRICE_SAY}. ${OPEN_SHORT}`;
   // Proposals and Contracts coming soon (owner, 2026-12-15): nothing sells either, so the plan line is the plain one.
   if (a.from === "proposals" && planShow().soon.includes("proposals") && planShow().soon.includes("contracts")) return valueLine();
