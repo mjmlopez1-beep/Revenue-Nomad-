@@ -275,14 +275,14 @@ try {
             await page.waitForTimeout(1500);
             check(`${at}: the example map put away, and its step not counted, after a reload too`, (await page.locator("[data-home4-map]").count()) === 0 && (await page.locator("[data-home4-trail]").innerText()) !== was, was);
           }
-          if (s.startsWith("ended")) {
+          if (s.startsWith("ended") || (s === "late" && p === "free")) {
             const o = await page.evaluate(() => {
               const top = (q: string) => document.querySelector(q)?.getBoundingClientRect().top ?? -1;
               const h4 = document.querySelector<HTMLElement>(".h4")!;
               return { plan: top("[data-home4-plan=ended]"), hero: top(".h4-hero"), cards: top("[data-home4-cards]"), grey: h4.querySelectorAll(".td-trial, .hm-trial").length, pro: [...h4.querySelectorAll("button, a")].filter((e) => /\bPro\b/.test((e as HTMLElement).innerText)).length, was: (h4.innerText.match(/open in your trial\.?$/gim) ?? []).length };
             });
-            const first = s === "ended" ? o.plan >= 0 && o.plan < o.hero : o.hero >= 0 && o.hero < o.plan && o.plan < o.cards;
-            check(`${at}: the trial's card is ${s === "ended" ? "first" : "right under what can't wait"}, one ask for Pro, no second box`, first && o.pro === 1 && !o.grey, o);
+            const first = s !== "late" ? o.plan >= 0 && o.plan < o.hero : o.hero >= 0 && o.hero < o.plan && o.plan < o.cards;
+            check(`${at}: the trial's card is ${s !== "late" ? "first" : "right under what can't wait"}, one ask for Pro, no second box`, first && o.pro === 1 && !o.grey, o);
             if (s === "ended") check(`${at}: the 2 companies the trial opened say it once each`, o.was === 2, o);
           }
           if (s === "ended" && width === 390) {
