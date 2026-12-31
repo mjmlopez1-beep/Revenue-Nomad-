@@ -53,6 +53,9 @@ export const SIGS5: Partial<Record<Co5, [number | null, Row][]>> = {
 };
 const BALL: Record<Who5, Co5[]> = { PRO: Object.keys(SIGS5) as Co5[], FREE: Object.keys(SIGS5) as Co5[], FEW: ["lark"], STATE: ["copper"] };
 
+/** The member's own case study, measured: Why you on a company's page. */
+const study = { id: "ev_l5", status: "ready", clientNamed: true, clientName: "Dunmere Freight", clientLabel: "A logistics company", title: "Dunmere win rate", role: "Fractional VP Sales", fn: "Sales", start: "2025-01", end: "2025-12", hours: "10", size: "51\u2013200", revenue: null, motion: "Inside sales", industry: "SaaS", soldTo: "Freight brokers", problems: [], workType: [], outcomes: [{ k: "Win rate", before: "18%", after: "31%" }], workedWith: [], answers: { problem: "Four people sold four different ways.", did: "Set one sales process.", numbers: "" }, took: "6 months", text: "Set one sales process.", textBy: "template", createdAt: "2026-01-05T12:00:00Z", updatedAt: "2026-01-05T12:00:00Z" };
+
 export function writeLook5(dir: string, t0 = Date.now()): void {
   const full = { businessModel: "B2B", motion: "Inside sales", customerSize: "Mid-market", dealSize: "$15K–$50K", salesCycle: "30–90 days" };
   const all = Object.keys(TOK5) as Who5[];
@@ -64,15 +67,16 @@ export function writeLook5(dir: string, t0 = Date.now()): void {
       builtAt: iso(t0 - 300 * DAY),
       members: all.map((k) => ({ id: ID5[k], name: "Vera Tran", email: `${k.toLowerCase()}.look5@example.com`, title: "Fractional VP Sales", token: TOK5[k] })),
       companies: [
-        ...Object.values(CO5).map(([id, name, employees, hq]) => ({ id, fields: { name, website: `${name.toLowerCase().replace(/[^a-z]+/g, "")}.example`, industry: "SaaS", employees, hq, ...full } })),
+        ...Object.values(CO5).map(([id, name, employees, hq]) => ({ id, fields: { name, website: `${name.toLowerCase().replace(/[^a-z]+/g, "")}.example`, ...(id === CO5.kin[0] ? {} : { industry: "SaaS", employees, hq, ...full }) } })),
         ...outside.map(([id, name]) => ({ id, fields: { name, website: `${name.toLowerCase().replace(/[^a-z]+/g, "")}.example`, industry: "Agriculture", employees: "51-200", hq: "Boise, ID", ...full } })),
       ],
       engagements: [
         role("e_l5birch", CO5.birch[0], "Fractional Head of Sales"),
         ...outside.map(([id]) => role(`e_${id.slice(2)}`, id, "Fractional VP Sales")),
+        { id: "e_l5lena", companyId: CO5.harbor[0], verified: true, fields: { source: "Member", operator: "Lena Ortiz", role: "Fractional CFO", function: "Finance", type: "Fractional", status: "Active", start: "2025-06" } },
         { id: "e_l5juniper", companyId: CO5.juniper[0], verified: true, fields: { source: "Member", operator: "Tom Ashby", role: "Fractional VP Sales", function: "Sales", type: "Fractional", status: "Ended", start: "2025-02", end: day(t0 - 20 * DAY).slice(0, 7) } },
       ],
-      contacts: [{ id: "p_l5iris", companyId: CO5.norwood[0], fields: { name: "Iris Calmade", title: "CEO", relationship: "Decision maker" } }],
+      contacts: [{ id: "p_l5marcus", companyId: CO5.harbor[0], fields: { name: "Marcus Bell", title: "CEO", relationship: "Decision maker" } }, { id: "p_l5iris", companyId: CO5.norwood[0], fields: { name: "Iris Calmade", title: "CEO", relationship: "Decision maker" } }],
     }),
   );
   const daysFor = (k: Who5) => {
@@ -94,7 +98,11 @@ export function writeLook5(dir: string, t0 = Date.now()): void {
       ledger: [], values: {}, unlocks: {},
       seen: Object.fromEntries(all.map((k) => [ID5[k], iso(t0 - DAY)])),
       profiles: { ...Object.fromEntries(all.map((k) => [ID5[k], profile])), [ID5.STATE]: { ...profile, icp: { ...icp, employees: ["201–500"] } }, [ID5.FEW]: { ...profile, clients: [{ companyId: CO5.dunmere[0], current: true, since: "2026-03", at: iso(t0 - 9 * DAY) }] } },
-      network: Object.fromEntries((["PRO", "FREE"] as Who5[]).map((k) => [ID5[k], { found: iso(t0 - 5 * DAY), cal: { at: iso(t0 - DAY), companies: known, unmatched: 0, real: 0 } }])),
+      evidence: { [ID5.PRO]: [study] },
+      funding: { lastRunAt: null, lastRunDay: null, days: {}, events: [], raises: [{ companyId: CO5.kestrel[0], fileNum: "021-000005", accessions: ["0005"], filed: day(t0 - 27 * DAY), lastFiled: day(t0 - 27 * DAY), firstSale: null, sold: 12_000_000, offered: 12_000_000, band: "$10M–$20M", round: null, industry: null, rule: "name", at: iso(t0 - 26 * DAY), source: "daily" }] },
+      // Priya is in both of the member's sources: Google and their LinkedIn connections.
+      paths: { [ID5.PRO]: { linkedin: { at: iso(t0 - 5 * DAY), skipped: 0, rows: [{ f: "Priya", l: "Raman", c: "Harborline Data", p: "Head of Customer Success", e: "priya@harborlinedata.example" }] } } },
+      network: Object.fromEntries((["PRO", "FREE"] as Who5[]).map((k) => [ID5[k], { found: iso(t0 - 5 * DAY), google: { token: "made-up", email: "vera@example.com", scopes: [], connectedAt: iso(t0 - 5 * DAY), syncedAt: iso(t0 - 60_000), status: "ok" }, cal: { at: iso(t0 - DAY), companies: known, unmatched: 0, real: 0 } }])),
       billing: { members: { ...Object.fromEntries(all.map((k) => [ID5[k], pro])), [ID5.FREE]: { trialStartedAt: iso(t0 - 40 * DAY), trialEndsAt: iso(t0 - 26 * DAY), notices: { trialEndedSeen: iso(t0) } } }, events: [], payments: [], ended: [] },
       radar: { lastRunAt: iso(t0 - 3_600_000), lastRunDay: day(t0), members: Object.fromEntries(all.map((k) => [ID5[k], { sent: {}, days: daysFor(k) }])), stats: { runs: 1, sent: 0, emails: 0, slack: 0, instant: 0 } },
       scan: { roles: Object.fromEntries([["e_l5birch", CO5.birch[0], 3], ["e_l5outa", "c_l5outa", 6], ["e_l5outb", "c_l5outb", 9]].map(([e, c, ago]) => [c, { engagementId: e, companyId: c, firstSeen: iso(t0 - Number(ago) * DAY), lastSeen: iso(t0 - DAY / 4), closedAt: null, url: `https://jobs.example/${e}`, source: "board", postedAt: iso(t0 - Number(ago) * DAY) }])) },

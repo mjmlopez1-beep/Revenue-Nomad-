@@ -121,7 +121,7 @@ export function Side5({ title, onClose, children, foot }: { title: string; onClo
 }
 
 /** A colored card: `tone` one of the page's colors. */
-export function Card5({ tone, children, className = "", ...x }: { tone: string; children: ReactNode; className?: string; style?: CSSProperties } & Record<`data-${string}`, string | undefined>) {
+export function Card5({ tone, children, className = "", ...x }: { tone: string; children: ReactNode; className?: string; id?: string; style?: CSSProperties } & Record<`data-${string}`, string | undefined>) {
   return (
     <article className={`l5-cx ${tone} ${className}`} {...x}>
       {children}
