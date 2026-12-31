@@ -19,7 +19,7 @@ import { ask } from "../../Looking";
 import { Tick } from "../ExampleList";
 import { dayWord } from "@/lib/visitors/words";
 import { dayCount, lastWords, type Shown } from "../model";
-import { PAGES, agoWords, chartTitle, colsOf, countedToday, heroWords, lookedAt, pageShort, quietBrowser, siteColor, sumOf, whoWords } from "./model";
+import { EARLIER, PAGES, agoWords, chartTitle, colsOf, countedToday, dayTotal, heroWords, lookedAt, pageShort, quietBrowser, siteColor, whoWords } from "./model";
 import { Globe } from "./pics";
 import { SendTo } from "./SendTo";
 import { useLive } from "./useLive";
@@ -86,13 +86,13 @@ export function LiveTop({ sites, id, pick, v, failed, again, open }: { sites: re
 }
 function Chart({ v }: { v: LiveView }) {
   const cols = colsOf(v);
-  const max = Math.max(6, ...cols.map((c) => sumOf(c.n ?? [])));
+  const max = Math.max(6, ...cols.map(dayTotal));
   return (
     <section className="sl-c sl-chart" data-site-chart>
       <div className="sl-ch">
         <h2>{chartTitle(v)}</h2>
         <ul className="sl-key" aria-label="What the colors mean">
-          {PAGES.map((p) => (
+          {[...PAGES, ...(cols.some((c) => c.was) ? [{ key: "was", ...EARLIER }] : [])].map((p) => (
             <li key={p.key}>
               <i style={{ background: p.color }} aria-hidden />
               {p.name}
@@ -102,11 +102,12 @@ function Chart({ v }: { v: LiveView }) {
       </div>
       <ol className="sl-cols">
         {cols.map((c, i) => {
-          const n = sumOf(c.n ?? []);
+          const n = dayTotal(c);
           return (
-            <li key={c.day} className={`${c.n ? "" : "soon"}${c.now ? " now" : ""}${i % 2 && !c.now ? " odd" : ""}`} aria-hidden={!c.n || undefined} title={c.n ? PAGES.flatMap((p, j) => (c.n![j] ? [`${p.name}: ${c.n![j]}`] : [])).join(", ") || undefined : undefined}>
+            <li key={c.day} className={`${c.n ? "" : "soon"}${c.now ? " now" : ""}${i % 2 && !c.now ? " odd" : ""}`} aria-hidden={!c.n || undefined} title={c.n ? [...PAGES.flatMap((p, j) => (c.n![j] ? [`${p.name}: ${c.n![j]}`] : [])), ...(c.was ? [`${EARLIER.name}: ${c.was}`] : [])].join(", ") || undefined : undefined}>
               <div>
                 {c.n ? <b>{n}</b> : <u />}
+                {c.was ? <i style={{ height: `${(c.was / max) * 78}%`, background: EARLIER.color }} /> : null}
                 {c.n ? n ? PAGES.map((p, j) => (c.n![j] ? <i key={p.key} style={{ height: `${(c.n![j] / max) * 78}%`, background: p.color }} /> : null)).reverse() : <i className="z" /> : null}
               </div>
               <em>{c.label}</em>
@@ -276,11 +277,11 @@ export function Told({ site, set }: { site: VisitorPlace; set: (v: LookingView) 
   );
 }
 /** The website read by itself while it is on screen. */
-export function useSite(view: LookingView | null) {
+export function useSite(view: LookingView | null, gone: () => void) {
   const sites = view ? liveSites(view) : [];
   const [pick, setPick] = useState<string | null>(null);
   const site = sites.find((s) => s.id === pick) ?? sites[0] ?? null;
-  return { sites, site, setPick, ...useLive(site?.id ?? null, EVERY_MS) };
+  return { sites, site, setPick, ...useLive(site?.id ?? null, EVERY_MS, gone) };
 }
 /** Before a company could be named: the whole page. */
 export function LivePage({ view, set, live, find }: { view: LookingView; set: (v: LookingView) => void; live: ReturnType<typeof useSite>; find: () => void }) {

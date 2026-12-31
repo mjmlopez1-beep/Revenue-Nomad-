@@ -76,6 +76,9 @@ const WEB = String((web.address() as AddressInfo).port);
 const dns = path.join(dir, "dns.cjs");
 writeFileSync(dns, `const d = require("node:dns/promises"); const was = d.lookup; d.lookup = (h, o) => (/made-up\\.example$/.test(h) ? Promise.resolve(o && o.all ? [{ address: "127.0.0.1", family: 4 }] : { address: "127.0.0.1", family: 4 }) : was(h, o)); require("node:module").syncBuiltinESMExports();`);
 createRequire(import.meta.url)(dns);
+/** A server on another day: its clock starts at CLOCK_AT. */
+const clock = path.join(dir, "clock.cjs");
+writeFileSync(clock, `const at = Date.parse(process.env.CLOCK_AT || ""); if (at) { const R = Date, real = R.now, by = at - real(); R.now = () => real() + by; globalThis.Date = new Proxy(R, { construct: (d, a, n) => Reflect.construct(d, a.length ? a : [R.now()], n) }); }`);
 
 const DB = `rn_looks_${process.pid}`;
 const adminDb = new pg.Client({ connectionString: BASE });
@@ -108,6 +111,9 @@ try {
   const E = await import("../lib/visitors/env");
   const P = await import("../app/post/ui3/look2/site/model");
   const { dayOf } = await import("../lib/visitors/core");
+  // Postgres says the day in UTC. Merlin's starts at 5 am in New York.
+  const sql = db.query.bind(db) as Any;
+  (db as Any).query = (q: Any, ...rest: Any[]) => sql(typeof q === "string" ? q.replaceAll("current_date", `'${dayOf(Date.now())}'::date`) : q, ...rest);
   const { useSources } = await import("../lib/visitors/sources");
 
   /* ---------- 1. who, what, and how ---------- */
@@ -221,7 +227,18 @@ try {
     await S.flushVisitors();
     const was = await place(jo, k);
     check("off: nothing is opened, counted, kept or sent", !("built" in was) && !("told" in was) && (await V.liveView(jo, k)) === null && !(await V.startTest(jo, k, mark)) && (await db.query("SELECT 1 FROM visitor_kinds")).rowCount === 0 && !(await R.lookingView(jo, "https://m.example"))!.look2?.site && !L.liveHeld().sites);
+    // The day before the switch: three visits on Home's count, one of them a company's.
+    await db.query("INSERT INTO visitor_views (day, member, place, n) VALUES ($1::date, 'mem_jo', 'site', 3) ON CONFLICT (day, member, place) DO UPDATE SET n = 3", [dayOf(NOW)]);
+    await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'ha.example', $2, '', 'Sales', 'pricing')", [dayOf(NOW), k]);
     process.env.RN_LOOK_SITE = "1";
+    const mineAt = async (at: number) => (await V.liveView(jo, k, at))!;
+    const old = await mineAt(tomorrow);
+    check("a website from before opens with the visits Merlin already had, never at zero", old.heard && old.days.map((d) => [d.n.join(), d.was ?? 0].join("+")).join(" ") === "0,1,0,0+2 0,0,0,0+1" && P.totalOf(old) === 4, old);
+    await visit("192.0.2.11", "about", tomorrow, k);
+    check("and a visit from then on is in the chart by its page", ((x) => x.days.at(-1)!.n.join() === "0,0,1,0" && P.totalOf(x) >= 4)(await mineAt(tomorrow)), await mineAt(tomorrow));
+    await db.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ('v_jo_second_made_up_1', 'website', 'mem_jo', 'second-made-up.example', current_date)");
+    check("with two websites, Home's one number is given to neither", (await mineAt(tomorrow)).days.map((d) => d.was ?? 0).join() === "0,0", await mineAt(tomorrow));
+    await db.query("DELETE FROM visitor_sites WHERE key = 'v_jo_second_made_up_1'");
     check("a website from before is told the statement's new sentence, until they have it", (await place(jo, k)).told === false && (await V.saidTold(jo, k)) && (await place(jo, k)).told === true);
     await S.removeWebsite("mem_jo", k);
   }
@@ -239,7 +256,7 @@ try {
   const PORT = Number(outer.LOOKS_PORT ?? 7583);
   const U = `http://localhost:${PORT}`;
   const start = async (env: Record<string, string>) => {
-    const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...outer, ...ON, RN_DATA_DIR: live, RN_INTEL_SEED: path.join(live, "intel-seed.json"), RN_PUBLIC_URL: U, NODE_OPTIONS: `${outer.NODE_OPTIONS ?? ""} --require ${dns}`.trim(), NODE_ENV: "production", ...env } as Any });
+    const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...outer, ...ON, RN_DATA_DIR: live, RN_INTEL_SEED: path.join(live, "intel-seed.json"), RN_PUBLIC_URL: U, NODE_OPTIONS: `${outer.NODE_OPTIONS ?? ""} --require ${dns} --require ${clock}`.trim(), NODE_ENV: "production", ...env } as Any });
     children.push(p);
     let log = "";
     for (const o of [p.stdout!, p.stderr!]) o.on("data", (d) => (log = (log + d).slice(-3000)));
@@ -519,6 +536,79 @@ try {
     }
   }
   await stop();
+  {
+    // The day it goes on for everyone (RN_LOOK_SITE and RN_LOOK_CONNECT, no RN_LOOK_EMAIL), for members who joined before Privacy 1.16: the page
+    // of today until noon UTC of its start, then the live page with what Merlin already had, with nothing to set up again.
+    const { POLICY } = await import("../lib/policy/core");
+    const noon = Date.parse(`${POLICY.starts}T12:00:00Z`);
+    const day = (back: number) => dayOf(noon, back);
+    const LATE = { RN_VISITORS_POLICY: "", CLOCK_AT: new Date(noon - 30 * 60_000).toISOString() };
+    const ON_DAY = { RN_VISITORS_POLICY: "", CLOCK_AT: new Date(noon + 60_000).toISOString() };
+    for (const x of ["visitor_days", "visitor_kinds", "visitor_built", "visitor_views", "visitor_sites"]) await db.query(`DELETE FROM ${x}`);
+    // Jo's website had companies, Go's had visits Merlin couldn't name, Vera has none yet.
+    for (const [m, h] of [["jo", HOST], ["go", PLAIN]]) await db.query("INSERT INTO visitor_sites (key, kind, member, host, since, heard) VALUES ($1, 'website', $2, $3, $4::date, $5::date)", [`v_${m}_from_before_0001`, `mem_${m}`, h, day(12), day(0)]);
+    for (const [c, d, pg_] of [["ha.example", 1, "pricing"], ["ha.example", 2, "home"], ["ju.example", 4, "about"], ["ti.example", 8, "home"]] as const) await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, $2, 'v_jo_from_before_0001', '', 'Sales', $3)", [day(d), c, pg_]);
+    for (const m of ["jo", "go"]) await db.query("INSERT INTO visitor_views (day, member, place, n, named) SELECT $1::date - d, $2, 'site', 2 + d % 4, 0 FROM generate_series(0, 10) d", [day(0), `mem_${m}`]);
+    const ready = (p: Page) => p.locator("[data-looking]").first().waitFor();
+    const reads = async (k: string) => { const p = await open(k, 1440); await ready(p); await sleep(800); const o = { page: await p.locator("[data-looking]").innerText(), view: await p.request.get(`${U}/api/visitors/mine`).then((r) => r.json()) }; await p.context().close(); return JSON.stringify(o); };
+    const three = ["jo", "go", "none"] as const;
+    stop = await start({ ...LATE, RN_LOOK_SITE: "" });
+    const was: string[] = [];
+    for (const k of three) was.push(await reads(k));
+    await stop();
+    stop = await start(LATE);
+    const until: string[] = [];
+    for (const k of three) until.push(await reads(k));
+    check("on, before noon of its start: a member from before sees today's page, word for word, with and without a website", until.join() === was.join(), three.map((_, i) => [was[i] === until[i], until[i].slice(0, 300)]));
+    for (const w of [1440, 390]) for (const k of ["jo", "go"] as const) {
+      const p = await open(k, w);
+      await ready(p);
+      check(`before noon at ${w}: ${k}'s page has nothing of the new one`, (await p.locator("[data-site-page], [data-site-live], [data-site-step], [data-site-told]").count()) === 0);
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `30-before-${k}-${w}.png`), fullPage: true });
+      await p.context().close();
+    }
+    // Tabs left open over noon.
+    const tabs = { jo: await open("jo", 1440), go: await open("go", 1440), none: await open("none", 1440) };
+    for (const k of three) await ready(tabs[k]);
+    await tabs.none.locator("#lk-site").waitFor();
+    await stop();
+    stop = await start(ON_DAY);
+    await tabs.jo.locator("[data-looking-row]").nth(1).click();
+    check("a tab from before noon: its list still opens a company", await tabs.jo.locator("[data-looking-one]").isVisible());
+    const sw = tabs.go.getByRole("switch", { name: PLAIN });
+    await sw.click();
+    await tabs.go.waitForFunction((n) => document.querySelector(`[role="switch"][aria-label="${n}"]`)?.getAttribute("aria-checked") !== "true", PLAIN);
+    check("  its switch still works", (await db.query("SELECT live FROM visitor_sites WHERE member = 'mem_go'")).rows[0].live === false);
+    await tabs.go.getByRole("switch", { name: PLAIN }).click();
+    await tabs.go.locator("[data-site-page]").waitFor();
+    check("  and on again, it is the live page, with its visits", /visits in 11 days/.test(await tabs.go.locator("[data-site-chart]").innerText()), await tabs.go.locator("[data-site-chart]").innerText());
+    pages["third-made-up.example"] = SQ;
+    await tabs.none.locator("#lk-site").fill("third-made-up.example");
+    await tap(tabs.none, "Add your website");
+    await step(tabs.none, "found");
+    check("  a website added from it goes on with the steps", (await h1(tabs.none)) === "Your website is built with Squarespace.");
+    // Their phone does the rest: this tab follows by itself.
+    const phone = await open("none", 390);
+    await step(phone, "found");
+    check("another device has the website, at its first step", (await h1(phone)) === "Your website is built with Squarespace.");
+    await db.query("UPDATE visitor_sites SET heard = $1::date WHERE member = 'mem_none'", [day(0)]);
+    for (const p of [phone, tabs.none]) await p.locator("[data-site-page]").waitFor();
+    check("connected on one, the other moves to the live page by itself", (await h1(tabs.none)) === "Your website is live in Merlin.");
+    const id = (await db.query("SELECT key FROM visitor_sites WHERE member = 'mem_none'")).rows[0].key;
+    await phone.request.post(`${U}/api/visitors/mine`, { data: { op: "unsite", id }, headers: { origin: U } });
+    await tabs.none.locator("#lk-site").waitFor();
+    check("removed on one, the other asks for a website again, and never says it didn't load", !/didn't load/.test(await tabs.none.locator("[data-looking]").innerText()));
+    for (const p of [phone, ...Object.values(tabs)]) await p.context().close();
+    for (const w of [1440, 390]) for (const k of ["jo", "go"] as const) {
+      const p = await open(k, w);
+      await p.locator("[data-site-chart]").getByText(/visits in 11 days/).waitFor();
+      const page = await p.locator("[data-looking]").innerText();
+      check(`from noon at ${w}: ${k} opens the live page with the visits from before, and nothing to set up`, (await p.locator("[data-site-step], #lk-site").count()) === 0 && page.includes("Earlier visits") && !/Example|0 visits/.test(page) && (k === "jo" ? / companies looked at you\.$/ : / visits to your website so far\.$/).test(await h1(p)), page);
+      await shot(p, `31-after-${k}`, w);
+      await p.context().close();
+    }
+    await stop();
+  }
   stop = await start({ RN_LOOK_SITE: "" });
   {
     await db.query("DELETE FROM visitor_sites WHERE member = 'mem_go'");

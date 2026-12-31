@@ -50,7 +50,7 @@ export function SiteFlow({ place, change, done }: { place: LookingView["places"]
   const [mark, setMark] = useState("");
   const [after, setAfter] = useState<"claude" | "chatgpt" | null>(null);
   const testing = !!test && !test.said;
-  const { v } = useLive(id, testing ? 2_000 : 8_000);
+  const { v } = useLive(id, testing ? 2_000 : 8_000, done);
   const heard = !!v?.heard;
   const top = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
