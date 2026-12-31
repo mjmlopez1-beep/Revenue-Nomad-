@@ -93,7 +93,8 @@ import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
 import { isCalendar } from "./signals";
 import { networkWarmth } from "../google/types"; // [google network]
-import { teamReadAt } from "../leaders/types";
+import { fnKnow, teamReadAt } from "../leaders/types";
+import { roleSaysFirst } from "../read/careers";
 import { dayOf, factsSaid, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
 import { byTheirRules } from "../ownerFirst";
@@ -1067,7 +1068,12 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   // (storyProofOf gives no case otherwise). Its reason line shows on the card, and it lifts the company inside its strength.
   const proofAt = range ? proofPickerIn(seed, s, m.id, nowMs) : null;
   const proofOf = (co: string) => ((p) => (p ? { proof: { line: proofFitLine(p), label: p.label } } : {}))(proofAt?.(co) ?? null);
-  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => ((y) => ((k) => (k ? { ...y, chk: k } : y))(chkOf(x)))(x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h, live, whole }) => ({
+  /** Where a job there says today that it is the first of its function: a line kept from an earlier day says "first" only then. */
+  const firstIn = (co: string): string[] => {
+    const jobs = s.careerRoles?.[co]?.roles ?? [];
+    return [...new Set(jobs.filter((r) => r.f && roleSaysFirst(r, jobs, fnKnow(s.leaders?.[co], s.leaderReports?.[co]?.[r.f], r.f, nowMs).s === "full-time")).map((r) => r.f!))];
+  };
+  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => ((y) => ((k) => (k ? { ...y, chk: k } : y))(chkOf(x)))(x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId, firstIn).map(({ id, c: co, kinds, lines, notes, band, sigs, h, live, whole }) => ({
     id,
     // Arrived during the day (radarInstant): Today adds it as a new move on Pro and the trial.
     ...(live && !range ? { live } : {}),
