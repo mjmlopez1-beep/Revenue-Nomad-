@@ -17,7 +17,8 @@ import { titleOf } from "../proof/store";
 import { shortDay } from "../pipeline";
 import { fixedPref } from "../inbox";
 import type { Alert } from "../notify/format";
-import { loadSeed, loadState, tableInternals, zoneOf, type Member, type State } from "../table";
+import { evSlackOn } from "../evbank/flag";
+import { evbankFor, loadSeed, loadState, tableInternals, zoneOf, type Member, type State } from "../table";
 import { dayOf } from "./core";
 import { lookHomeOn } from "./env";
 import { bookOf, firstWord, type Lead } from "./lead";
@@ -250,13 +251,15 @@ export async function postLinks(nowMs = Date.now()): Promise<number> {
   for (const [member, links] of Object.entries((await loadState()).caseShare ?? {})) {
     // The first reader alone is the one the link was made for. Who a second one is, nobody knows.
     const fresh = links.filter((l) => {
+      if (l.many) return false;
       const o = l.opens.filter((y) => y.r === 0).at(-1);
       const r = l.readers[0];
       return l.on && !!o && !!r && dayOf(Date.parse(o.at)) === today && nowMs - Date.parse(o.at) < 2 * 3_600_000 && (nowMs - Date.parse(r.beat || r.last) >= LEFT_MS || nowMs - Date.parse(o.at) >= LONGEST_MS);
     });
     if (!fresh.length) continue;
     const x = await meOf(member);
-    if (!x) continue;
+    // Evidence Bank's own lines tell them (RN_EVBANK, lib/evbank/slack.ts).
+    if (!x || (evSlackOn() && evbankFor(await loadSeed(), x.s, x.me))) continue;
     for (const l of fresh) {
       const p = await visitorsPool();
       const mine = await p.query("INSERT INTO visitor_told AS t (member, company, day) VALUES ($1, $2, $3::date) ON CONFLICT (member, company) DO UPDATE SET day = excluded.day WHERE t.day < excluded.day", [member, `link:${l.id}`, today]);

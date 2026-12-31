@@ -718,6 +718,8 @@ export interface Me {
   home3?: true;
   /** The Home approved after it (RN_HOME4, lib/home4.ts). Left out while it is off for them. */
   home4?: true;
+  /** Evidence Bank's results and who to share with (RN_EVBANK). */
+  evbank?: true;
   /** Pipeline and Money begin on their own pages (RN_PIPE_START), and the button that adds a company says "Add to pipeline". */
   pipeStart?: true;
   /** Home asks for one thing at a time, each with its picture (RN_LOOK_HOME, RN_HOME3): what they put away. Left out while it is off. */
@@ -1848,7 +1850,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; /** Who's looking on Home (lib/visitors/home.ts): a card's Not now (`on`) or its Undo, and a lead that was answered. */ lookOffer?: { id: string; on: boolean }; leadDone?: string; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; /** From a page left open since Home had a card: nothing is done with them. */ changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; tapped?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; /** Who's looking on Home (lib/visitors/home.ts): a card's Not now (`on`) or its Undo, and a lead that was answered. */ lookOffer?: { id: string; on: boolean }; leadDone?: string; /** Evidence Bank (RN_EVBANK): they acted on its designed page. */ evBegun?: boolean; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; /** From a page left open since Home had a card: nothing is done with them. */ changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; tapped?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.

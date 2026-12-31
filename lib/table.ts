@@ -300,6 +300,7 @@ import { backOf, isStop, restOf, sessionEnv, sessionOf, sessionOn, STOPS, type S
 import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayOn, holdsTrial, stepOpen, type Firstday } from "./firstday";
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
+import { evbankEnv, evbankOn } from "./evbank/flag";
 import { home4Env, home4On } from "./home4";
 import { pipeStartEnv, pipeStartOn } from "./pipeStart";
 import { doneLead } from "./visitors/lead";
@@ -655,6 +656,8 @@ interface Profile {
   lookLater?: string;
   /** Not now on each of Home's Who's looking cards, and when (lib/visitors/home.ts OFFERS). */
   lookOffers?: Record<string, string>;
+  /** They shared a case study or tapped something on Evidence Bank's designed page: its example is behind them for good (lib/evbank). */
+  evBegun?: string;
   /** "Try the new Merlin" (lib/ui2.ts): the new look, while RN_UI2 is optin. */
   ui2?: boolean;
   /** The "what this page is for" strips they dismissed in the new look (page keys, lib/ui2.ts). */
@@ -4451,7 +4454,7 @@ function sameVisitors(a: State, b: State): boolean {
  */
 const OWN_CHOICES = [
   "digestOff", "messageEmailOff", "peerEmailOff", "inviteMonthlyOff", "podPicksOff", "radarOff", "radarEmail", "radarSlackOff", "radarPicked", "sentWithOff",
-  "ui3Saved", "ui3Hidden", "stripsOff", "lookLater", "lookOffers",
+  "ui3Saved", "ui3Hidden", "stripsOff", "lookLater", "lookOffers", "evBegun",
 ] as const satisfies readonly (keyof Profile)[];
 const OWN_CHOICE: ReadonlySet<string> = new Set(OWN_CHOICES);
 /** Choices another member's page reads as it is asked for (lib/peers.ts, lib/paths/layers.ts), but nothing kept for everyone: the graph and the shared tables stand, no page kept does. */
@@ -6957,6 +6960,8 @@ export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m
 export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home4Env() && home4On(ownersOwn(seed, s, m));
 /** How Pipeline and Money begin (RN_PIPE_START, lib/pipeStart.ts), the same way. */
 export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
+/** Evidence Bank's own results and who to share with (RN_EVBANK, lib/evbank/flag.ts), the same way. It is drawn on the two-page case studies. */
+export const evbankFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!evbankEnv() && casesOn() && evbankOn(ownersOwn(seed, s, m));
 /** Whether this member has the look their start pages are drawn on: RN_BI, for everyone, or for the owner and the test members the owner made. */
 const biFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && byTheirRules(m.id, getsOwners(seed, s, m), biOn);
 /** Whether they ever saved anything in Money: its start page is behind them. Only that, never what. */
@@ -11233,6 +11238,7 @@ async function fullView(
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
       ...(home4For(seed, s, me) ? { home4: true as const } : {}),
+      ...(evbankFor(seed, s, me) ? { evbank: true as const } : {}),
       ...(pipeStartFor(seed, s, me) && biFor(seed, s, me) ? { pipeStart: true as const } : {}),
       ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs, home4For(seed, s, me)), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
@@ -15844,7 +15850,11 @@ export async function perform(
             if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
             return { message: on === true ? "That card is off Home." : "It's back." };
           }
-          if ((lookHomeOn() || newHomeFor(seed, s, me)) && typeof a.leadDone === "string") {
+          if (a.evBegun === true && evbankFor(seed, s, me)) {
+            (s.profiles[me.id] ??= {}).evBegun ??= now;
+            return { message: "" };
+          }
+          if ((lookHomeOn() || newHomeFor(seed, s, me) || evbankFor(seed, s, me)) && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);
             return { message: "Done." };
           }

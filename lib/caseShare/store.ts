@@ -12,10 +12,12 @@
  *   recordBeacon({token, events, cookie, memberToken})   what the page saw, first-party only, with the bell's alert
  */
 import { createHash, randomBytes, randomInt } from "crypto";
-import { loadSeed, loadState, memberByToken, nameOffAt, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { evbankFor, loadSeed, loadState, memberByToken, nameOffAt, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
+import { openBell } from "../evbank/bell";
+import { dayAt } from "../localDay";
 import { caseDates, winParts, type WinParts } from "../wins/caseOf";
 import { printer, type Printer } from "../evidence/printed";
 import { bigOf, caseIn, quoteOut, reviewOf, safeText, usable } from "../evidence/store";
@@ -31,6 +33,7 @@ import {
   BEAT_SECS,
   CASE_SHARE_KEEP as K,
   LINK_ID_RE,
+  MANY_DAYS,
   MOVE_FRESH_MS,
   MOVES_SHOWN,
   NEEDS_NAME,
@@ -97,7 +100,7 @@ function meOf(seed: Seed, s: State, token: string | null): Member {
   return me;
 }
 /** The page's address. A short one is named for the client (while the page names it) and the buyer, and always ends in its random part. */
-const urlOf = (l: ShareLink, origin?: string, client?: string) => `${base(origin)}/c/${l.short ? [addressWords(l.hideClient ? "" : client, l.to.name), l.short].filter(Boolean).join("-") : l.token}`;
+const urlOf = (l: ShareLink, origin?: string, client?: string) => `${base(origin)}/c/${l.short ? [addressWords(l.hideClient ? "" : client, l.many ? "" : l.to.name), l.short].filter(Boolean).join("-") : l.token}`;
 
 /** Opens that were a reader coming back (an open by a reader already seen on this link). */
 function returnsOf(l: ShareLink): number {
@@ -120,15 +123,16 @@ export function linkView(l: ShareLink, origin?: string, client?: string): LinkVi
     hideClient: l.hideClient,
     on: l.on,
     createdAt: l.createdAt,
-    opens: l.opens.length,
-    returns: returnsOf(l),
-    newReaders: Math.max(0, l.readers.length - 1),
+    opens: l.many ? Object.values(l.days ?? {}).reduce((n, x) => n + x, 0) : l.opens.length,
+    returns: l.many ? 0 : returnsOf(l),
+    newReaders: l.many ? 0 : Math.max(0, l.readers.length - 1),
     secs: Math.round(l.secs),
     reached: [...l.reached],
     firstAt: ats[0] ?? null,
     lastAt: ats[ats.length - 1] ?? null,
     ...(pulseCaseOn() ? { parts: SECTIONS.filter((x) => l.parts?.[x.id]).map((x) => ({ id: x.id, secs: Math.round(l.parts![x.id]) })), askedAt: askOf(l) } : {}),
     ...(l.movedAt ? { resend: true as const } : {}),
+    ...(l.many ? { many: true as const } : {}),
   };
 }
 /** The newest tap on Talk the member hasn't marked done. */
@@ -136,7 +140,7 @@ const askOf = (l: ShareLink): string | null => {
   const at = l.asks?.length ? l.asks[l.asks.length - 1].at : null;
   return at && !(l.doneAt && l.doneAt >= at) ? at : null;
 };
-const clientOf = (s: State, memberId: string, l: Pick<ShareLink, "caseId" | "paper">): string | undefined => {
+export const clientOf = (s: State, memberId: string, l: Pick<ShareLink, "caseId" | "paper">): string | undefined => {
   const c = caseIn(s, memberId, l.caseId);
   return l.paper && !c?.clientNamed ? undefined : c?.clientName;
 };
@@ -199,10 +203,12 @@ export async function createLink(token: string | null, a: Record<string, unknown
       readers: [],
       secs: 0,
       reached: [],
+      ...(a.many === true && evbankFor(seed, s, me) ? { many: true as const } : {}),
     };
     if (pulseCaseOn()) l.short = freeShort(s);
     if (casesOn()) l.paper = true;
     list.unshift(l);
+    if (evbankFor(seed, s, me)) (s.profiles[me.id] ??= {}).evBegun ??= iso(nowMs);
     return linkView(l, o.origin, clientOf(s, me.id, l));
   });
 }
@@ -256,7 +262,7 @@ export function movesIn(s: State, memberId: string, nowMs = Date.now()): ShareMo
   if (!shareOpen(s, memberId, nowMs)) return [];
   const out: ShareMove[] = [];
   for (const l of mineIn(s, memberId)) {
-    if (!l.on || !l.opens.length) continue;
+    if (!l.on || l.many || !l.opens.length) continue;
     const v = linkView(l);
     const asked = !!v.askedAt && nowMs - Date.parse(v.askedAt) <= MOVE_FRESH_MS;
     if (!v.lastAt || (!asked && nowMs - Date.parse(v.lastAt) > MOVE_FRESH_MS)) continue;
@@ -445,6 +451,11 @@ export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<Bea
     let ri = l.readers.findIndex((r) => r.k === key);
     const newReader = ri < 0;
     if (newReader) {
+      // A link for many people counts every open: the reader seen longest ago is forgotten for the new one.
+      if (l.many && l.readers.length >= K.readers) {
+        l.readers.shift();
+        l.asks = l.asks?.map((x) => ({ ...x, r: x.r - 1 }));
+      }
       if (l.readers.length >= K.readers) return { status: 200, body: { ok: true, counted: false } } as BeaconOut;
       l.readers.push({ k: key, first: now, last: now, beat: now });
       ri = l.readers.length - 1;
@@ -453,19 +464,23 @@ export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<Bea
     const quietMs = nowMs - Date.parse(r.last);
     let alert: { kind: "first" | "reader" | "back" | "talk" } | null = null;
     let believed = 0;
+    const own = evbankFor(seed, s, ownerOf(seed, s, f.memberId));
+    const today = dayAt(now, zoneOf(s, f.memberId));
     for (const e of evs) {
       if (e.t === "open") {
         // A reload from the same reader inside REOPEN_MS is the same open.
         if (!newReader && quietMs < REOPEN_MS) continue;
         const firstEver = l.opens.length === 0;
         const back = !newReader;
-        l.opens.push({ at: now, r: ri });
+        if (l.many) l.days = Object.fromEntries(Object.entries({ ...l.days, [today]: (l.days?.[today] ?? 0) + 1 }).sort(([a], [b]) => b.localeCompare(a)).slice(0, MANY_DAYS));
+        l.opens.push({ at: now, r: l.many ? 0 : ri });
         // Read at the new address: the buyer has it.
         delete l.movedAt;
         if (l.opens.length > K.opens) l.opens = l.opens.slice(-K.opens);
         r.beat = now;
         if (firstEver) alert = { kind: "first" };
         else if (newReader) alert = { kind: "reader" };
+        else if (own) alert = { kind: "back" };
         else if (back && (!l.backAlertAt || nowMs - Date.parse(l.backAlertAt) >= RETURN_ALERT_MS)) {
           alert = { kind: "back" };
           l.backAlertAt = now;
@@ -500,7 +515,11 @@ export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<Bea
       }
     }
     r.last = now;
-    if (alert) {
+    if (alert && own) {
+      // Once for each reader a day (RN_EVBANK, lib/evbank/bell.ts): a line already there under this id stays as it is.
+      const kind = alert.kind;
+      pushInbox(s, f.memberId, [{ id: `case:${l.id}:${l.many && kind !== "talk" ? "many" : ri}:${today}${kind === "talk" ? ":talk" : ""}`, at: now, kind: "case", ...openBell(seed, s, f.memberId, l, c, kind, ri), href: "/?p=evidence", alert: "case-share" }]);
+    } else if (alert) {
       const title = titleOut(c, l.hideClient);
       const who = l.to.name;
       const head = alert.kind === "talk" ? `${who} wants to talk` : alert.kind === "first" ? `${who} opened your case study` : alert.kind === "reader" ? `Someone new opened ${who}'s link` : `${who} is back on your case study`;

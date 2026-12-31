@@ -16,6 +16,8 @@ export interface Lead {
   note: string | null;
   /** What they read in the same visit. Empty when nothing was recorded. */
   reads: { kind: "proof" | "case"; title: string; secs: number }[];
+  /** The private link they wrote from (lib/caseShare ShareLink.id), when it was one. */
+  linkId?: string;
   /** The deal it made or moved. */
   entry?: string;
   /** Set when the member taps Reply or Open the deal. */

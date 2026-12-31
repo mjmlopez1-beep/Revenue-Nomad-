@@ -37,7 +37,7 @@ const studyOf = (s: State, member: string, l: ShareLink): string => {
 
 /** `refOf`: the key of a company's row by its website, or null when it is not on their list by name. */
 export function peopleByLink(s: State, member: string, file: { host: ReadonlyMap<string, string> }, g: { companies: ReadonlyMap<string, { name: string }> }, refOf: (host: string) => string | null, nowMs = Date.now()): LinkPerson[] {
-  const links = (s.caseShare?.[member] ?? []).filter((l) => l.opens.length).slice(0, CASE_SHARE_KEEP.links);
+  const links = (s.caseShare?.[member] ?? []).filter((l) => l.opens.length && !l.many).slice(0, CASE_SHARE_KEEP.links);
   if (!links.length) return [];
   const from = dayOf(nowMs, VISITORS_KEEP_DAYS);
   let named: Map<string, string[]> | null = null;

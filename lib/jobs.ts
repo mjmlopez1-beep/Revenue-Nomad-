@@ -120,6 +120,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("opened notes", async () => (await import("./pipelineActions")).sweepOpened(nowMs));
   // Companies looking at fractionals (lib/visitors, RN_VISITORS): totals past their time go, and those of a closed account. Nothing while none were ever stored.
   await part("visitors", async () => (await import("./visitors/tick")).visitorsTick(nowMs));
+  // Someone read a private link to a case study (lib/evbank/slack.ts, RN_EVBANK_SLACK): one post to the member's own Slack for each reader a day. Nothing while off.
+  await part("case study readers", async () => (await import("./evbank/slack")).evbankTick(nowMs));
   // Money (lib/moneyStore.ts, RN_MONEY) and the new Pipeline: an Undo past its minutes and a draft past its days go, with the switch on or off. At most hourly, and nothing while none is on file.
   await part("money", async () => (await import("./moneyStore")).moneyTick(nowMs));
   // "Remind me" on Money (lib/moneyAimStore.ts, RN_BI): on that day one line in the member's own bell, with what to add to their proposals.

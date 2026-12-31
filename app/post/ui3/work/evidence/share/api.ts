@@ -26,7 +26,7 @@ const post = <T,>(body: Record<string, unknown>) => call<T>({ method: "POST", he
 
 export const listLinks = (caseId: string) => call<ShareList>(undefined, `?caseId=${encodeURIComponent(caseId)}`);
 export const moves = () => call<{ moves: ShareMove[] }>(undefined, "?moves=1");
-export const createLink = (x: { caseId: string; name: string; company?: string; email?: string; hideClient?: boolean }) => post<LinkView>({ op: "create", ...x });
+export const createLink = (x: { caseId: string; name: string; company?: string; email?: string; hideClient?: boolean; many?: boolean }) => post<LinkView>({ op: "create", ...x });
 export const changeLink = (id: string, x: { on?: boolean; hideClient?: boolean; done?: boolean }) => post<LinkView>({ op: "change", id, ...x });
 export const pageOf = (caseId: string, hideClient: boolean) => post<CasePage>({ op: "page", caseId, hideClient });
 export const removeLink = (id: string) => post<{ ok: true }>({ op: "remove", id });

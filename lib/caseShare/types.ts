@@ -86,6 +86,12 @@ export interface ShareLink {
   parts?: Record<string, number>;
   /** A reader tapped Talk to <member>: when, and which reader. */
   asks?: ShareOpen[];
+  /** Made for a post or many people (RN_EVBANK). `to.name` is what the member called it. It counts opens, and never says who. */
+  many?: true;
+  /** When the member's Slack was last told of an open, by reader: once for each a day (RN_EVBANK, lib/evbank/slack.ts). */
+  posted?: Record<string, string>;
+  /** `many`: opens by the member's day. */
+  days?: Record<string, number>;
 }
 
 /** State.caseShare: by member id. */
@@ -119,6 +125,8 @@ export const MOVE_FRESH_MS = 3 * 86_400_000;
 /** Home shows at most this many. */
 export const MOVES_SHOWN = 3;
 
+/** Days a link for many people counts its opens on. */
+export const MANY_DAYS = 90;
 /** Taps on Talk to <member> a link keeps, and how long the same reader's next one is the same ask. */
 export const ASKS_KEPT = 20;
 export const ASK_AGAIN_MS = 86_400_000;
@@ -213,6 +221,8 @@ export interface LinkView {
   askedAt?: string | null;
   /** The address changed when the client's name was hidden: the buyer needs this one. */
   resend?: true;
+  /** A link for a post or many people (RN_EVBANK): `to.name` is no person. */
+  many?: true;
 }
 
 /** GET /api/case-share?caseId=. Without Pro: canUse false, the words and the upgrade link. */
