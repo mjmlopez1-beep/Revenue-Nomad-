@@ -107,7 +107,8 @@ check("Home leads with the journey, and the daily loop from the pipeline step on
 // Changed 2026-12-07 (production audit): the one-line "Step N of 7" shows on Home only, once the list folds (all but one done),
 // and the member can close it for now. The full list on Home has no Hide.
 check("the one-line step shows on Home only", /p\.page === "home" && <StripInPage \/>/.test(frame) && /<JourneyStrip \/>/.test(frame) && !/p\.page !== "home" && <StripInPage/.test(frame));
-check("the one-line step can be closed for now, the list itself has no Hide", /data-journey-close/.test(ui) && /aria-label="Close this step for now"/.test(ui) && !/Hide|Not now/.test(ui));
+// The new Home alone gives each step a Not now (onNotNow): everywhere else the list has none.
+check("the one-line step can be closed for now, the list itself has no Hide", /data-journey-close/.test(ui) && /aria-label="Close this step for now"/.test(ui) && !/Hide|Not now/.test(ui.replace(/\{onNotNow && [\s\S]*?<\/button>/g, "").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
 check("the list folds into the one line at all but one step done", /journeyFolded\(/.test(ui));
 // Short cards (owner, Dec 21, 2026): the panel's tab, one headline and the one counter (PathBar), no goal line under it.
 check("the panel draws the one counter for the whole path", /<PathBar done=\{new Set\(j\.steps/.test(ui) && /Your path to your next client/.test(ui));
