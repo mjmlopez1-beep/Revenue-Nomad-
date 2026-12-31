@@ -276,7 +276,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today
 /* ---------- Add from a list ---------- */
 
 type ListKey = "opened" | "icp" | "follow";
-const LIST_WORDS: Record<ListKey, string> = { opened: "Opened", icp: "Your ideal client", follow: "Following" };
+const LIST_WORDS: Record<ListKey, string> = { opened: "Open to you", icp: "Your ideal client", follow: "Following" };
 /** Rows a list shows at once. */
 const LIST_ROWS = 8;
 

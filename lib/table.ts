@@ -16747,6 +16747,28 @@ export async function memberClientIds(token: string | null | undefined): Promise
   if (!me) return [];
   return [...new Set(memberClients(seed, s, me.id, false).map((c) => c.companyId).filter((x): x is string => !!x))];
 }
+/** The clients on their Money list who have signed and not left, at a company Merlin has. A name read from their Drive has no company here, and stays that way (BookClient.drive). */
+function clientsInMoney(s: State, memberId: string): { companyId: string; money: string; start: string | null }[] {
+  const book = s.money?.[memberId];
+  if (!book || !moneyKept(true)) return [];
+  const today = localDay(Date.now(), zoneOf(s, memberId));
+  return book.clients.flatMap((m) => {
+    if (!m.companyId || m.drive) return [];
+    const look = lookAt(m, today);
+    if (look.over || look.unsigned) return [];
+    const first = m.terms.map((t) => (/^\d{4}-\d{2}/.test(t.start ?? "") ? t.start!.slice(0, 7) : null)).filter((x): x is string => !!x).sort()[0] ?? null;
+    return [{ companyId: m.companyId, money: m.id, start: first && first <= today.slice(0, 7) ? first : null }];
+  });
+}
+/**
+ * All that a member's Crystal Ball, Google companies, ways in and Warm paths take from their Money: who their clients are (memberClients) and
+ * the companies their taps put on Merlin (madeInMoney). What is kept for a member is kept under this, so no other write to Money ends it.
+ */
+export const moneyClientsKey = (s: State, memberId: string): string => {
+  const clients = clientsInMoney(s, memberId);
+  const made = madeInMoney(s, memberId);
+  return clients.length || made.length ? JSON.stringify([clients, made.sort()]) : "";
+};
 /** `money` false: without their Money list, for what the member did not say there to be read from (their ideal client, a job, a match). */
 function memberClients(seed: Seed, s: State, memberId: string, money = true): ClientFacts[] {
   // A state with no records of its own (a profile read on its own): nothing to learn from.
@@ -16785,20 +16807,14 @@ function memberClients(seed: Seed, s: State, memberId: string, money = true): Cl
     if (!c) continue;
     by.set(c.id, { companyId: c.id, name: c.name, current: true, start: month(e.won?.start) ?? month(e.dates.won), end: null, facts: fitFactsOf(c, s) });
   }
-  // A client on their Money list who has signed and not left: theirs now, whatever a seat or an old deal there says. A name read from their
-  // Drive has no company here, and stays that way (BookClient.drive).
-  if (money && s.money?.[memberId] && moneyKept(true)) {
-    const today = localDay(Date.now(), zoneOf(s, memberId));
-    for (const m of s.money[memberId].clients) {
-      const c = m.companyId && !m.drive ? g.companies.get(m.companyId) : undefined;
+  // A client on their Money list: theirs now, whatever a seat or an old deal there says.
+  if (money) {
+    for (const { companyId, money: id, start } of clientsInMoney(s, memberId)) {
+      const c = g.companies.get(companyId);
       if (!c) continue;
-      const look = lookAt(m, today);
-      if (look.over || look.unsigned) continue;
-      const first = m.terms.reduce<string | null>((a, t) => early(a, month(t.start)), null);
-      const start = first && first <= today.slice(0, 7) ? first : null;
       const had = by.get(c.id);
-      if (!had) by.set(c.id, { companyId: c.id, name: c.name, current: true, start, end: null, facts: fitFactsOf(c, s), money: m.id, told: { was: null } });
-      else Object.assign(had, { money: m.id, ...(had.current && had.start ? {} : { told: { was: clientWords(had) }, current: true, end: null, start: had.start ?? start }) });
+      if (!had) by.set(c.id, { companyId: c.id, name: c.name, current: true, start, end: null, facts: fitFactsOf(c, s), money: id, told: { was: null } });
+      else Object.assign(had, { money: id, ...(had.current && had.start ? {} : { told: { was: clientWords(had) }, current: true, end: null, start: had.start ?? start }) });
     }
   }
   for (const k of s.evidence?.[memberId] ?? []) {

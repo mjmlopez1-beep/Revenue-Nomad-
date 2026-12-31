@@ -252,12 +252,14 @@ async function units() {
   const S_ = await import("../lib/views/store.ts");
   const B = await import("../lib/views/builder.ts");
   const M = await import("../lib/views/metrics.ts");
+  // Of Money only who the member's clients are and what their taps there put on Merlin, asked beside the parts named blind (lib/table.ts moneyClientsKey).
+  const clientsOnly = (k: string) => k === "money" && /clientsInMoney|madeInMoney/.test(new Error().stack ?? "");
   for (const flags of [{}, { RN_PEOPLE_MOVES: "1", RN_GOOGLE: "1", RN_INVESTORS: "1", RN_INVESTOR_GRAPH: "1", RN_INVESTOR_HISTORY: "1", RN_FUNDING: "1" }]) {
     Object.assign(process.env, flags);
     const s = await T.loadState();
     const read = new Set<string>();
     const spy = new Proxy(s as object, {
-      get: (t, k, r) => (typeof k === "string" && read.add(k), Reflect.get(t, k, r)),
+      get: (t, k, r) => (typeof k === "string" && !clientsOnly(k) && read.add(k), Reflect.get(t, k, r)),
       has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
       ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
     });

@@ -16,7 +16,7 @@ import { rmSync } from "node:fs";
 import { makeWorld } from "./perf-world.mts";
 
 const W = makeWorld({ companies: 1200, history: true });
-Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off" });
+Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PIPE2: "1", RN_MONEY: "1" });
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 process.once("exit", () => rmSync(W.dir, { recursive: true, force: true }));
 
@@ -48,12 +48,18 @@ const NOW = Date.now();
 // Companies' public ids, as the writer's table names them (read before the made-up rows below, which a table never holds).
 const pub = ((await T.buildView(tokenOf.get(W.WRITER.id)!, {})).companies as { id: string }[]).slice(0, 40).map((x) => x.id);
 
+// Of Money only who the member's clients are and what their taps there put on Merlin, asked beside the parts named blind (lib/table.ts moneyClientsKey).
+const clientsOnly = (k: string) => k === "money" && /clientsInMoney|madeInMoney/.test(new Error().stack ?? "");
+/** A client in Money as the server keeps one: with no company, or at one. */
+const inMoney = (id: string, companyId?: string) =>
+  mutate((s) => void (s.money = { ...obj(s, "money"), [id]: { clients: [{ id: "mc_1", name: "Kvandal Works", terms: [{ id: "mt_1", kind: "monthly", cents: 400000, start: "2026-09-01", at: new Date(NOW).toISOString() }], from: "typed", at: new Date(NOW).toISOString(), ...(companyId ? { companyId } : {}) }] } }));
+
 /* ---------- 1. blind means blind ---------- */
 {
   const s = await T.loadState();
   const read = new Set<string>();
   const spy = new Proxy(s as object, {
-    get: (t, k, r) => (typeof k === "string" && read.add(k), Reflect.get(t, k, r)),
+    get: (t, k, r) => (typeof k === "string" && !clientsOnly(k) && read.add(k), Reflect.get(t, k, r)),
     has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
     ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
   });
@@ -91,6 +97,24 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
   await sameAsFresh("a sign-in address", true);
   for (let i = 0; i < 5; i++) await mutate((s) => void (s.follows = { ...obj(s, "follows"), [members[i]]: [W.companies[10 + i].id] }));
   await sameAsFresh("five follows in a row", true);
+
+  /* ---------- 2a. Money: who the member's clients are, and nothing else of it ---------- */
+  await inMoney(A);
+  await sameAsFresh("a client typed in Money, at no company", true);
+  const st = await T.loadState();
+  const shown = (s: typeof st, id: string) => new Set([...R.dayRowsKept(seed, s, memberOf(s, id), NOW).byDay.values()].flat().map((x) => x.c));
+  const target = [...shown(st, A)][0];
+  const other = members.slice(1).filter((id) => shown(st, id).has(target));
+  const b0 = R.dayRowsStats().builds;
+  await inMoney(A, target);
+  const st2 = await T.loadState();
+  check("a client in Money at a company Crystal Ball showed: it is gone from the kept days at once", !!target && !shown(st2, A).has(target), target);
+  check("...the others still see it, from their kept days", other.every((id) => shown(st2, id).has(target)) && R.dayRowsStats().builds === b0 + 1, { builds: R.dayRowsStats().builds - b0, others: other.length });
+  await mutate((s) => void (s.follows = { ...obj(s, "follows"), [A]: [W.companies[15].id] }));
+  await sameAsFresh("...and a follow after it", true);
+  await mutate((s) => void delete s.money);
+  check("...no client any more: offered again", shown(await T.loadState(), A).has(target));
+
 
   /* ---------- 2b. people on file (RN_PEOPLE_MOVES off): Crystal Ball reads no person, so a person added is carried ---------- */
   {
@@ -182,7 +206,7 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
   const net = () => (s as unknown as { network: Record<string, never> }).network[A];
   const read = new Set<string>();
   const spy = new Proxy(s as object, {
-    get: (t, k, r) => (typeof k === "string" && read.add(k), Reflect.get(t, k, r)),
+    get: (t, k, r) => (typeof k === "string" && !clientsOnly(k) && read.add(k), Reflect.get(t, k, r)),
     has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
     ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
   });
@@ -204,6 +228,12 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
   const after = JSON.stringify(G.companiesOf(seed, s, net(), NOW, memberOf(s, A)));
   check("not carried across a fact on a company", G.companiesStats().carried === c1);
   check("and the list is the one worked out anew", after === JSON.stringify(G.companiesFresh(seed, { ...s } as never, net(), NOW, memberOf(s, A))));
+  // A client in Money at a company Crystal Ball had marked in the list: the mark goes with it.
+  const marked = [...R.crystalCompanyIds(seed, s, memberOf(s, A), NOW)].find((id) => G.companiesOf(seed, s, net(), NOW, memberOf(s, A)).some((x) => x.internal === id)) ?? W.companies[23].id;
+  await inMoney(A, marked);
+  s = await T.loadState();
+  check("a client in Money: the list is the one worked out anew", JSON.stringify(G.companiesOf(seed, s, net(), NOW, memberOf(s, A))) === JSON.stringify(G.companiesFresh(seed, { ...s } as never, net(), NOW, memberOf(s, A))));
+  await mutate((s2) => void delete s2.money);
 }
 
 /* ---------- 6. the seats at a company, indexed once per graph (storyCompanyFor) ---------- */
