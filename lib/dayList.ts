@@ -117,7 +117,9 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const log = s.pipeline?.[m.id];
   const raw = new Map((log?.entries ?? []).map((e) => [e.id, e] as const));
   const listed = week ? ledBy(week, mv) : null;
-  const waiting = targetsOf(pipe, tz, today);
+  // The new Home: the first day's note comes before a target added since, until it is sent or put away.
+  const held = home4For(seed, s, m) ? s.profiles[m.id]?.firstday?.to?.co : undefined;
+  const waiting = ((all) => (held ? [...all.filter((t) => t.co.id === T.pubId(held)), ...all.filter((t) => t.co.id !== T.pubId(held))] : all))(targetsOf(pipe, tz, today));
   // The one answer a company (lib/company/record.ts): the person, why, and the button. Worked out for the ones shown and a few behind.
   const seen = new Map<string, CompanyRec>();
   const recs = await companyRecords(token, [...new Set([...waiting.slice(0, WAYS_MAX).map((t) => t.co.id), ...(home3For(seed, s, m) ? mv.picks.map((x) => x.wire.id) : [])])], { tz, nowMs, pipe, seen, rows: new Map(mv.picks.map((x) => [x.wire.id, x.wire.row] as const)) });

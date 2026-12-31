@@ -36,6 +36,8 @@ export interface Firstday {
   done?: string;
   /** The new Home's first card (RN_HOME4) was used or put away. */
   used?: string;
+  /** Who its note is to (`co`: internal id): the one person Merlin names there until that note goes out or is put away (lib/company/records.ts). */
+  to?: { co: string; name: string };
 }
 
 /** Hours the step waits for the member. */
