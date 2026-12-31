@@ -18,7 +18,7 @@ import { companyTiers, loadSeed, loadState, tableInternals as T, type Seed, type
 import { FUNCTIONS } from "../tableFields";
 import { timeline } from "./facts";
 import { needPick, twoFacts, type Beside, type RuleId } from "./rules";
-import { eachPast, pastSafeDir } from "./store";
+import { eachPast, pastBegan, pastSafeDir } from "./store";
 import { PAST_DAY as DAY, PAST_KEEP_MONTHS } from "./types";
 
 /** Companies one list names, the best first: those are its picks. `n` counts every company the rule fits. */
@@ -48,6 +48,8 @@ export interface FrozenWeek {
 const dir = () => path.join(pastSafeDir(), "lists");
 const file = (week: string) => path.join(dir(), `${week}.json.gz`);
 export const mondayOf = (ms: number) => new Date(ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
+/** A history younger than this has seen too little for a rule to be judged by. */
+const LIST_AFTER = 7 * DAY;
 export const listDue = (nowMs: number) => nowMs >= Date.parse(`${mondayOf(nowMs)}T00:00:00Z`) + LIST_HOUR * 3_600_000;
 
 async function make(seed: Seed, s: State, nowMs: number): Promise<FrozenWeek> {
@@ -101,6 +103,8 @@ async function make(seed: Seed, s: State, nowMs: number): Promise<FrozenWeek> {
 /** This week's lists, when they are due and not made yet. Never made twice: the file is written once and is not opened for writing again. */
 export async function freezeWeek(nowMs: number): Promise<FrozenWeek | null> {
   if (!listDue(nowMs) || (await fs.access(file(mondayOf(nowMs))).then(() => true, () => false))) return null;
+  const began = await pastBegan();
+  if (!began || nowMs - Date.parse(began) < LIST_AFTER) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const w = await make(seed, s, nowMs);
   await fs.mkdir(dir(), { recursive: true, mode: 0o700 });

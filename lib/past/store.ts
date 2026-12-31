@@ -11,21 +11,23 @@
  * noted once its own change is in the state. A history that can't be written never fails the read it came with.
  * Off-site: a packed copy of all of it, once a week, in `history-safe/` (lib/backup.ts FILE_FOLDERS), with the frozen lists.
  * What is deleted here is gone from that copy with the next one, and from the bucket by its own rule (30 days).
+ * A packed file that can't be opened is put aside (`aside-<day>-3f.gz`, gone after PAST_ORPHAN_DAYS), what can still be read of it is
+ * kept, and everything else goes on. All of it, the weekly copy too, stays inside PAST_DISK_MAX_MB.
  */
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { gunzip as gunzipCb, gzip as gzipCb } from "node:zlib";
+import { constants, gunzip as gunzipCb, gzip as gzipCb } from "node:zlib";
 import { parseOwn } from "../ownKeys";
 import { freeBytes, RESERVE_MB } from "../keptDir";
 import { DATA_DIR } from "../table";
 import { inWorker } from "../worker/role";
-import { noPast, noteLook, tooOld, type CoPast } from "./facts";
+import { atEdge, noPast, noteLook, tooOld, type CoPast } from "./facts";
 import { PAST_DAY, PAST_DISK_MAX_MB, PAST_ORPHAN_DAYS, historyOn, type Look, type PastFact, type PastKind } from "./types";
 
 const gzip = promisify(gzipCb);
-const gunzip = promisify(gunzipCb);
+const gunzip = promisify<Buffer, object, Buffer>(gunzipCb);
 const SHARDS = 256;
 const MB = 1024 * 1024;
 export const pastDir = (dir = DATA_DIR) => path.join(dir, "history");
@@ -34,10 +36,17 @@ export const pastSafeDir = (dir = DATA_DIR) => path.join(dir, "history-safe");
 const COPY = "all.jsonl.gz";
 const COPY_EVERY = 7 * PAST_DAY;
 
+/** Bytes on the disk: packed files and all else here, lines that wait to be folded, the weekly copy, and what else is backed up with it. */
+interface Sizes {
+  packed: number;
+  lines: number;
+  copy: number;
+  rest: number;
+}
 interface Shared {
   lane: Promise<unknown>;
   ready: Promise<void> | null;
-  bytes: number | null;
+  bytes: Sizes | null;
   saidAt: number;
   counts: { looks: number; lines: number; skipped: number; failed: number };
 }
@@ -83,10 +92,36 @@ function take(s: Shard, text: string): void {
     else c.facts.delete(l[1]);
   }
 }
+/** What a packed file says; of a damaged one, as much as comes before the damage. */
+async function unpack(b: Buffer): Promise<{ text: string; bad: boolean }> {
+  const all = await gunzip(b, {}).catch(() => null);
+  if (all) return { text: all.toString("utf8"), bad: false };
+  const some = await gunzip(b, { finishFlush: constants.Z_SYNC_FLUSH }).catch(() => null);
+  return { text: some?.toString("utf8") ?? "", bad: true };
+}
+/** Out of the way, so it is met once: said in the log, and gone after PAST_ORPHAN_DAYS. */
+async function putAside(from: string): Promise<void> {
+  const to = `aside-${new Date().toISOString().slice(0, 10)}-${path.basename(from)}`;
+  await fs.rename(from, path.join(pastDir(), to));
+  console.error(`history: ${path.basename(from)} was damaged and is put aside as ${to}`);
+}
+async function dropAside(): Promise<void> {
+  for (const f of await fs.readdir(pastDir())) {
+    const day = /^aside-(\d{4}-\d{2}-\d{2})-/.exec(f)?.[1];
+    if (day && Date.now() - Date.parse(day) >= PAST_ORPHAN_DAYS * PAST_DAY) await fs.rm(path.join(pastDir(), f), { force: true });
+  }
+}
 async function readShard(name: string): Promise<Shard> {
   const s: Shard = { cos: new Map(), open: false };
   const base = await fs.readFile(file(name, "gz")).catch((e) => (missing(e) ? null : Promise.reject(e)));
-  if (base) take(s, (await gunzip(base)).toString("utf8"));
+  if (base) {
+    const { text, bad } = await unpack(base);
+    if (bad) {
+      await putAside(file(name, "gz"));
+      if (text) await whole(file(name, "gz"), await gzip(text)).catch((e) => say("what was left of a damaged file could not be kept", e));
+    }
+    take(s, text);
+  }
   const log = await fs.readFile(file(name, "log"), "utf8").catch((e) => (missing(e) ? null : Promise.reject(e)));
   if (log) take(s, log), (s.open = true);
   return s;
@@ -110,9 +145,16 @@ function ready(): Promise<void> {
     if (had.some((f) => /^[0-9a-f]{2}\.(?:gz|log)$/.test(f))) return;
     const copy = await fs.readFile(path.join(pastSafeDir(), COPY)).catch(() => null);
     if (!copy) return;
+    const { text, bad } = await unpack(copy);
+    if (bad) await putAside(path.join(pastSafeDir(), COPY));
     const by = new Map<string, string[]>();
-    for (const row of (await gunzip(copy)).toString("utf8").split("\n")) if (row) {
-      const n = shardOf((parseOwn(row) as Line)[0]);
+    for (const row of text.split("\n")) if (row) {
+      let n: string;
+      try {
+        n = shardOf((parseOwn(row) as Line)[0]);
+      } catch {
+        continue; // Where the damage begins.
+      }
       const l = by.get(n);
       if (l) l.push(row);
       else by.set(n, [row]);
@@ -123,13 +165,40 @@ function ready(): Promise<void> {
   st.ready.catch(() => (st.ready = null));
   return st.ready;
 }
-async function sizeNow(): Promise<number> {
-  let n = 0;
-  for (const f of await fs.readdir(pastDir()).catch(() => [] as string[])) n += (await fs.stat(path.join(pastDir(), f)).catch(() => null))?.size ?? 0;
+async function sizeNow(): Promise<Sizes> {
+  const n: Sizes = { packed: 0, lines: 0, copy: 0, rest: 0 };
+  const add = async (dir: string, kind: (f: string) => keyof Sizes) => {
+    for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => []))
+      if (e.isDirectory()) await add(path.join(dir, e.name), kind);
+      else n[kind(e.name)] += (await fs.stat(path.join(dir, e.name)).catch(() => null))?.size ?? 0;
+  };
+  await add(pastDir(), (f) => (f.endsWith(".log") ? "lines" : "packed"));
+  await add(pastSafeDir(), (f) => (f === COPY ? "copy" : "rest"));
   return (st.bytes = n);
 }
-/** The state and its backups come first: nothing is written here with less than their reserve free, nor past the history's own share. */
-const roomLeft = async () => (st.bytes ?? (await sizeNow())) < PAST_DISK_MAX_MB * MB && (await freeBytes(DATA_DIR)) > RESERVE_MB * MB;
+const total = (n: Sizes) => n.packed + n.lines + n.copy + n.rest;
+/** Lines pack to a fifth or less. */
+const PACKS_TO = 4;
+/**
+ * The state and its backups come first: nothing is written here with less than their reserve free, nor past the history's own share,
+ * in which the next weekly copy has its place already.
+ */
+async function roomLeft(): Promise<boolean> {
+  const n = st.bytes ?? (await sizeNow());
+  const next = n.packed + n.lines / PACKS_TO;
+  return n.packed + n.lines + n.rest + Math.max(n.copy, next) < PAST_DISK_MAX_MB * MB && (await freeBytes(DATA_DIR)) > RESERVE_MB * MB;
+}
+
+const BEGAN = "began.json";
+/** The day of the first look, kept with the weekly copy so a restore has it too. */
+async function noteBegan(looks: readonly Look[]): Promise<void> {
+  const to = path.join(pastSafeDir(), BEGAN);
+  if (await fs.access(to).then(() => true, () => false)) return;
+  await fs.mkdir(pastSafeDir(), { recursive: true, mode: 0o700 });
+  await whole(to, Buffer.from(JSON.stringify({ at: looks.reduce((a, x) => (x.day < a ? x.day : a), looks[0].day) })));
+}
+/** When this history began, or null. */
+export const pastBegan = (): Promise<string | null> => fs.readFile(path.join(pastSafeDir(), BEGAN), "utf8").then((t) => (parseOwn(t) as { at?: string }).at ?? null, () => null);
 
 /**
  * Note what a batch of reads showed. Called after the reads themselves are saved. Never throws: a history that can't be written is
@@ -147,6 +216,7 @@ export async function noteLooks(looks: readonly Look[]): Promise<void> {
           st.counts.skipped += xs.length;
           return say("no room on the volume, so new facts are not kept");
         }
+        await noteBegan(xs);
         const s = await readShard(n);
         const out: string[] = [];
         for (const x of xs) {
@@ -161,7 +231,7 @@ export async function noteLooks(looks: readonly Look[]): Promise<void> {
           // On a line of its own whatever a stop left at the end.
           const text = `\n${out.join("\n")}\n`;
           await fs.appendFile(file(n, "log"), text, { mode: 0o600 });
-          st.bytes = (st.bytes ?? 0) + Buffer.byteLength(text);
+          if (st.bytes) st.bytes.lines += Buffer.byteLength(text);
         }
         st.counts.looks += xs.length;
         st.counts.lines += out.length;
@@ -213,12 +283,12 @@ export interface FoldReport {
 }
 /**
  * The day's folding. `to` says where a company's history belongs now: its own id, the company it was joined with, or null when it
- * is on file no more. Runs with the switch off too while there is a history: what must go still goes.
+ * is on file no more. Runs with the switch off too while there is a history: what must go still goes. One file that fails is said in
+ * the log and is tried again the next day; the others are folded all the same.
  */
 export async function foldPast(to: (id: string) => string | null, nowMs: number): Promise<FoldReport> {
   const r: FoldReport = { companies: 0, facts: {}, bytes: 0, let: 0, gone: 0 };
   await ready();
-  const moves: [string, CoPast][] = [];
   const at = new Date(nowMs).toISOString();
   for (const n of names) {
     await inLane(async () => {
@@ -226,7 +296,11 @@ export async function foldPast(to: (id: string) => string | null, nowMs: number)
       let dirty = s.open;
       for (const [id, c] of [...s.cos]) {
         const home = to(id);
-        if (home && home !== id) (moves.push([home, c]), s.cos.delete(id), (dirty = true));
+        if (home && home !== id) {
+          // On the company that stays first, then gone from here: a stop between the two loses nothing.
+          await join(s, n, home, c);
+          s.cos.delete(id), (dirty = true);
+        }
         else if (!home) {
           // Away for a moment (a state put back from a backup) is not gone.
           if (!c.off) (c.off = at), (dirty = true);
@@ -236,6 +310,7 @@ export async function foldPast(to: (id: string) => string | null, nowMs: number)
         for (const k of tooOld(c, nowMs)) c.facts.delete(k), r.let++, (dirty = true);
       }
       for (const c of s.cos.values()) {
+        if (atEdge(c, nowMs)) dirty = true;
         r.companies++;
         for (const f of c.facts.values()) r.facts[f.k] = (r.facts[f.k] ?? 0) + 1;
       }
@@ -244,37 +319,49 @@ export async function foldPast(to: (id: string) => string | null, nowMs: number)
       if (rows.length) await whole(file(n, "gz"), await gzip(rows.join("\n")));
       else await fs.rm(file(n, "gz"), { force: true });
       await fs.rm(file(n, "log"), { force: true });
+    }).catch((e) => {
+      console.error(`history: ${n} could not be folded today (${String((e as { code?: unknown }).code ?? "error")})`);
     });
     await new Promise<void>((ok) => setImmediate(ok));
   }
-  // Two records of one company: each page's history comes from the one that has it, the survivor's own first.
-  for (const [id, c] of moves)
-    await inLane(async () => {
-      const mine = (await readShard(shardOf(id))).cos.get(id) ?? noPast();
-      const kinds = new Set(Object.keys(mine.looks));
-      const rows = [...c.facts].filter(([k, f]) => !kinds.has(f.k) && !mine.facts.has(k)).map(([k, f]) => JSON.stringify([id, k, f]));
-      await fs.appendFile(file(shardOf(id), "log"), `\n${[...rows, JSON.stringify([id, "@", { ...c.looks, ...mine.looks }])].join("\n")}\n`, { mode: 0o600 });
-    });
-  r.bytes = await sizeNow();
+  await dropAside().catch((e) => say("a damaged file put aside could not be removed", e));
   await copyWeekly(nowMs).catch((e) => say("the weekly copy could not be made", e));
+  r.bytes = total(await sizeNow());
   return r;
+}
+/** Two records of one company: each page's history comes from the one that has it, the survivor's own first. Done twice, it adds nothing. */
+async function join(here: Shard, n: string, id: string, c: CoPast): Promise<void> {
+  const at = shardOf(id);
+  const there = at === n ? here : await readShard(at);
+  const mine = there.cos.get(id) ?? noPast();
+  const kinds = new Set(Object.keys(mine.looks));
+  const facts = [...c.facts].filter(([k, f]) => !kinds.has(f.k) && !mine.facts.has(k));
+  const looks = { ...c.looks, ...mine.looks };
+  // The looks last: a line a stop cut short is written again the next day.
+  if (at !== n) return fs.appendFile(file(at, "log"), `\n${[...facts.map(([k, f]) => JSON.stringify([id, k, f])), JSON.stringify([id, "@", looks])].join("\n")}\n`, { mode: 0o600 });
+  for (const [k, f] of facts) mine.facts.set(k, f);
+  mine.looks = looks;
+  here.cos.set(id, mine);
 }
 async function copyWeekly(nowMs: number): Promise<void> {
   const to = path.join(pastSafeDir(), COPY);
   const was = await fs.stat(to).catch(() => null);
   if (was && nowMs - was.mtimeMs < COPY_EVERY) return;
-  if (!(await roomLeft())) return;
   const parts: Buffer[] = [];
   // A gzip file may be many, one after another.
   for (const n of names) {
     const rows = [...(await inLane(() => readShard(n))).cos].flatMap(([id, c]) => linesOf(id, c));
     if (rows.length) parts.push(await gzip(`${rows.join("\n")}\n`));
   }
+  // Its own size decides, beside the free space: until it takes the old one's place both are on the disk.
+  const all = Buffer.concat(parts);
+  const n = await sizeNow();
+  if (total(n) - n.copy + all.length > PAST_DISK_MAX_MB * MB || (await freeBytes(DATA_DIR)) - all.length < RESERVE_MB * MB) return say("no room for this week's copy");
   await fs.mkdir(pastSafeDir(), { recursive: true, mode: 0o700 });
-  await whole(to, Buffer.concat(parts));
+  await whole(to, all);
 }
 /** Since the start. Counts only. */
-export const pastStatus = () => ({ on: historyOn(), bytes: st.bytes, ...st.counts });
+export const pastStatus = () => ({ on: historyOn(), bytes: st.bytes && total(st.bytes), ...st.counts });
 export const hasPast = pastThere;
 /** Tests: read the folder afresh. */
 export const forgetPast = () => ((st.ready = null), (st.bytes = null));

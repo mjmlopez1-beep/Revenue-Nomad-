@@ -111,7 +111,7 @@ import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type Postin
 import { nearFirst, putFirst } from "./picks/near";
 import { DISCOVER_PER_RUN_WIDE, GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { jobKey } from "./past/facts";
-import { pageLooks, seatLook } from "./past/looks";
+import { namesOf as leaderNames, pageLooks, seatLook } from "./past/looks";
 import { dropJobs, noteLooks } from "./past/store";
 import { historyOn, type Look } from "./past/types";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
@@ -20048,7 +20048,7 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
       const at = new Date(now).toISOString();
       const ids = hostsOnFile(seedD, d);
       looks.length = never.length = 0;
-      if (historyOn()) for (const [x, jobs] of roles) if (ids.has(x)) looks.push({ id: ids.get(x)!, day: at, k: "job", jobs, known: Object.fromEntries((readOf(d.careerRoles?.[ids.get(x)!])?.roles ?? []).map((r) => [jobKey(r.t, r.u), r.s])) });
+      if (historyOn()) for (const [x, jobs] of roles) if (ids.has(x)) looks.push({ id: ids.get(x)!, day: at, names: d.leaders?.[ids.get(x)!] ? leaderNames(d.leaders[ids.get(x)!]) : [], k: "job", jobs, known: Object.fromEntries((readOf(d.careerRoles?.[ids.get(x)!])?.roles ?? []).map((r) => [jobKey(r.t, r.u), r.s])) });
       for (const x of notTheirs.keys()) if (ids.has(x)) never.push(ids.get(x)!);
       const g = notTheirs.size ? readGraph(seedD, d) : null;
       const ats = (d.scan.ats ??= {});
@@ -21098,7 +21098,8 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
     }
   }, { graph: true });
   // The menu, the software and the plans those pages showed, in the dated history (lib/past), once the state has the read.
-  await noteLooks(outcomes.flatMap((o, i) => (saved[i] === undefined ? [] : pageLooks(o.companyId, day, o.past))));
+  const led = (await loadState()).leaders ?? {};
+  await noteLooks(outcomes.flatMap((o, i) => (saved[i] === undefined ? [] : pageLooks(o.companyId, day, o.past, led[o.companyId] ? leaderNames(led[o.companyId]) : []))));
   return saved;
 }
 
@@ -22327,7 +22328,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           // Seats by title and place only (lib/past): the names are compared there and not kept.
           const seats = seatLook(now, o, prev, !!prev && sameReader && leadersReadOk(prev) && !!prev.team && teamEvidence(prev));
           if (seats) looks.push(seats);
-          looks.push(...pageLooks(o.companyId, now, o.past));
+          looks.push(...pageLooks(o.companyId, now, o.past, [...leaderNames(o), ...(prev ? leaderNames(prev) : [])]));
         }
         // A leader on file is gone: only when the last read and this one both read the site (a failure keeps what was on
         // file), the leader was read on a team page, and that same page was read again and showed people without them.
