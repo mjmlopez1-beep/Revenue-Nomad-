@@ -16,7 +16,7 @@ import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { coverGoogle, googleLine, googleNo } from "../policy/agree";
 import { forgetNames } from "../policy/names";
-import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, moneyClientsKey, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
 import { growOf } from "../growCore";
 import { functionOf, siteKey } from "../tableFields";
@@ -894,7 +894,7 @@ export function* companiesSteps(seed: Seed, s: State, n: MemberNetwork | undefin
   // for the member's CRYSTAL_KEEP_MS window (lib/radar/bucket.ts), as their Crystal Ball days are. Read it, never change it.
   if (!isCommittedState(s)) return yield* timedSteps("google.companies", companiesNow(seed, s, n, nowMs, m));
   const memo = companiesMemoOf(seed, s);
-  const k = `${noOf(n)}:${m ? noOf(m) : ""}`;
+  const k = listKey(s, n, m);
   if (!m) {
     let anon = memo.by.get(k);
     if (!anon) memo.by.set(k, (anon = { b: 0, list: yield* timedSteps("google.companies", companiesNow(seed, s, n, nowMs)) }));
@@ -914,9 +914,11 @@ export function* companiesSteps(seed: Seed, s: State, n: MemberNetwork | undefin
 /** The member's company list when it is already kept for this state, else null: nothing is worked out. */
 export function companiesKept(seed: Seed, s: State, n: MemberNetwork, nowMs: number, m: Member): CompaniesList | null {
   if (!isCommittedState(s)) return null;
-  const kept = companiesMemoOf(seed, s).by.get(`${noOf(n)}:${noOf(m)}`);
+  const kept = companiesMemoOf(seed, s).by.get(listKey(s, n, m));
   return kept && kept.b === crystalBucket(m.id, nowMs) ? kept.list : null;
 }
+/** By the network and the member as they stand, and who their clients in Money are (moneyClientsKey, asked beside googleBlind). */
+const listKey = (s: State, n: MemberNetwork, m?: Member): string => `${noOf(n)}:${m ? `${noOf(m)}:${moneyClientsKey(s, m.id)}` : ""}`;
 type CompaniesList = (NetCompanyView & { internal: string })[];
 type CompaniesMemo = { seed: Seed; /** By the network and the member as they stand (noOf): a sync makes a new one, and the old goes last. */ by: Room<{ b: number; list: CompaniesList }> };
 const companiesMemo = new WeakMap<State, CompaniesMemo>();

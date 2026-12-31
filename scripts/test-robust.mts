@@ -899,7 +899,7 @@ console.log("\nThe API's routes");
     // The background worker (lib/worker, RN_WORKER=1): calls between the web process and the worker in one container, signed with the key start.mjs makes at each start; 404 unless the worker is on.
     "api/internal/worker",
     // A company's logo by its public id, as image bytes (lib/logo.ts): public on purpose, it names nothing.
-    "api/logo/[id]",
+    "api/logo/[id]", "api/logo/site/[host]",
     // A service's icon by its fixed key, read from that service's own site (lib/serviceIcon.ts): public on purpose, an allowlist of services only.
     "api/logo/svc/[key]",
     "api/mcp",

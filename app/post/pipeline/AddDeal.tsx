@@ -15,7 +15,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFormEnd, useKept } from "../../ui/keepForm";
-import { LINE, STAGE_WORDS, pitchesFor, type MoveStage } from "@/lib/pipeline";
+import { LINE, STAGE_WORDS, pitchesFor, type MoveStage, type PipelineRec } from "@/lib/pipeline";
 import type { Benchmarks, CompanyRec } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { CompanyLogo, IconX, LockedName, useToast } from "../../ui/shared";
@@ -26,7 +26,8 @@ import { hostOf } from "@/lib/companyDirectory";
 import { useUi } from "../ui";
 import { icpEmpty, icpMatch, shown, type CoInfo } from "../model";
 import { useApp } from "../shell/pages";
-import { pipelineAct } from "../pipelineStore";
+import { pipelineAct, pipelineNow } from "../pipelineStore";
+import { AddTerms, noTerms, termsOf, type TermsDraft } from "../ui3/work/pipeline/new/AddTerms";
 import { ADD_DEAL_SAY, VALUE_SHAPE, dealCompany, dealValue, money } from "./model";
 
 /**
@@ -48,7 +49,7 @@ export function benchHint(b: Benchmarks | undefined, fn: string | null, i: CoInf
     if (m?.p25 && m.p75) return `Members charge ${money(m.p25)} to ${money(m.p75)} a month for ${fn}${size}.`;
   }
   const med = at?.monthly.median ?? all?.monthly.median;
-  return med ? `The median for ${fn} is ${money(med)} a month.` : null;
+  return med ? `The typical rate for ${fn} is ${money(med)} a month.` : null;
 }
 
 const STARTS: MoveStage[] = [...LINE] as MoveStage[];
@@ -56,7 +57,7 @@ const STARTS: MoveStage[] = [...LINE] as MoveStage[];
 
 /* ---------- Add a deal ---------- */
 
-export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /** The stage it opens on: Proposal from Money. */ start?: MoveStage; /** The new Pipeline: the other way to add one, over the form. */ top?: ReactNode; onClose: () => void; onAdded: (companyId: string) => void; stageAt: Map<string, string> }) {
+export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today, said }: { /** The new Pipeline: a deal at Proposal says what was proposed, from this day on. */ today?: string; /** The page says what came of it itself. */ said?: (message: string, name: string, deal: PipelineRec | undefined) => void; /** The stage it opens on: Proposal from Money. */ start?: MoveStage; /** The new Pipeline: the other way to add one, over the form. */ top?: ReactNode; onClose: () => void; onAdded: (companyId: string) => void; stageAt: Map<string, string> }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -72,7 +73,10 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
   const [other, setOther] = useKept("deal", "other", "");
   const [val, setVal] = useKept("deal", "val", "");
   const [stage, setStage] = useKept<MoveStage>("deal", "stage", start);
+  const [terms, setTerms] = useKept<TermsDraft>("deal", "terms", noTerms);
   useFormEnd("deal");
+  /** Asked with the rest: in the pipeline already, it has its own. */
+  const proposed = !!today && stage === "proposal" && !(co && picked && "id" in picked && stageAt.has(picked.id));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   /** The value box's own error, said under it (the server's answer about the value lands here too). */
@@ -125,7 +129,9 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
     if (looking) return setErr("Merlin is looking that company up.");
     if (lockedRec) return setErr(ADD_DEAL_SAY.locked);
     if (!picked) return setErr(ADD_DEAL_SAY.none);
-    const v = dealValue(val);
+    const sent = proposed ? termsOf(terms, today!) : null;
+    if (sent && "say" in sent) return setErr(sent.say);
+    const v = proposed ? null : dealValue(val);
     if (v === false) return (setValErr(VALUE_SHAPE), setErr(ADD_DEAL_SAY.value));
     setBusy(true);
     setErr(null);
@@ -138,18 +144,32 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
       if (!id) return (setBusy(false), setErr(a.ok ? "Merlin couldn't add that company. Check its name, then try again." : a.message));
       setPicked({ id, name: picked.name });
     }
-    const r = await pipelineAct({ type: "pipeline.deal", companyId: id!, stage, value: v, pitch: pitchNow || null } as never);
+    const r = await pipelineAct({ type: "pipeline.deal", companyId: id!, stage, value: v, pitch: pitchNow || null, ...(sent && "terms" in sent ? { terms: sent.terms } : {}) } as never);
     setBusy(false);
     if (!r.ok) return /value|worth|number|month/i.test(r.message) ? (setValErr(r.message), setErr(ADD_DEAL_SAY.value)) : setErr(r.message);
-    toast(r.message);
+    if (said) said(r.message, picked.name, pipelineNow()?.entries.find((e) => e.company === id && e.stage !== "lost"));
+    else toast(r.message);
     onAdded(id!);
   };
+  const where = (
+    <>
+      <span className="pl2-lab" id="pl2-stage-l">
+        Stage
+      </span>
+      <div className="pl2-radios" role="radiogroup" aria-labelledby="pl2-stage-l">
+        {STARTS.map((s) => (
+          <button key={s} type="button" role="radio" aria-checked={stage === s} className={stage === s ? "on" : ""} onClick={() => setStage(s)}>
+            {STAGE_WORDS[s]}
+          </button>
+        ))}
+      </div>
+    </>
+  );
   return (
     <aside className="pl2-drawer" aria-label="Add a deal">
       <div className="pl2-dr-head">
         <span className="pl2-dr-t">
           <strong>Add a deal</strong>
-          <span className="pl2-dr-sub">Any company you are trying to win</span>
         </span>
         <button type="button" className="pl2-x" aria-label="Close" onClick={onClose}>
           <IconX size={16} />
@@ -176,79 +196,76 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
             <CompanyLogo name="" domain={null} hidden seed={lockedRec.id} />
             <span>
               <strong>{lockedRec.name}</strong>
-              <span className="pl2-sub">On Merlin, still locked for you</span>
+              <span className="pl2-sub">Locked</span>
             </span>
             <button type="button" className="pl2-open" onClick={() => void openFound(lockedRec)}>
               Open · {lockedRec.empty || (ui.me.proOpens && ui.me.proOpens.left > 0) ? "free" : `${COMPANY_PRICE} credits`}
             </button>
           </span>
         )}
-        {!co && <span className="pl2-small">A name or a website, in any form. A company Merlin doesn&apos;t have yet is added with the deal.</span>}
+        {/* The stage says what to ask next: the price and the dates of a proposal, or what it may be worth. */}
+        {today && where}
+        {proposed && <AddTerms v={terms} put={(p) => (setTerms((d) => ({ ...d, ...p })), setErr(null))} today={today!} />}
         <span className="pl2-lab" id="pl2-seat-l">
-          Seat you are pitching
+          Role
         </span>
         <div className="pl2-radios" role="radiogroup" aria-labelledby="pl2-seat-l">
           {[...pitches, "other"].map((p) => (
             <button key={p} type="button" role="radio" aria-checked={pitch === p} className={pitch === p ? "on" : ""} onClick={() => setPitch(p)}>
-              {p === "other" ? "Another seat" : p}
+              {p === "other" ? "Another role" : p}
             </button>
           ))}
         </div>
-        {pitch === "other" && <input className="pl2-in" aria-label="The seat you are pitching" maxLength={60} value={other} placeholder="Fractional VP Sales" onChange={(e) => setOther(e.target.value)} />}
-        <label className="pl2-lab" htmlFor="pl2-aval">
-          Value a month, in dollars
-        </label>
-        <span className="pl2-money">
-          <span aria-hidden>$</span>
-          <input
-            id="pl2-aval"
-            className="pl2-in"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9,]*"
-            autoComplete="off"
-            value={val}
-            placeholder="9,000"
-            maxLength={9}
-            aria-invalid={!!valErr}
-            aria-describedby={valErr ? "pl2-aval-err" : undefined}
-            onChange={(e) => {
-              setVal(e.target.value);
-              setValErr(null);
-            }}
-            onBlur={() => setValErr(dealValue(val) === false ? VALUE_SHAPE : null)}
-          />
-        </span>
-        {valErr && (
-          <span className="pl2-err" role="alert" id="pl2-aval-err">
-            {valErr}
-          </span>
+        {pitch === "other" && <input className="pl2-in" aria-label="Role" maxLength={60} value={other} placeholder="Fractional VP Sales" onChange={(e) => setOther(e.target.value)} />}
+        {!proposed && (
+          <>
+            <label className="pl2-lab" htmlFor="pl2-aval">
+              Monthly price
+            </label>
+            <span className="pl2-money">
+              <span aria-hidden>$</span>
+              <input
+                id="pl2-aval"
+                className="pl2-in"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9,]*"
+                autoComplete="off"
+                value={val}
+                placeholder="9,000"
+                maxLength={9}
+                aria-invalid={!!valErr}
+                aria-describedby={valErr ? "pl2-aval-err" : undefined}
+                onChange={(e) => {
+                  setVal(e.target.value);
+                  setValErr(null);
+                }}
+                onBlur={() => setValErr(dealValue(val) === false ? VALUE_SHAPE : null)}
+              />
+            </span>
+            {valErr && (
+              <span className="pl2-err" role="alert" id="pl2-aval-err">
+                {valErr}
+              </span>
+            )}
+            <span className="pl2-small">
+              {hint ?? "Optional."}{" "}
+              <button type="button" className="mv-link" onClick={() => c.openPage("rates")}>
+                Rate benchmarks
+              </button>
+            </span>
+          </>
         )}
-        <span className="pl2-small">
-          {hint ?? "What you expect it to be worth a month. You can skip this."}{" "}
-          <button type="button" className="mv-link" onClick={() => c.openPage("rates")}>
-            Rate benchmarks
-          </button>
-        </span>
-        <span className="pl2-lab" id="pl2-stage-l">
-          Start it in
-        </span>
-        <div className="pl2-radios" role="radiogroup" aria-labelledby="pl2-stage-l">
-          {STARTS.map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={stage === s} className={stage === s ? "on" : ""} onClick={() => setStage(s)}>
-              {STAGE_WORDS[s]}
-            </button>
-          ))}
-        </div>
+        {!today && where}
         {err && (
           <span className="pl2-err" role="alert" id="pl2-aco-err">
             {err}
           </span>
         )}
         <div className="pl2-dr-foot">
-          <span className="pl2-small pl2-grow">Adding a deal never spends a credit.</span>
+          <span className="pl2-small pl2-grow">Adding a deal is free.</span>
           <button type="button" className="pl2-big pl2-pine" disabled={busy} aria-busy={busy} onClick={() => void go()}>
-            Add the deal
+            Add deal
           </button>
         </div>
       </div>
@@ -259,11 +276,11 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach" }: { /
 /* ---------- Add from a list ---------- */
 
 type ListKey = "opened" | "icp" | "follow";
-const LIST_WORDS: Record<ListKey, string> = { opened: "Open to you", icp: "Your ideal client", follow: "You follow" };
+const LIST_WORDS: Record<ListKey, string> = { opened: "Open to you", icp: "Your ideal client", follow: "Following" };
 /** Rows a list shows at once. */
 const LIST_ROWS = 8;
 
-export function AddFromList({ first, title = "Add from a list", top, inPipeline, onClose, onAdded }: { first: boolean; title?: string; /** The new Pipeline: the other way to add one, over the lists. */ top?: ReactNode; inPipeline: Set<string>; onClose: () => void; onAdded: (companyId: string) => void }) {
+export function AddFromList({ first, title = "Pick from your list", top, inPipeline, onClose, onAdded }: { first: boolean; title?: string; /** The new Pipeline: the other way to add one, over the lists. */ top?: ReactNode; inPipeline: Set<string>; onClose: () => void; onAdded: (companyId: string) => void }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -305,7 +322,6 @@ export function AddFromList({ first, title = "Add from a list", top, inPipeline,
       <div className="pl2-dr-head">
         <span className="pl2-dr-t">
           <strong>{title}</strong>
-          <span className="pl2-dr-sub">Companies on your lists, not in your pipeline yet</span>
         </span>
         <button type="button" className="pl2-x" aria-label="Close" onClick={onClose}>
           <IconX size={16} />
@@ -313,7 +329,6 @@ export function AddFromList({ first, title = "Add from a list", top, inPipeline,
       </div>
       <div className="pl2-dr-body">
         {top}
-        <span className="pl2-small">Each one goes in your pipeline, free when you can see it. Add a value a month on its card when you know it.</span>
         {lists.length > 0 ? (
           <>
             <div className="pl2-radios" role="tablist" aria-label="Your lists">
@@ -350,17 +365,12 @@ export function AddFromList({ first, title = "Add from a list", top, inPipeline,
             {(cur?.rows.length ?? 0) > LIST_ROWS && <span className="pl2-small">And {cur!.rows.length - LIST_ROWS} more on the list.</span>}
           </>
         ) : (
-          <p className="pl2-none">Nothing on your lists yet. Open a company on Companies or Crystal Ball, or follow one, and it shows here.</p>
+          <p className="pl2-none">No companies yet. Open or follow one to see it here.</p>
         )}
-        <div className="pl2-costnote">
-          {freeOpen
-            ? `A company you can see adds free. A locked one opens first: free on your plan today, ${ui.me.proOpens!.of - ui.me.proOpens!.left} of ${ui.me.proOpens!.of} opens used. After that a company costs ${COMPANY_PRICE} credits.`
-            : `A company you can see adds free. A locked one costs ${COMPANY_PRICE} credits to open, and Merlin asks before it spends.`}
-        </div>
         {saved.length > 0 && (
           <section className="pl2-sec" aria-label="Your saved lists">
             <h3>Your saved lists</h3>
-            <span className="pl2-small">Open one, tick the companies you want, and use Add to targets.</span>
+            <span className="pl2-small">Open a list to add companies from it.</span>
             <span className="pl2-acts">
               {saved.slice(0, 6).map((v) => (
                 <button key={v.id} type="button" className="pl2-mini" onClick={() => c.table.openView(v)}>

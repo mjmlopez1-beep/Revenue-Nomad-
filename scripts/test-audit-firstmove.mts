@@ -124,7 +124,7 @@ async function main() {
   const card = src("app/post/ui3/PersonCard.tsx");
   // Owner 2026-12-05: "Instead of earn 1 credit it should just show +1 credit". The words name the action; the coin
   // (data-earn from earnMark, set from the amount) reads +1 credit; the accessible name says "plus 1 credit".
-  check("the person card: Add it, with the +1 credit coin from the amount (no 'earn' on the button, no '· +1')", /earnMark\(earnAmt\(s\.earn, s\.field, ui\.me\), `Add \$\{first/.test(card) && /^\s*Add it$/m.test(card) && !/EARN_WORDS/.test(card) && !/· \+1/.test(card.replace(/\/\*\*[\s\S]*?\*\//g, "")));
+  check("the person card: + Add it, with +1 from the amount (no 'earn' on the button, no '· +1')", /earnMark\(earnAmt\(s\.earn, s\.field, ui\.me\), `Add \$\{first/.test(card) && /^\s*\+ Add it$/m.test(card) && !/EARN_WORDS/.test(card) && !/· \+1/.test(card.replace(/\/\*\*[\s\S]*?\*\//g, "")));
   const ui3 = ["app/post/ui3/CompanyPeople.tsx", "app/post/ui3/Company.tsx", "app/post/rates/RatesPage.tsx", "app/post/Charge.tsx", "app/post/Benchmarks.tsx", "app/post/company/sections/WayIn.tsx"];
   const plus = ui3.filter((f) => /[">]\s*\+1 credit|· \+1 credit|Enrich \+1/.test(src(f)));
   check("no earning button reads '+1 credit' on the company page, rates or benchmarks", plus.length === 0, plus);

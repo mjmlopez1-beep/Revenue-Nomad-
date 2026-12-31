@@ -1,7 +1,7 @@
 "use client";
 
 import { CreditButton } from "../CreditButton";
-import { dealOf, pastTarget } from "../ui3/dealState";
+import { clientOf, dealOf, pastTarget } from "../ui3/dealState";
 import { NextStepSheet } from "../ui3/NextStep";
 import { useRecord } from "../ui3/recordStore";
 import { knownPartWords, peopleWords } from "@/lib/countRules";
@@ -471,7 +471,7 @@ export function PeoplePage() {
         known={whoRow.k}
         onClose={() => setWho(null)}
         stage={stageOf.get(whoRow.i.c.id) ?? null}
-        onAddPipeline={() => void toPipeline([whoRow])}
+        onAddPipeline={clientOf(c.me, whoRow.i.c.id) ? undefined : () => void toPipeline([whoRow])}
         onPipeline={() => c.openPage("pipeline")}
         onDraft={!whoRow.own && whoRow.p && shownPerson(whoRow.p) ? () => (setWho(null), setNotes([whoRow])) : undefined}
         onConnect={!hasSources ? () => (setWho(null), openStep()) : undefined}

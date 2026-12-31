@@ -364,7 +364,7 @@ async function walk(br: any, BASE: string, w: number) {
         check(T(`rule 3, ${stage}: Pipeline's card says "${label}" too`), mine.includes(label), mine);
       }
       const page = await text(p);
-      check(T("won: the page says client, never target or prospect"), !/In your targets|Add to targets|Why now/.test(page) && /is your client/.test(page), page.slice(0, 400));
+      check(T("won: the page says client, never target or prospect"), !/In your targets|Add to targets|Why now/.test(page) && /(is|has been) your client/.test(page), page.slice(0, 400));
       check(T("won: they are a client, said once, and the deal's own person is on the list"), (page.match(/your client/gi) ?? []).length === 2 && /Rhea Stone/.test(await text(p, "[data-co-people]")) && !/Nobody is on file/.test(page), [page.match(/your client/gi)?.length, await text(p, "[data-co-people]")]);
       await go(p, PAGE.warm);
       await p.locator("[data-path-row]").first().waitFor().catch(() => {});

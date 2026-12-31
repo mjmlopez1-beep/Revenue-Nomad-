@@ -133,7 +133,7 @@ export function practicePlan(seed: Seed, s: State, memberId: string, o: { proven
 
   // Their clients: every seat of theirs (by link, by person key, and the seats their name resolves to), their wins and cases.
   const clients = new Set<string>();
-  const companyIds = new Set<string>([...T.memberSeatCompanyIds(seed, s, memberId), ...T.memberOwnCompanyIds(seed, s, memberId)]);
+  const companyIds = new Set<string>([...T.memberSeatCompanyIds(seed, s, memberId), ...T.memberOwnCompanyIds(seed, s, memberId, false)]);
   for (const id of seats) {
     const e = g.engagements.get(id);
     if (e) companyIds.add(e.companyId);

@@ -697,7 +697,7 @@ export function DealWorth({ deal }: { deal: PipelineRec }) {
             <input className="input" inputMode="numeric" autoComplete="off" value={val} placeholder="9000" onChange={(e) => setVal(e.target.value)} />
           </label>
           <label className="co-worth-l">
-            <span>Seat you are pitching</span>
+            <span>Role</span>
             <input className="input" autoComplete="off" maxLength={60} value={pitch} placeholder="Fractional VP Sales" onChange={(e) => setPitch(e.target.value)} />
           </label>
           <span className="co-worth-acts">

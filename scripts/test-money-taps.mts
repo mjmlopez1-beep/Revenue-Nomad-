@@ -46,7 +46,7 @@ const NORWOOD = { op: "addClient", name: N, term: { amount: "$4,000", notice: 30
   const going = ok(was, { op: "leaving", client: c, day: "2027-02-13" });
   check("they are leaving: $8,000, all of it committed", best(going) === 8_000 && committed(going) === 8_000, [best(going), committed(going)]);
   check("...committed to their last day, not to the end of February", view(going, N).committedTo?.day === "2027-02-13", view(going, N).committedTo);
-  check("They are staying: the page is just what it was", shown(ok(going, { op: "leaving", client: c, day: null })) === shown(was));
+  check("They're staying: the page is just what it was", shown(ok(going, { op: "leaving", client: c, day: null })) === shown(was));
   // January to June: six months.
   const later = ok(going, { op: "leaving", client: c, day: "2027-06-30" });
   check("Change the last day: to June 30, $24,000", best(later) === 24_000 && view(later, N).leaving?.day === "2027-06-30", [best(later), view(later, N).leaving]);
@@ -122,8 +122,8 @@ const NORWOOD = { op: "addClient", name: N, term: { amount: "$4,000", notice: 30
       if (!again.ok || shown(again.source) !== was) wrong.form.push([again.say, term]);
     }
   }
-  check(`${clients} clients of every kind: a last day, then They are staying, is the page as it was`, !wrong.stay.length, [wrong.stay.length, wrong.stay[0]]);
-  check("...a pause, then Yes, back on: the same", !wrong.pause.length, [wrong.pause.length, wrong.pause[0]]);
+  check(`${clients} clients of every kind: a last day, then They're staying, is the page as it was`, !wrong.stay.length, [wrong.stay.length, wrong.stay[0]]);
+  check("...a pause, then Yes, it did: the same", !wrong.pause.length, [wrong.pause.length, wrong.pause[0]]);
   check(`...and ${forms} forms saved just as they open change nothing`, !wrong.form.length, [wrong.form.length, wrong.form[0]]);
 }
 
@@ -263,7 +263,7 @@ const NORWOOD = { op: "addClient", name: N, term: { amount: "$4,000", notice: 30
   // $4,000 locked in for two years, and a goal of $4,000: at the goal, never "short".
   const src = ok(ok(start("2027-01-04"), { op: "addClient", name: N, term: { amount: 4000, start: "2026-06-01", until: "2028-12-31", then: "ends" } }), { op: "setGoal", amount: 4000 });
   const p = moneyPage(src);
-  check("a month that is exactly the goal is at the goal", p.head.title === "You are past your goal all 12 months." && p.goal.gap === null, [p.head.title, p.head.line, p.goal.gap]);
+  check("a month that is exactly the goal is at the goal", p.head.title === "You're past your goal all 12 months." && p.goal.gap === null, [p.head.title, p.head.line, p.goal.gap]);
   // $30,000 a quarter is $10,000 of each month, and the list says it as the client pays it.
   const q = ok(start("2027-01-04"), { op: "addClient", name: "Dunmere Freight", term: { amount: 30000, every: 3, next: "2027-01-01", notice: 30 } });
   check("$30,000 a quarter: said as a quarter, and $10,000 of each month", view(q, "Dunmere Freight").pays === "$30,000 a quarter" && view(q, "Dunmere Freight").cents === 1_000_000 && moneyPage(q).months[1].best === 1_000_000, [view(q, "Dunmere Freight").pays, view(q, "Dunmere Freight").cents, moneyPage(q).months[1].best]);
@@ -291,7 +291,7 @@ const NORWOOD = { op: "addClient", name: N, term: { amount: "$4,000", notice: 30
   check("a renewal is brought up weeks ahead of the last day to opt out, not days", seen("2027-01-15") && seen("2027-02-20"), [seen("2026-12-15"), seen("2027-01-15"), seen("2027-02-20")]);
   // On pause to the end of April, then nothing: in May Merlin asks whether work is back on.
   const rest = ok(src, { op: "pause", client: c, from: "2027-03", to: "2027-04" });
-  check("a pause that is over is asked about", moneyPage(on(rest, "2027-05-03")).moves.concat(moneyPage(on(rest, "2027-05-03")).more?.moves ?? []).some((m: Any) => m.client === c && /back on/i.test(m.title)), moneyPage(on(rest, "2027-05-03")).moves.map((m: Any) => m.title));
+  check("a pause that is over is asked about", moneyPage(on(rest, "2027-05-03")).moves.concat(moneyPage(on(rest, "2027-05-03")).more?.moves ?? []).some((m: Any) => m.client === c && /start again/i.test(m.title)), moneyPage(on(rest, "2027-05-03")).moves.map((m: Any) => m.title));
 }
 
 /* ---------- 10. what will you ask for ---------- */
@@ -357,12 +357,12 @@ const NORWOOD = { op: "addClient", name: N, term: { amount: "$4,000", notice: 30
     check(`${name}: refused in words`, !r.ok && r.say === want, r.ok ? "it was taken" : r.say);
   };
   refused("a client renamed to 121 letters", one([pay]), { op: "rename", client: "c1", name: "K".repeat(121) }, "Type a shorter name, up to 120 letters.");
-  refused("a 25th price change, by a new price", one([{ ...pay, steps: Array.from({ length: 24 }, (_, i) => ({ from: `${month(i)}-01`, cents: 500_000 + i })) }]), { op: "newPrice", client: "c1", amount: 9000, from: month(30) }, "Merlin keeps up to 24 price changes for one agreement.");
+  refused("a 25th price change, by a new price", one([{ ...pay, steps: Array.from({ length: 24 }, (_, i) => ({ from: `${month(i)}-01`, cents: 500_000 + i })) }]), { op: "newPrice", client: "c1", amount: 9000, from: month(30) }, "Merlin keeps up to 24 price changes for one contract.");
   const goal = tap(one([pay]), { op: "setGoal", amount: 20_000, steps: Array.from({ length: 40 }, (_, i) => ({ from: month(i), amount: 21_000 + i })) });
   check("a goal with 40 later steps: refused", !goal.ok, goal.ok ? goal.source.goal.length : goal.say);
   const full = Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, kind: "project", cents: 100_000 + i, until: "2027-03-31" }));
-  refused("a 41st agreement, by They signed", { ...one(full), deals: [{ id: "d1", name: "Norwood Dental", cents: 500_000, start: "2027-02", months: 6 }] }, { op: "wonTerms", deal: "d1", signed: true }, "Merlin keeps up to 40 agreements for one client.");
-  refused("a 41st agreement, by a SOW", one(full, { drafts: [{ id: "dr1", at: "2027-01-04T12:00:00.000Z", from: "sow", name: "Norwood Dental", clientId: "c1", term: { kind: "retainer", cents: 500_000, start: "2027-02-01", notice: 30 }, rows: [], asks: [] }] }), { op: "keepDraft", id: "dr1" }, "Merlin keeps up to 40 agreements for one client.");
+  refused("a 41st agreement, by They signed", { ...one(full), deals: [{ id: "d1", name: "Norwood Dental", cents: 500_000, start: "2027-02", months: 6 }] }, { op: "wonTerms", deal: "d1", signed: true }, "Merlin keeps up to 40 contracts for one client.");
+  refused("a 41st agreement, by a SOW", one(full, { drafts: [{ id: "dr1", at: "2027-01-04T12:00:00.000Z", from: "sow", name: "Norwood Dental", clientId: "c1", term: { kind: "retainer", cents: 500_000, start: "2027-02-01", notice: 30 }, rows: [], asks: [] }] }), { op: "keepDraft", id: "dr1" }, "Merlin keeps up to 40 contracts for one client.");
 }
 
 /* ---------- 15. pay by the quarter beside a contract that ends inside one, and a first bill after the first day ---------- */

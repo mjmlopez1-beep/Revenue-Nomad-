@@ -176,8 +176,8 @@ export function dealNext(f: NextFacts): DealNext {
       // Signed by the client while the page it is signed on is "Coming soon": the line says whose turn it is, and no button leads there.
       return { key: "check", title: f.paper?.mine ? PAPER[f.paper.kind].sign : `Check in on your ${f.paper?.kind ?? "proposal"}`, button: "Follow up", plain: "Check in" };
     case "won":
-      if (f.seat) return { key: "client", title: "Your seat here is confirmed", button: "Open the deal", plain: null };
-      return { key: "seat", title: f.terms ? "Add it as your seat" : "Add the terms and your seat", button: "Open the deal", plain: "Add it as your seat" };
+      if (f.seat) return { key: "client", title: "Your role here is confirmed", button: "Open the deal", plain: null };
+      return { key: "seat", title: f.terms ? "Add your role" : "Add the terms and your role", button: "Open the deal", plain: "Add your role" };
     case "lost":
       return { key: "closed", title: "You can reopen this deal any time", button: "Open the deal", plain: null };
     case "notnow":
@@ -338,7 +338,7 @@ export function stepCard(f: NextFacts, co: string | null, o: { own?: boolean; on
     case "sign":
       return { title: f.paper!.kind === "contract" ? `Sign your contract${own ? "" : ` with ${name}`}.` : `Countersign your proposal${own ? "" : ` to ${name}`}.`, button: n.button! };
     case "check":
-      return { title: who || !own ? `Check in with ${who ? `${who}${at}` : name}${on}.` : `Check in on your ${f.paper?.kind ?? "proposal"}${on}.`, button: "Draft check-in" };
+      return { title: who || !own ? `Check in with ${who ? `${who}${at}` : name}${on}.` : `Check in on your ${f.paper?.kind ?? "proposal"}${on}.`, button: "Write a check-in" };
     case "call":
       return { title: own ? `${n.title}.` : `Call with ${who ? `${who}${at}` : name}${o.short ? "" : `, ${f.call!.when}`}.`, button: co ? `Open ${co}` : "Open the company" };
     case "log":
@@ -346,14 +346,14 @@ export function stepCard(f: NextFacts, co: string | null, o: { own?: boolean; on
     case "again":
       return { title: `Set up another call with ${who ? `${who}${at}` : own ? "them" : name}${on}.`, button: "Draft a note" };
     case "signed":
-      return { title: They ? `${They} said yes but has not signed yet.` : "They said yes but have not signed yet.", button: "They signed" };
+      return { title: They ? `${They} said yes but hasn't signed yet.` : "They said yes but haven't signed yet.", button: "They signed" };
     case "moved":
       if (doubted(f)) return { title: own || !co ? "Is this deal still real?" : `Is the ${co} deal still real?`, button: "Still real" };
       return { title: own ? `The start moved to ${f.slipped!.to}.` : `${cap(name)} moved to ${f.slipped!.to}.`, button: "They signed" };
     case "seat":
-      return { title: f.terms ? "Add this client as your seat." : "Add the terms and your seat.", button: f.terms ? "Add your seat" : "Add the terms" };
+      return { title: f.terms ? "Add your role at this client." : "Add the terms and your role.", button: f.terms ? "Add your role" : "Add the terms" };
     case "client":
-      return { title: "Your seat here is confirmed.", button: co ? `Open ${co}` : "Open the company" };
+      return { title: "Your role here is confirmed.", button: co ? `Open ${co}` : "Open the company" };
     case "closed":
       return { title: `${n.title}.`, button: "Reopen" };
     // Whether Merlin can see a reply there or not, the step is the same one: never a question that "Already did it" would seem to answer.

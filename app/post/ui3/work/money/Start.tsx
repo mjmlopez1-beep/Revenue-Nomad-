@@ -7,7 +7,7 @@
  * A client is taken as typed: a name or a website in any form, whether or not the company is on Merlin.
  */
 import { useEffect, useState } from "react";
-import type { ClientView, MoneyOp, Suggestion, TermInput } from "@/lib/moneyTypes";
+import type { ClientView, MoneyOp, Suggestion, TermField, TermInput } from "@/lib/moneyTypes";
 import { ASK, BUILD } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
 import { useToast } from "../../../../ui/shared";
@@ -17,7 +17,7 @@ import { useAppMaybe } from "../../../shell/pages";
 import { Who } from "./Client";
 import { Found } from "./Home";
 import { useMo } from "./nav";
-import { B, Back, Card, ClientField, Instead, Lab, Logo, placeAt, replacesOf, useThere } from "./parts";
+import { B, Back, Card, ClientField, FreshSite, Instead, Lab, Logo, fresh, placeAt, replacesOf, useThere } from "./parts";
 import { SOW_FILES, addFiles, useSow } from "./sowStore";
 import { loadMoney, onList } from "./store";
 import { TermForm } from "./TermForm";
@@ -103,6 +103,9 @@ export function Add({ first }: { first?: boolean }) {
   const { page, tabs, go, back, backTo, act } = useMo();
   const list = page.needPay;
   const one = list[0];
+  /** The one added last, while its website is asked for. */
+  const [named, setNamed] = useState("");
+  const added = named && fresh.has(named) ? [...list.filter((x) => x.client), ...page.clients].find((x) => !x.face.site && x.face.name.toLowerCase() === named) : undefined;
   return (
     <div className="mo-narrow">
       {first ? tabs : <Back to={backTo} onClick={back} />}
@@ -121,7 +124,7 @@ export function Add({ first }: { first?: boolean }) {
                     <b>{s.face.name}</b>
                     {s.line && <small>{s.line}</small>}
                   </span>
-                  <span className="v need">Add pay</span>
+                  <span className="v need">Add price</span>
                 </button>
               </li>
             ))}
@@ -139,9 +142,16 @@ export function Add({ first }: { first?: boolean }) {
           // On the list with pay, or gone: this is their next agreement.
           const had = onList(op);
           if (had && [...page.clients, ...page.past].some((c) => c.id === had && c.pay)) return go({ k: "terms", id: had, term: null });
+          if (!had && !v.website && !v.id) (fresh.add(v.name.toLowerCase()), setNamed(v.name.toLowerCase()));
           void act(op, { quiet: !had });
         }}
       />
+      {added && (
+        <Card label={`Website of ${added.face.name}`}>
+          <h2 className="mo-h2">{added.face.name} is on your list.</h2>
+          <FreshSite f={added.face} client={added.id} />
+        </Card>
+      )}
       {one && (
         <B go full onClick={() => go({ k: "pay", ids: list.map((x) => x.id), n: 0 })}>
           Start with {one.face.short}
@@ -206,7 +216,7 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
               next();
             }}
           >
-            Take off the list
+            Remove
           </button>
         </div>
       )}
@@ -216,7 +226,7 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
 const fromClient = (c: ClientView | undefined): Suggestion | null => (c ? { id: c.id, client: true, from: "list", face: c.face, line: null, term: null, shared: false } : null);
 
 /** One agreement on file, changed; or another one added. */
-export function Terms({ id, term }: { id: string; term: string | null }) {
+export function Terms({ id, term, at }: { id: string; term: string | null; at?: TermField }) {
   const { page, back, backTo, act } = useMo();
   const x = page.clients.find((c) => c.id === id) ?? page.past.find((c) => c.id === id);
   const was = term ? x?.terms.find((t) => t.id === term) : null;
@@ -233,15 +243,17 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
   return (
     <TermForm
       face={x.face}
-      title={was ? `What do you earn from ${x.face.name}?` : "What is the new agreement?"}
+      title={was ? `What do you earn from ${x.face.name}?` : "What's the new contract?"}
       start={was ? was.value : null}
       edit={!!was}
+      at={at}
+      cursor
       started={!was}
       today={page.today}
       back={back}
       backTo={backTo}
       op={(t) => (was ? { op: "setTerm", client: id, term: was.id, set: t } : { op: "addTerm", client: id, set: t, ...(instead && extra && t.kind !== "project" ? { extra: true } : {}) })}
-      save={was ? "Save changes" : "Save agreement"}
+      save={was ? "Save changes" : "Save contract"}
       onSave={(op) => {
         back();
         const other = was && who && (who.name !== x.face.name || (who.website && who.website !== x.face.site));
@@ -255,12 +267,12 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
           <div className="mo-links row center">
             {!renaming && (
               <button type="button" className="mo-link" onClick={() => (setRenaming(true), placeAt())}>
-                Change the company
+                Change company
               </button>
             )}
             {x.terms.length > 1 && (
               <button type="button" className="mo-link" onClick={() => (back(), void act({ op: "dropTerm", client: id, term: was.id }))}>
-                Remove this agreement
+                Remove this contract
               </button>
             )}
           </div>
@@ -288,7 +300,7 @@ export function Ask() {
     const open = say?.open;
     if (open) window.open(open, "_blank", "noopener");
     const ok = await copyText(words);
-    toast(ok ? `Copied. Paste it in ${name}.` : "Copy didn't work. Type the words in yourself.", !ok);
+    toast(ok ? `Copied. Paste it in ${name}.` : "Copy didn't work. Select the text and copy it.", !ok);
   };
   const found = state?.found;
   return (

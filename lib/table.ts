@@ -221,7 +221,8 @@ import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
-import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
+import { lookAt } from "./moneyLook";
+import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, moneyKept, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forAll, inJob, inTurn, runSliced } from "./radar/steps";
@@ -16762,12 +16763,12 @@ export function memberSeatCompanyIds(seed: Seed, s: State, memberId: string): Se
 /**
  * The internal ids of every company that is the member's own work, never offered to them as a prospect: a seat they
  * hold or held (memberSeatCompanyIds: a client now, a past client, a former employer), a deal they won (Pipeline), an
- * Evidence Bank case of theirs (memberClients). Crystal Ball, Act now, today's moves and the connector's find_clients
+ * Evidence Bank case of theirs, a client on their Money list (memberClients). Crystal Ball, Act now, today's moves and the connector's find_clients
  * leave these out (lib/matchRules.ts, owner audit 2026-12-07: a past employer read as the member's top prospect).
  */
-export function memberOwnCompanyIds(seed: Seed, s: State, memberId: string): Set<string> {
+export function memberOwnCompanyIds(seed: Seed, s: State, memberId: string, money = true): Set<string> {
   const out = memberSeatCompanyIds(seed, s, memberId);
-  for (const c of memberClients(seed, s, memberId)) if (c.companyId) out.add(c.companyId);
+  for (const c of memberClients(seed, s, memberId, money)) if (c.companyId) out.add(c.companyId);
   for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.stage === "won") out.add(e.companyId);
   return out;
 }
@@ -16837,9 +16838,32 @@ export async function memberClientIds(token: string | null | undefined): Promise
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return [];
-  return [...new Set(memberClients(seed, s, me.id).map((c) => c.companyId).filter((x): x is string => !!x))];
+  return [...new Set(memberClients(seed, s, me.id, false).map((c) => c.companyId).filter((x): x is string => !!x))];
 }
-function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
+/** The clients on their Money list who have signed and not left, at a company Merlin has. A name read from their Drive has no company here, and stays that way (BookClient.drive). */
+function clientsInMoney(s: State, memberId: string): { companyId: string; money: string; start: string | null }[] {
+  const book = s.money?.[memberId];
+  if (!book || !moneyKept(true)) return [];
+  const today = localDay(Date.now(), zoneOf(s, memberId));
+  return book.clients.flatMap((m) => {
+    if (!m.companyId || m.drive) return [];
+    const look = lookAt(m, today);
+    if (look.over || look.unsigned) return [];
+    const first = m.terms.map((t) => (/^\d{4}-\d{2}/.test(t.start ?? "") ? t.start!.slice(0, 7) : null)).filter((x): x is string => !!x).sort()[0] ?? null;
+    return [{ companyId: m.companyId, money: m.id, start: first && first <= today.slice(0, 7) ? first : null }];
+  });
+}
+/**
+ * All that a member's Crystal Ball, Google companies, ways in and Warm paths take from their Money: who their clients are (memberClients) and
+ * the companies their taps put on Merlin (madeInMoney). What is kept for a member is kept under this, so no other write to Money ends it.
+ */
+export const moneyClientsKey = (s: State, memberId: string): string => {
+  const clients = clientsInMoney(s, memberId);
+  const made = madeInMoney(s, memberId);
+  return clients.length || made.length ? JSON.stringify([clients, made.sort()]) : "";
+};
+/** `money` false: without their Money list, for what the member did not say there to be read from (their ideal client, a job, a match). */
+function memberClients(seed: Seed, s: State, memberId: string, money = true): ClientFacts[] {
   // A state with no records of its own (a profile read on its own): nothing to learn from.
   if (!Array.isArray(s.companies) || !Array.isArray(s.engagements)) return [];
   const g = viewGraph(seed, s);
@@ -16875,6 +16899,16 @@ function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
     const c = g.companies.get(e.companyId);
     if (!c) continue;
     by.set(c.id, { companyId: c.id, name: c.name, current: true, start: month(e.won?.start) ?? month(e.dates.won), end: null, facts: fitFactsOf(c, s) });
+  }
+  // A client on their Money list: theirs now, whatever a seat or an old deal there says.
+  if (money) {
+    for (const { companyId, money: id, start } of clientsInMoney(s, memberId)) {
+      const c = g.companies.get(companyId);
+      if (!c) continue;
+      const had = by.get(c.id);
+      if (!had) by.set(c.id, { companyId: c.id, name: c.name, current: true, start, end: null, facts: fitFactsOf(c, s), money: id, told: { was: null } });
+      else Object.assign(had, { money: id, ...(had.current && had.start ? {} : { told: { was: clientWords(had) }, current: true, end: null, start: had.start ?? start }) });
+    }
   }
   for (const k of s.evidence?.[memberId] ?? []) {
     if (!caseReady(k) || k.review) continue;
@@ -17040,7 +17074,8 @@ function idealFor(seed: Seed, s: State, memberId: string): { stated: Icp | null;
   const prof = s.profiles[memberId] ?? {};
   const clients = memberClients(seed, s, memberId);
   const dropped = prof.icpDropped ?? {};
-  const learned = learnIcp(clients, dropped);
+  // Money says who their clients are, never what their ideal client should be.
+  const learned = learnIcp(memberClients(seed, s, memberId, false), dropped);
   // What the clients have in common is offered (icpSuggestFor), never applied: fit, filters and Crystal Ball read what the
   // member chose, and a learned value joins it only once they say Yes (owner audit, 2026-12-02).
   return { stated: prof.icp ?? null, learned, dropped, icp: idealIcp(prof.icp, null), clients };
@@ -17109,7 +17144,9 @@ function icpSuggestFor(seed: Seed, s: State, me: Member): { companyId: string; k
 export const idealIcpOf = (seed: Seed, s: State, memberId: string): Icp | null => idealFor(seed, s, memberId).icp;
 /** The member's own clients as the pages mark them, by the company's public id. */
 function clientMarks(clients: readonly ClientFacts[]): ClientMark[] {
-  return clients.filter((c) => c.companyId).map((c) => ({ id: pubId(c.companyId!), current: c.current, words: clientWords(c) }));
+  const now = new Date().toISOString().slice(0, 7);
+  // A start still to come is no "since".
+  return clients.filter((c) => c.companyId).map((c) => ({ id: pubId(c.companyId!), current: c.current, words: clientWords(c.current && c.start && c.start > now ? { ...c, start: null } : c), ...(c.money ? { money: c.money } : {}), ...(c.told ? { told: c.told } : {}) }));
 }
 
 /**

@@ -50,15 +50,15 @@ export const Q = {
   later: (name: string): string => `Does ${said(name)} pay more later?`,
   change: (name: string): string => `Does the price for ${said(name)} change later?`,
   start: (name: string): string => `When does work for ${said(name)} start?`,
-  until: (name: string): string => `How long is ${said(name)} locked in?`,
+  until: (name: string): string => `How long is the contract with ${said(name)}?`,
   ends: (name: string): string => `When does the project for ${said(name)} end?`,
-  after: (until: string | null, today: string): string => (until ? ASK.after(until, today) : "What happens after the locked time?"),
+  after: (until: string | null, today: string): string => (until ? ASK.after : "What happens after that?"),
   renews: (name: string): string => `How long does ${said(name)} renew for?`,
   payments: ASK.payments,
   onTop: ASK.onTop,
   first: ASK.first,
   cut: ASK.cut,
-  early: (name: string, until: string | null, today: string): string => (until ? ASK.early(said(name), until, today) : `Can ${said(name)} leave before the locked time ends?`),
+  early: (name: string, until: string | null, today: string): string => (until ? ASK.early(said(name), until, today) : `Can ${said(name)} leave before the contract ends?`),
   notice: (name: string): string => `What notice must ${said(name)} give to opt out?`,
   signed: ASK.signed,
   ended: (name: string): string => `Are you still working with ${said(name)}?`,
@@ -67,8 +67,8 @@ export const FIELD = { name: "Client's name or website", month: "Amount each mon
 
 export const CHOICE = {
   monthly: "Month to month",
-  renews: "Renews",
-  ends: "Ends",
+  renews: "It renews",
+  ends: "It ends",
   months: (n: number): string => `${n} month${n === 1 ? "" : "s"}`,
   weeks: (n: number): string => `${n} weeks`,
   no: "No",
@@ -120,7 +120,7 @@ export function needOf(a: Pick<SowAsk, "k" | "type" | "choices">): string {
   const buttons = a.choices.length > 0;
   if (a.type === "name") return buttons ? "Pick the client first." : "Type the client's name first.";
   if (a.type === "money") return buttons ? "Pick a price first." : "Type the amount first.";
-  if (a.type === "hours") return buttons ? "Pick the hours first." : "Type the hours first.";
+  if (a.type === "hours") return buttons ? "Pick the hours first." : "Add the hours first.";
   if (a.k === "notice") return "Pick a notice first.";
   if (a.k === "kind") return "Pick how they pay first.";
   if (a.k === "renewMonths" || (a.k === "until" && a.choices.some((c) => c.label === CHOICE.monthly))) return "Pick how long first.";
@@ -156,7 +156,7 @@ export const REFUSED: Record<Refusal, string> = {
   type: "Upload the SOW as a PDF or a Word file.",
   broken: "This file did not open. Save it again, then upload the new copy.",
   invoice: "This file is an invoice. Upload the SOW or agreement it is for.",
-  none: "This file has no client or pay in it. Upload the SOW, or type the terms in.",
+  none: "This file has no client or price in it. Upload the SOW, or type the terms in.",
   wait: "That is a lot of files at once. Wait a few minutes, then add the rest.",
   busy: "Merlin is busy right now. Try this file again in a minute.",
   off: "Reading SOWs isn't open yet.",
@@ -178,7 +178,7 @@ const NO_FILE: Record<Refusal, { title: string; line?: string; short: string; ty
   type: { title: "Merlin can't read *.", line: "Pick a PDF or a Word file.", short: "Merlin reads PDF and Word files.", type: true },
   broken: { title: "* did not open.", line: "Save it again and pick the new copy.", short: "This file did not open.", type: true },
   invoice: { title: "* is an invoice.", line: "Pick the SOW or agreement it is for.", short: "This file is an invoice.", type: true },
-  none: { title: "Merlin found no client or pay in *.", line: "Pick the SOW itself.", short: "This file has no client or pay in it.", type: true },
+  none: { title: "Merlin found no client or price in *.", line: "Pick the SOW itself.", short: "This file has no client or price in it.", type: true },
   wait: { title: "That is a lot of files at once.", line: "Wait a few minutes, then add the rest.", short: "Wait a few minutes, then try again." },
   busy: { title: "Merlin is busy right now.", line: "Try this file again in a minute.", short: "Merlin is busy. Try again in a minute." },
   off: { title: REFUSED.off, short: REFUSED.off },

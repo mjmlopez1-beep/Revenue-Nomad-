@@ -1,10 +1,25 @@
 /* The website of a company Merlin has none for (SiteAsk.tsx). */
 .site-ask { display: grid; justify-items: start; gap: 6px; max-width: 420px; }
 .site-ask label { font: 500 var(--m-fs-14, 14px)/1.4 var(--m-f-text, inherit); color: #5a6963; }
-.site-ask span { display: flex; gap: 8px; width: 100%; }
-.ui3.ui3.ui3 .site-ask input { flex: 1 1 auto; min-width: 0; width: 100%; height: 40px; min-height: 40px; margin: 0; padding: 0 12px; border: 1px solid #d0d9d5; border-radius: 9px; background: #fff; color: #10201b; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); }
+.site-ask span { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.ui3.ui3.ui3 .site-ask input { flex: 1 1 150px; min-width: 0; width: auto; height: 40px; min-height: 40px; margin: 0; padding: 0 12px; border: 1px solid #d0d9d5; border-radius: 9px; background: #fff; color: #10201b; font: 500 var(--m-fs-14)/1.3 var(--m-f-text); }
 .ui3.ui3.ui3 .site-ask button { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid #d6deda; border-radius: 9px; background: #fff; color: #10201b; font: 700 var(--m-fs-14)/1.2 var(--m-f-text); cursor: pointer; }
 .ui3.ui3.ui3 .site-ask .go { background: #e4f2ec; border-color: #e4f2ec; color: #0e6b4f; }
-.ui3.ui3.ui3 .site-ask .likely { color: #0e6b4f; }
+.site-ask ul { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.ui3.ui3.ui3 .site-ask .likely { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 5px 10px; font-weight: 500; text-align: left; }
+.site-ask .likely .logo { width: 26px; height: 26px; border-radius: 7px; }
+.site-ask .likely b { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.site-ask .likely small { margin-left: auto; color: #5a6963; }
+@media (hover: hover) { .ui3.ui3.ui3 .site-ask .likely:hover { background: #f1f5f3; } }
 .ui3.ui3.ui3 .site-ask :is(input, button):focus-visible { outline: 2px solid #0e6b4f; outline-offset: 2px; }
 .site-ask small { color: #b8432f; font-size: var(--m-fs-14, 14px); }
+
+/* "Change company" (ChangeCompany.tsx). */
+.chg-co { display: grid; gap: 14px; }
+.pn .chg-co { margin-top: 14px; }
+.chg-co p { margin: 0; font: 500 var(--m-fs-14, 14px)/1.4 var(--m-f-text, inherit); color: #5a6963; }
+.chg-co p.no { color: #b8432f; }
+.chg-co .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui3.ui3.ui3 .chg-co .row button { flex: 1 1 auto; min-height: 48px; padding: 0 18px; border: 1px solid #d6deda; border-radius: 12px; background: #fff; color: #10201b; font: 700 var(--m-fs-16)/1.2 var(--m-f-text); text-align: center; justify-content: center; cursor: pointer; overflow-wrap: anywhere; }
+.ui3.ui3.ui3 .chg-co .row .go { background: var(--m-pine, #0e6b4f); border-color: transparent; color: #fff; }
+.ui3.ui3.ui3 .chg-co .row button:focus-visible { outline: 2px solid #0e6b4f; outline-offset: 2px; }

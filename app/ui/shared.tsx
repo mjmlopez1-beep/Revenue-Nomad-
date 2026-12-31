@@ -779,7 +779,8 @@ export const logoSrc = (src: string, n: number) => (n ? `${src}?t=${n}` : src);
  * `hidden`: a locked company's logo. With no logo (a 204, or a blank icon) it is a plain soft tile
  * in a color from the id, with a quiet building in it: never letters, which would read as a real
  * mark. `noLogo`: the tile only (the landing page's blurred rows, which have no company). A company the member
- * can name with no logo (no id, no website, or a 204) gets its lettered tile.
+ * can name with no logo (no id, no website, or a 204) gets its lettered tile. `bySite`: a company the member is naming,
+ * or named themselves, with no id here: its logo comes by its website (GET /api/logo/site/<website>).
  */
 /**
  * A company's own logo laid over a page's hand-made letter tile (Find, Warm paths, Proposals,
@@ -817,6 +818,7 @@ export function CompanyLogo({
   noLogo,
   letters = 2,
   tint,
+  bySite,
 }: {
   name: string;
   domain: string | null;
@@ -826,15 +828,17 @@ export function CompanyLogo({
   noLogo?: boolean;
   /** How many initials a lettered tile shows: 1 on a tile too small for two wide letters ("QA", "WM"). */
   letters?: 1 | 2;
+  /** Only where the member types a company, or on one they named: never on a hidden one, nor where Merlin's own list is shown. */
+  bySite?: boolean;
   /** The lettered tile's own colors, where a page has a rule for them (app/post/ui3/work/CoTile.tsx). */
   tint?: { background: string; color: string };
 }) {
   const sources = useMemo(() => {
     if (noLogo) return [];
     const id = seed && COMPANY_ID.test(seed) ? seed : !hidden ? logoIdFor(domain) : undefined;
-    const src = id ? `/api/logo/${encodeURIComponent(id)}` : null;
+    const src = id ? `/api/logo/${encodeURIComponent(id)}` : bySite && !hidden && domain ? `/api/logo/site/${encodeURIComponent(domain)}` : null;
     return src && !isNoLogo(src) ? [src] : [];
-  }, [domain, hidden, seed, noLogo]);
+  }, [domain, hidden, seed, noLogo, bySite]);
   const [idx, setIdx] = useState(0);
   const [tries, setTries] = useState(0);
   // The picture is in: until then its tile shows the company's initials (the new design's .m-logo, shell.css), never a blank square (UX-5).

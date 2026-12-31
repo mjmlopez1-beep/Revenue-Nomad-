@@ -16,13 +16,52 @@ import { CompanyField, type CompanyValue } from "../../../../ui/CompanyField";
 import { useAppMaybe } from "../../../shell/pages";
 import { CoTile } from "../CoTile";
 import { useDialog } from "../parts";
+import { SiteAsk } from "../../../../ui/SiteAsk";
+import { left, useMo } from "./nav";
 import { MONTHS } from "./Months";
 
 /** A client's own logo (the company on Merlin, or its website), else one white letter on the client's own color. */
 export function Logo({ f, s = 42 }: { f: Face; s?: number }) {
   const app = useAppMaybe();
   const i = f.company ? app?.byId.get(f.company) : null;
-  return <CoTile i={i && !i.c.hidden ? i : null} id={f.company} name={f.name} site={f.site} s={s} />;
+  return <CoTile i={i && !i.c.hidden ? i : null} id={f.company} name={f.name} site={f.site} s={s} bySite={!f.company} />;
+}
+
+/** The way to a company's own page, for its name and its logo. Null where there is none to open: the name is plain text then. */
+export function useCo(): (f: Face) => (() => void) | null {
+  const app = useAppMaybe();
+  return (f) => (app && f.company && app.byId.has(f.company) ? () => ((left.at = placeNow()), app.openCompany(f.company!)) : null);
+}
+/** A client's logo and name in a list. A tap goes to the company's page. */
+export function CoName({ f, s = 28, cls = "bi-who", children }: { f: Face; s?: number; cls?: string; children?: ReactNode }) {
+  const go = useCo()(f);
+  const body = (
+    <>
+      <Logo f={f} s={s} />
+      <span>
+        {f.name}
+        {children}
+      </span>
+    </>
+  );
+  return go ? (
+    <button type="button" className={cls} data-co={f.company} title={`Open ${f.name}`} onClick={go}>
+      {body}
+    </button>
+  ) : (
+    <span className={cls}>{body}</span>
+  );
+}
+/** Named here just now with no website, and not skipped: their website is asked for, once. */
+export const fresh = new Set<string>();
+/** "Their website", for a client just added by name. It can be left empty. */
+export function FreshSite({ f, client }: { f: Face; client: string | undefined }) {
+  const { act } = useMo();
+  const [, again] = useState(0);
+  const name = f.name.toLowerCase();
+  if (f.site || !client || !fresh.has(name)) return null;
+  const seen = () => (fresh.delete(name), again((n) => n + 1));
+  return <SiteAsk name={f.name} onSkip={seen} onSave={(site) => act({ op: "rename", client, site }).then((a) => (a.ok ? seen() : undefined))} />;
 }
 
 /** A logo that opens what it stands for. `label`: said, where no name beside it opens the same. */

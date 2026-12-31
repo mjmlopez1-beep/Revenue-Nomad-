@@ -173,7 +173,7 @@ export function SearchResults({
                 </button>
               ) : (
                 <button type="button" className="sr-row" onClick={() => onOwn?.(x.o)}>
-                  <CompanyLogo name={x.o.name} domain={x.o.site ?? null} seed={x.o.company} />
+                  <CompanyLogo name={x.o.name} domain={x.o.site ?? null} seed={x.o.company} bySite />
                   <span className="gs-t">
                     <span className="gs-n">{x.o.name}</span>
                     <span className="gs-s">{ownSub(x.o)}</span>

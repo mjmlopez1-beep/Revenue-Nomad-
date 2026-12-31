@@ -32,6 +32,9 @@
  * row's seed, lib/preview.ts previewLogoDomain), which names only a company the landing page may
  * name: never a kept-back open-role company or a blurred row's.
  *
+ * A website a signed-in member typed has a route of its own (GET /api/logo/site/<website>, siteLogoResponse), for a company with
+ * no id on their page. It reads the site by the same rules.
+ *
  * The answer is kept on the data volume (RN_DATA_DIR/icons, one small JSON file a domain, the image
  * base64) and in memory: a found icon for HIT_MS, a miss for MISS_MS, then the site is asked again.
  * A miss that may be passing (a timeout, a dropped connection, a 5xx or 429 from the site, the
@@ -58,12 +61,16 @@ import { clientIp, limited } from "./rateLimit";
 import { DATA_DIR, logoDomain } from "./table";
 import { heavyPage } from "./about/heavy";
 import { parseOwn } from "./ownKeys";
+import { hostOf } from "./companyDirectory";
+import { isSharedHost } from "./tableFields";
 
 /** The landing page's logo ids start with this (lib/preview.ts PREVIEW_LOGO_PREFIX, kept here so the route needn't load the preview to tell). */
 const PREVIEW_LOGO_PREFIX = "lp_";
 
 /** Logos one address may ask for in a minute: a long Companies list loads a few hundred. */
 export const LOGO_PER_MINUTE = 600;
+/** The same for websites members type (/api/logo/site): each new one is a site to read. */
+export const SITE_LOGO_PER_MINUTE = 120;
 /** The largest icon kept or sent. A favicon is a few KB; an apple-touch-icon tens. */
 export const MAX_BYTES = 100 * 1024;
 /** The homepage is read only for its <head>: this much is plenty. */
@@ -820,9 +827,21 @@ export async function logoResponse(req: Request, publicId: string): Promise<Resp
     return noLogoFor(req, false);
   }
 }
-async function logoAnswer(req: Request, publicId: string): Promise<Response> {
-  if (limited(`logo:${clientIp(req)}`, LOGO_PER_MINUTE, 60_000)) return new Response(null, { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
-  const domain = publicId.startsWith(PREVIEW_LOGO_PREFIX) ? await (await import("./preview")).previewLogoDomain(publicId) : await logoDomain(publicId);
+/** The answer to GET /api/logo/site/<website>: the same for a website a signed-in member named. A job board or a shared host has no company's logo. */
+export async function siteLogoResponse(req: Request, raw: string, member: boolean): Promise<Response> {
+  const host = member && raw.length <= 100 ? hostOf(raw) : null;
+  try {
+    if (!host || isSharedHost(host)) return noLogoFor(req, false);
+    return await answerFor(req, () => Promise.resolve(host), SITE_LOGO_PER_MINUTE, "logosite");
+  } catch {
+    return noLogoFor(req, false);
+  }
+}
+const logoAnswer = (req: Request, publicId: string): Promise<Response> =>
+  answerFor(req, async () => (publicId.startsWith(PREVIEW_LOGO_PREFIX) ? (await import("./preview")).previewLogoDomain(publicId) : logoDomain(publicId)), LOGO_PER_MINUTE, "logo");
+async function answerFor(req: Request, of: () => Promise<string | null>, perMinute: number, what: string): Promise<Response> {
+  if (limited(`${what}:${clientIp(req)}`, perMinute, 60_000)) return new Response(null, { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
+  const domain = await of();
   const img = domain ? await within(logoImage(domain), iconTest.waitMs ?? WAIT_MS) : null;
   // Busy, or still looking, is not "no logo": a 429 the page asks again shortly (app/ui/shared.tsx logoFailed), never cached.
   if (img === BUSY || img === PENDING) return askAgain(img === BUSY ? 2 : 1);

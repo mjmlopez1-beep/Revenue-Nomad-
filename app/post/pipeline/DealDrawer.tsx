@@ -335,7 +335,7 @@ function ValueBox({ r, i }: { r: PipelineRec; i: CoInfo | undefined }) {
           <input id={`pl2-v-${r.id}`} className="pl2-in" inputMode="numeric" autoComplete="off" autoFocus value={val} placeholder="9000" onChange={(e) => setVal(e.target.value)} />
           {hint && <span className="pl2-small">{hint}</span>}
           <label className="pl2-lab" htmlFor={`pl2-p-${r.id}`}>
-            Seat you are pitching
+            Role
           </label>
           <input id={`pl2-p-${r.id}`} className="pl2-in" autoComplete="off" maxLength={60} value={pitch} placeholder="Fractional VP Sales" onChange={(e) => setPitch(e.target.value)} />
           {err && (
