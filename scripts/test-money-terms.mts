@@ -85,7 +85,7 @@ const facts = (s: MoneySource) => Object.fromEntries(one(s).facts.map((f) => [f.
   const mapleAbout = add("Maple Works", { ...fee, share: "10% of revenue", shareAbout: 1200 });
   eq("Maple: with about how much, that is on top in the forecast alone", read(mapleAbout), { committed: "5000 5000 5000 0 0 0", forecast: "1200 1200 1200 6200 6200 6200", once: "0 0 0 0 0 0" });
   eq("Maple: said on the client", facts(mapleAbout)["On top"], "10% of revenue (about $1,200 a month)");
-  eq("an estimate needs what it is of", no({ ...fee, shareAbout: 1200 }), "share: Type what they pay on top first.");
+  eq("an estimate needs what it is of", no({ ...fee, shareAbout: 1200 }), "share: Add what they pay on top first.");
 }
 /* ---------- 3. one opt-out day ---------- */
 {
@@ -110,7 +110,7 @@ const facts = (s: MoneySource) => Object.fromEntries(one(s).facts.map((f) => [f.
   const filled = set({ hours: 20 });
   eq("Nettle: filled in later, they count", filled.ok && [read(filled.source).forecast, filled.source.clients[0].terms[0].unsure], ["3000 3000 3000 3000 3000 3000", ["notice"]]);
   const most = add("Nettle Bio", { kind: "hourly", amount: 150, hours: 40, hoursAre: "most", start: START });
-  eq("at most: forecast up to there, and said as the most", [read(most).forecast, one(most).sub, facts(most)["Most hours"]], ["6000 6000 6000 6000 6000 6000", "$150 an hour for up to 40 hours a month", "40 a month"]);
+  eq("at most: forecast up to there, and said as the most", [read(most).forecast, one(most).sub, facts(most)["Maximum hours"]], ["6000 6000 6000 6000 6000 6000", "$150 an hour for up to 40 hours a month", "40 a month"]);
   const week = add("Nettle Bio", { kind: "hourly", amount: 150, hours: 10, hoursPer: "week", start: START });
   eq("ten hours a week", [read(week, 2).forecast, one(week).sub], ["6500 6500", "$150 an hour for about 10 hours a week"]);
   eq("typed with its own time, it says itself what it is for", read(add("Nettle Bio", { kind: "hourly", amount: 150, hours: "10 a week", hoursPer: "week", start: START }), 2).forecast, "6500 6500");

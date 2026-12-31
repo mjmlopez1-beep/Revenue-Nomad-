@@ -405,7 +405,7 @@ async function main() {
       return { id: "sd_card", at: iso(NOW), from: "sow" as const, ...b.draft };
     };
     const monthly = await readAs(["Client: Norwood Dental", "Norwood Dental pays $4,000 a month from October 14, 2026, month to month. Either party may cancel on 30 days' notice.", "Signed by both parties on October 9, 2026."]);
-    eq("a client who pays month to month", lines(monthly), ["Earned monthly: $4,000", "Locked in until: Month to month", "Next month starts: January 14", "Notice to opt out: 30 days", "Signed: October 9, 2026"]);
+    eq("a client who pays month to month", lines(monthly), ["Earned monthly: $4,000", "Contract: Month to month", "Next month starts: January 14", "Notice to opt out: 30 days", "Signed: October 9, 2026"]);
     check("  the first day is still in what was read, and its words stand under the next month", monthly.rows.some((r) => r.k === "start" && r.value === "October 14, 2026") && /October 14, 2026/.test(D.rowsNow(monthly, {}, TODAY).find((r) => r.k === "next")?.words ?? ""), monthly.rows);
     const next = (start: string, today: string, pays = "$4,000 a month") => readAs(["Client: Norwood Dental", `Norwood Dental pays ${pays} from ${start}, month to month.`]).then((d) => D.rowsNow(d, {}, today).filter((r) => r.k === "next" || r.k === "start").map((r) => `${r.label}: ${r.value}`).join(", "));
     eq("  the day itself has started: the month after it is the next", await next("October 14, 2026", "2027-01-14"), "Next month starts: February 14");
@@ -413,7 +413,7 @@ async function main() {
     eq("  and the one after goes back to the 31st", await next("October 31, 2026", "2027-02-28"), "Next month starts: March 31");
     eq("  a first day still ahead is said as it is", await next("January 14, 2027", TODAY), "Start date: January 14, 2027");
     const old = await pdf("retainer");
-    eq("a client locked in, with the question answered", lines(old, { early: { pick: 0 } }), ["Earned monthly: $8,500", "Locked in until: March 31, 2027", "Can leave early: No", "After that: Month to month", "Notice to opt out: 30 days", "Signed: September 22, 2026"]);
+    eq("a client locked in, with the question answered", lines(old, { early: { pick: 0 } }), ["Earned monthly: $8,500", "Contract ends: March 31, 2027", "Can leave early: No", "After that: Month to month", "Notice to opt out: 30 days", "Signed: September 22, 2026"]);
     check("  every line that was read has its page", D.rowsNow(old, {}, TODAY).every((r) => r.page), D.rowsNow(old, {}, TODAY));
     const steps = await pdf("steps");
     check("\"No\" that the SOW says stands there with its page", D.rowsNow(steps, {}, TODAY).some((r) => r.k === "early" && r.value === "No" && r.page === 1 && /may not be terminated/.test(r.words ?? "")), D.rowsNow(steps, {}, TODAY));
@@ -479,7 +479,7 @@ async function main() {
     const long = ["Norwood Dental fractional CRO statement of work signed final v3.pdf", "coppervale_health_statement_of_work_2026_countersigned_copy.docx", "x".repeat(80) + ".pdf"].map((x) => [x, W.fileShort(x)]);
     check("a long one is cut in the middle, and keeps its start and its ending", long.every(([x, y]) => [...y].length <= 34 && y.includes(" \u2026 ") && x.startsWith(y.split(" \u2026 ")[0]) && x.endsWith(y.split(" \u2026 ")[1])), long);
     eq("a scan, by name", (({ title, line, short, type }) => ({ title, line, short, type }))(W.notUsed("picture", "Scan 2026-10-04.pdf")), { title: "Merlin can't read Scan 2026-10-04.pdf.", line: "The file is a photo of a page.", short: "Merlin can't read this scan.", type: true });
-    eq("  and with no name", [W.notUsed("picture").title, W.notUsed("locked").title, W.notUsed("none", " ").title], ["Merlin can't read this file.", "This file needs a password.", "Merlin found no client or pay in this file."]);
+    eq("  and with no name", [W.notUsed("picture").title, W.notUsed("locked").title, W.notUsed("none", " ").title], ["Merlin can't read this file.", "This file needs a password.", "Merlin found no client or price in this file."]);
     check("a name with a dollar sign in it stays as it is", W.notUsed("picture", "SOW $& $1.pdf").title === "Merlin can't read SOW $& $1.pdf.", W.notUsed("picture", "SOW $& $1.pdf").title);
     const kinds = Object.keys(W.REFUSED) as (keyof typeof W.REFUSED)[];
     const wrong = kinds.map((k) => W.notUsed(k, "Signed SOW.pdf")).filter((x) => !x.title || x.title.includes("*") || x.line.split(" ").length > 12 || x.short.split(" ").length > 12 || /[\u2014\u2013]|\bAI\b/.test(x.title + x.line + x.short) || /^It\b/.test(x.line) || x.say !== W.REFUSED[x.code]);

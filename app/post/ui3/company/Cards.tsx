@@ -17,7 +17,7 @@ import { closestCase, resultWords } from "@/lib/evidence/closest";
 import type { PipelineRec } from "@/lib/pipeline";
 import { checkedWords } from "@/lib/provenance";
 import type { RadarRow } from "@/lib/radar/types";
-import { leaderOfRec, whoLeadsAsk } from "@/lib/read/leaderStatus";
+import { leaderOfRec } from "@/lib/read/leaderStatus";
 import { rolesOf, type RoleLine } from "@/lib/read/theRead";
 import { listsLine } from "@/lib/oppKind";
 import { evidenceSoonNow } from "@/lib/soon";
@@ -36,11 +36,11 @@ import { sigShown, sourcesLine } from "../../crystal/crystalModel";
 import { coverOf, noPostingHere, shown, waitWords, type CoInfo } from "../../model";
 import { planKind } from "../../display";
 import { useApp } from "../../shell/pages";
-import { FactCell, QuietLock, ReviewMark, shortLabel, useUi } from "../../ui";
+import { AddBtn, FactCell, QuietLock, ReviewMark, shortLabel, useUi } from "../../ui";
 import { FactTap } from "../FactTap";
 import { useFreePeople } from "../homeDayStore";
 import { Ic } from "../icons";
-import { earnAmt, earnMark, earnOf } from "../personModel";
+import { earnAmt, earnOf } from "../personModel";
 import { cardCo } from "../PersonCard";
 import { plural, type Fit } from "../model";
 import { openRolesOf, type SeatLine } from "../coIntel";
@@ -251,9 +251,8 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
                   {cell.s === "value" ? (
                     cell.v
                   ) : (
-                    <button type="button" className="m-give sm" {...earnMark(plus, whoLeadsAsk(fn!))} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} data-who-leads>
-                      Add
-                    </button>
+                    // The same button as every other missing fact: the credit under it is what a person's name pays right now.
+                    <AddBtn label="Add" what={`who leads ${fn}`} earn={plus?.credits ?? 0} onAdd={() => ui.openAdd({ companyId: i.c.id, mode: "person" })} data-who-leads />
                   )}
                 </dd>
               </div>

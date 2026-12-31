@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FUNNEL_KEYS, FUNNEL_WORDS, funnelHead, marketWords, type Funnel, type FunnelKey, type MarketPick, type WhyKey } from "@/lib/marketFunnel";
 import { useApp } from "../shell/pages";
+import { YOUR_CLIENT, clientOf } from "./dealState";
 import { goTargets, useCoActs } from "./data";
 import { CoLogo } from "./parts";
 import { coFacts, coTitle } from "./model";
@@ -174,9 +175,9 @@ function MarketSheet({ f, at, more, onClose }: { f: Funnel; at: FunnelKey; more?
                       <small>{coFacts(i)}</small>
                     </span>
                   </button>
-                  {saved.has(i.c.id) ? (
+                  {saved.has(i.c.id) || clientOf(c.me, i.c.id) ? (
                     <span className="mkt-saved">
-                      <Ic n="check" /> Saved
+                      <Ic n="check" /> {clientOf(c.me, i.c.id) ? YOUR_CLIENT : "Saved"}
                     </span>
                   ) : (
                     <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={acts.busy === i.c.id} onClick={() => void acts.addPipe(i.c.id)}>

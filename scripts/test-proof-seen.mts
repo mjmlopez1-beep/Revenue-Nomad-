@@ -210,7 +210,7 @@ async function served(sdir: string) {
       if (width === 1440) check("  in view without a scroll", ((b) => !!b && b.y + b.height <= 900)(await acts.first().boundingBox()));
       await shot("22-deal");
       if (width === 1440) {
-        await g.locator("button.bi-who", { hasText: "Juniper Field" }).first().click();
+        await g.locator("tr", { hasText: "Juniper Field" }).locator(".bi-open").first().click();
         const whole = g.getByRole("dialog", { name: "Deal with Juniper Field" });
         await whole.locator("[data-lead-moved]").waitFor();
         check("its name opens the whole deal, with one Reply and one Undo in it", (await whole.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1 && (await whole.locator("[data-lead-undo]").count()) === 1);
@@ -255,7 +255,7 @@ async function served(sdir: string) {
         check("  its card gone, the Follow up row is back", (await g.locator("[data-home-lead]").count()) === 0 && (await g.locator("main").first().innerText()).includes("1 thing needs you."));
         await shot("28-home-after");
         await g.goto(`${app.base}/?p=pipeline`);
-        await g.locator("button.bi-who", { hasText: "Juniper Field" }).first().click({ timeout: 40_000 });
+        await g.locator("tr", { hasText: "Juniper Field" }).locator(".bi-open").first().click({ timeout: 40_000 });
         await g.getByRole("dialog", { name: "Deal with Juniper Field" }).locator("[data-lead-undo]").click();
         await g.locator("[data-lead-moved]").first().waitFor({ state: "detached" });
         const back = await g.evaluate(() => fetch("/api/table?pipeline=1").then((x) => x.json()));

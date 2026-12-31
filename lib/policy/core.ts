@@ -27,8 +27,8 @@
  * Version 1.16 (owner, Dec 30, 2026) is 1.15 with two sentences more on the Revenue Nomad profile link a member pastes in set-up
  * (lib/policy/uses.ts PASTED_116; RN_PROFILE_LINK, lib/rnlink/pasteGate.ts) and three on the visits to a website they add (VISITS_116).
  *
- * Version 1.17 (owner, Dec 31, 2026) is 1.16 with one word changed: the page in Crystal Ball that shows which companies looked at you is
- * called Visitors, not Who's looking. Terms 1.8 come out with it (TERMS).
+ * Version 1.17 (owner, Dec 31, 2026) is 1.16 with the page in Crystal Ball that shows which companies looked at you called
+ * Visitors, not Who's looking. Whatever else it says that 1.16 didn't is listed under "Changes to this policy" on the page. Terms 1.8 come out with it (TERMS).
  *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.

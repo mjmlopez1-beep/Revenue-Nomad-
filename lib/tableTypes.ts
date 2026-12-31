@@ -797,6 +797,8 @@ export interface PlanView {
   proUntil: string | null;
   interval: "month" | "year" | null;
   cancelAt: string | null;
+  /** The period paid for is over and the next one's payment is on its way (lib/plan.ts renewalHold): the last day of the period being charged. proUntil is a day already past, unless they cancelled. */
+  renewing?: { until: string };
   /** "now": paused (Free, no charge) until pausedUntil. "booked": the pause starts at pausedFrom. */
   pause: "now" | "booked" | null;
   pausedFrom: string | null;
@@ -1025,6 +1027,10 @@ export interface ClientMark {
   id: string;
   current: boolean;
   words: string;
+  /** Their client on Money (its id there), for the way to it. */
+  money?: string;
+  /** Some of it is from Money: the member's pages read it, and their connector gets `was` (null: nothing). */
+  told?: { was: string | null };
 }
 
 /** What a saved view matches in the weekly email: open roles by their free facts only, or new hires for a view that follows them. */

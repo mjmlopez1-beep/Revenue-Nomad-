@@ -284,7 +284,7 @@ async function pages() {
         const pair = await p.evaluate(() => [...(document.querySelector(".cop-two.level")?.children ?? [])].map((e) => Math.round(e.getBoundingClientRect().height)));
         check(`${who} at ${w}: Why now and the ideal client stand level`, new Set(pair).size <= 1, pair);
       }
-      if (who === "WON") check("WON: a client, never a target", /is your client\./.test(v.head) && !/In your targets|Add to targets/.test(v.text), v.head);
+      if (who === "WON") check("WON: a client and since when, never a target", / has been your client since [A-Z][a-z]{2} \d{4}\.$/.test(v.head) && !/In your targets|Add to targets/.test(v.text), v.head);
       if (who === "FREE") {
         check(`FREE at ${w}: the lime button is the unlock, with its price`, /3 credits/.test(v.lime[0] ?? ""), v.lime);
         // Juniper Grid is one the member has a warm way into (theirs to see), and Eli shows in Fractionals: Northwind and its people never do.

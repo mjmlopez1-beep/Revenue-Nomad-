@@ -10,13 +10,39 @@ import { useEffect, useState, type ReactNode } from "react";
 import { plusDays, plusMonths, sameDay } from "@/lib/money";
 import { monthsIn } from "@/lib/moneyTyped";
 import { paysThen, renewalOf } from "@/lib/moneyLook";
-import type { ClientView, MoneyOp, MoneyPage } from "@/lib/moneyTypes";
+import type { ClientView, Face, MoneyOp, MoneyPage } from "@/lib/moneyTypes";
 import { ASK, BUTTON, CLIENT, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
+import { CHANGE_COMPANY, ChangeCompany, changeTitle, type NewCompany } from "../../../../ui/ChangeCompany";
+import { useAppMaybe } from "../../../shell/pages";
 import { usd } from "./chart";
 import { ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
 import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Instead, Lab, Logo, Low, MonthBox, MonthCell, Num, Pair, dayShort, dollars, monthWords, nextMonths, useThere } from "./parts";
 import { refusal, saying, whatIf } from "./store";
+
+/** "Change company": the client goes to the right one, with their pay, dates and history. */
+export function ChangeSheet({ x, onClose }: { x: Pick<ClientView, "id" | "face">; onClose: () => void }) {
+  const { page, act, go } = useMo();
+  const app = useAppMaybe();
+  const same = (f: Face, to: NewCompany) => (!!to.company && f.company === to.company) || f.name.toLowerCase() === to.name.toLowerCase();
+  return (
+    <Low title={changeTitle(x.face.name)} onClose={onClose}>
+      <ChangeCompany
+        known={app?.infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain }))}
+        save={async (to) => {
+          const a = await act({ op: "rename", client: x.id, ...to }, { own: true });
+          if (!a.ok) return a.say;
+          onClose();
+          return null;
+        }}
+        twin={(to) => {
+          const c = [...page.clients, ...page.past].find((v) => v.id !== x.id && same(v.face, to));
+          return c ? () => (onClose(), go({ k: "client", id: c.id })) : null;
+        }}
+      />
+    </Low>
+  );
+}
 
 /** The logo, the name and one line, over a client's own screens. */
 export const Who = ({ x }: { x: Pick<ClientView, "face" | "sub"> }) => (
@@ -142,7 +168,7 @@ function LeavingSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
             </span>
           </button>
         ))}
-        <DayRow label="Another last day" day={own ? day : null} on={own} onDay={setDay} near={page.today} />
+        <DayRow label="Another day" day={own ? day : null} on={own} onDay={setDay} near={page.today} />
       </div>
       {then && !sure && (
         <Card className="tight">
@@ -187,7 +213,7 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
         set={(k) => (setOn(k), setMonths(Number(k) || null))}
       />
       {on === "other" && <Num label="Months" value={other} onChange={setOther} placeholder="Months" after="months" />}
-      <Dollars q={live?.value.kind === "hourly" ? "An hour now costs" : `They pay ${each(live?.value.every)}`} value={amount} onChange={setAmount} />
+      <Dollars q={live?.value.kind === "hourly" ? "New hourly rate" : `Price ${each(live?.value.every)}`} value={amount} onChange={setAmount} />
       <After op={op} of="committed" label="With the renewal" before={<Pair label={ASK.nextTerm} value={n ? `${dayShort(from)} to ${dayShort(plusDays(sameDay(from, n), -1))}` : `${dayShort(from)} on`} />} />
       {x.renewsBeside && <p className="mo-line">{x.renewsBeside}</p>}
       <Save op={op} onDone={onClose}>
@@ -241,7 +267,7 @@ function PauseSheet({ x, was, onClose }: { x: ClientView; was?: ClientView["paus
         set={setKnown}
       />
       {known === "yes" && <MonthBox q="First month back" from={plusMonths(from, 1)} near={page.today} value={on} onChange={setBack} />}
-      {then && <NowThen then={then} label="With the pause" line={last ? undefined : "Counts $0 until work is back on."} />}
+      {then && <NowThen then={then} label="With the pause" line={last ? undefined : "Counts as $0 until work starts again."} />}
       <Save op={op} same={same} onDone={onClose}>
         Save pause
       </Save>
@@ -264,9 +290,9 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   const lost = without ? page.sum.best - without.sum.best : 0;
   if (part === "remove")
     return (
-      <Low title={`Take ${said(x.face.name)} off your list?`} onClose={onClose}>
+      <Low title={`Remove ${said(x.face.name)}?`} onClose={onClose}>
         {lost > 0 && <p className="mo-line">{usd(lost)} leaves Best case.</p>}
-        <p className="mo-line">Their earned months go too.</p>
+        <p className="mo-line">What you earned from them is removed too.</p>
         <B
           full
           className="danger"
@@ -276,7 +302,7 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
             void act({ op: "removeClient", client: x.id });
           }}
         >
-          Take them off
+          Remove them
         </B>
         <B full onClick={onClose}>
           Keep them
@@ -285,8 +311,8 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
     );
   type Tile = { k: Part; n: keyof typeof ICONS; t: string; go?: () => void };
   const say = (op: MoneyOp) => () => (onClose(), void act(op));
-  const leave: Tile = { k: "leaving", n: "leaving", t: x.leaving || x.over ? "Change the last day" : "They are leaving" };
-  const stay: Tile = { k: "ask", n: "staying", t: "They are staying", go: say({ op: "leaving", client: x.id, day: null }) };
+  const leave: Tile = { k: "leaving", n: "leaving", t: x.leaving || x.over ? "Change the last day" : "They're leaving" };
+  const stay: Tile = { k: "ask", n: "staying", t: "They're staying", go: say({ op: "leaving", client: x.id, day: null }) };
   // Only projects so far: there is no pay to renew, so it is a new agreement.
   const once = x.terms.length > 0 && x.terms.every((t) => t.value.kind === "project");
   const renewed: Tile = { k: "renewed", n: "renewed", t: "They renewed", ...(once ? { go: () => (onClose(), go({ k: "terms", id: x.id, term: null })) } : {}) };
@@ -297,11 +323,11 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
     ? [
         { k: "paused", n: "pause", t: "Change the pause" },
         // Said already, there is nothing left to say.
-        ...(known ? [] : [{ k: "ask" as const, n: "on" as const, t: "Work is back on", go: say({ op: "pause", client: x.id, from: null }) }]),
+        ...(known ? [] : [{ k: "ask" as const, n: "on" as const, t: "Work started again", go: say({ op: "pause", client: x.id, from: null }) }]),
       ]
     : [];
   const price: Tile = { k: "price", n: "price", t: "New price" };
-  const pause: Tile[] = off ? [] : [{ k: "pause", n: "pause", t: "On pause" }];
+  const pause: Tile[] = off ? [] : [{ k: "pause", n: "pause", t: "Paused" }];
   // What was said last comes first, so it can be changed again. Someone who is gone has no price to change and no pause.
   const tiles: Tile[] = x.leaving
     ? [leave, stay, renewed, ...(x.over ? [] : [price, ...pause, ...again])]
@@ -314,8 +340,8 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   const ran = x.terms.filter((t) => t.past && t.id === x.renewsTerm);
   const fix = live.length || ran.length ? [...live, ...ran] : x.terms.slice(-1);
   const more: { t: string; go: () => void; off?: true }[] = [
-    ...fix.map((t, i) => ({ t: fix.length > 1 ? `Fix agreement ${i + 1}` : "Fix a detail", go: () => (onClose(), go({ k: "terms", id: x.id, term: t.id })) })),
-    { t: "Add another agreement", go: () => (onClose(), go({ k: "terms", id: x.id, term: null })) },
+    ...fix.map((t, i) => ({ t: fix.length > 1 ? `Fix contract ${i + 1}` : "Fix a detail", go: () => (onClose(), go({ k: "terms", id: x.id, term: t.id })) })),
+    { t: "Add another contract", go: () => (onClose(), go({ k: "terms", id: x.id, term: null })) },
     { t: `Remove ${said(x.face.name)}`, go: () => setPart("remove"), off: true },
   ];
   if (part === "more")
@@ -377,6 +403,7 @@ const whole = (title: string) => title.replace(/(\$[\d,.]+) (best case|committed
 export function ClientPage({ id, changed: open }: { id: string; changed?: boolean }) {
   const { page, wide, back, backTo, press, go } = useMo();
   const [changed, setChanged] = useState(!!open);
+  const [changing, setChanging] = useState(false);
   const x = [...page.clients, ...page.past].find((c) => c.id === id);
   const row = page.rows.find((r) => r.id === id);
   useThere(!!x, back);
@@ -413,6 +440,9 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
       <B full onClick={() => setChanged(true)}>
         Something changed
       </B>
+      <button type="button" className="mo-link" aria-label={`Change company, ${x.face.name}`} onClick={() => setChanging(true)}>
+        {CHANGE_COMPANY}
+      </button>
     </>
   );
   return (
@@ -440,6 +470,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
           {facts}
         </div>
       )}
+      {changing && <ChangeSheet x={x} onClose={() => setChanging(false)} />}
       {changed && <Changed x={x} onClose={() => setChanged(false)} />}
     </div>
   );

@@ -9,7 +9,7 @@
  * RN_LOOK_PLUS says who may buy it: "1" everyone, "owner" the owner and the test members the owner made. Anything else is off:
  * nobody can buy it. One that is paid for goes on whatever the switch says.
  */
-import { liveSubStatus, pausedAt, planOf, type LookPlusRecord, type PlanRecord } from "../plan";
+import { liveSubStatus, pausedAt, planOf, RENEW_HOLD_MS, type LookPlusRecord, type PlanRecord } from "../plan";
 import { addMonths, invoicePeriod, invoiceRef, invoiceSub, keepId, num, obj, PERIOD_REASONS, pay, str, subPeriodEnd, unix, type BillingState, type EventCtx, type EventOutcome, type StripeEvent } from "./rules";
 
 /** Names in a calendar month, Pro's own among them, and dollars a month. */
@@ -20,9 +20,8 @@ export const LOOK_PLUS_KIND = "lookplus";
 export const lookPlusEnv = (): "1" | "owner" | null => (process.env.RN_LOOK_PLUS === "1" ? "1" : process.env.RN_LOOK_PLUS === "owner" ? "owner" : null);
 export const lookPlusOffered = (who: { owner: boolean; ownersTest: boolean }): boolean => ((v) => v === "1" || (v === "owner" && (who.owner || who.ownersTest)))(lookPlusEnv());
 
-const DAY = 86_400_000;
-/** A renewal's invoice waits about an hour at Stripe before it is charged. The names go on meanwhile, and stop at once when the payment fails. */
-export const RENEW_GRACE_MS = DAY;
+/** A renewal's invoice waits about an hour at Stripe before it is charged. The names go on as long as the plan itself does (lib/plan.ts renewalHold), and stop at once when the payment fails. */
+export const RENEW_GRACE_MS = RENEW_HOLD_MS;
 const ms = (iso: string | undefined | null) => (iso ? Date.parse(iso) : NaN);
 
 /* ---------- what a member has ---------- */

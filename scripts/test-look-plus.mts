@@ -471,6 +471,15 @@ try {
   failed++;
   console.log("FAIL  the run threw", e);
 }
+{
+  // The Terms' own words (1.8) carry the numbers the server runs.
+  const TV = await import("../app/terms/Terms");
+  const { NAMES_MONTH_MAX } = await import("../lib/visitors/core");
+  check("the Terms name the price and the companies the server gives", TV.VISITORS_PLUS_TERMS.includes(`up to ${L.LOOK_PLUS.names} company names a month in Visitors for $${L.LOOK_PLUS.price} a month. Pro's ${NAMES_MONTH_MAX.pro} names`));
+  const at = Date.parse("2027-02-10T12:00:00Z");
+  const rec = { subscriptionId: "sub", subStatus: "active", tier: "pro" as const, proUntil: new Date(at).toISOString(), lookPlus: { subscriptionId: "sub_l", status: "active", until: new Date(at).toISOString() } } as never;
+  check("while both renewals are on their way, the names go on as long as Pro does", [0, 1, 25, 95].every((h) => planOf(rec, at + h * 3_600_000) === "pro" && L.lookPlusOn(rec, at + h * 3_600_000)) && !L.lookPlusOn(rec, at + 97 * 3_600_000));
+}
 fake.close();
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);

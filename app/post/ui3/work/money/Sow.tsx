@@ -461,7 +461,7 @@ function One({ d, wide, top, cant, list, over, answers, setAnswers, web, setWeb,
           <div className="mo-links row center">
             {!renaming && (
               <button type="button" className="mo-link" onClick={() => (setRenaming(true), placeAt())}>
-                Change the company
+                Change company
               </button>
             )}
             {off}

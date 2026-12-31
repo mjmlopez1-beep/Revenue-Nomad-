@@ -183,7 +183,7 @@ export function DriveClients({ headRef, bar, step, known, typed, text, onTyped, 
   const field = !typed.length || more || !!text;
   const type = (
     <section className="gd-c gd-type">
-      <h2 className="gd-h">Type them in</h2>
+      <h2 className="gd-h">Add them yourself</h2>
       {typed.length ? (
         <ul>
           {typed.map((v, k) => (

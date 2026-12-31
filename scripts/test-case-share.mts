@@ -25,7 +25,8 @@
  * page, the Share sheet and Home's read alert. SHOTS_DIR=<dir> saves screenshots there.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
+import nodeCrypto from "node:crypto";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -190,19 +191,30 @@ async function inProcess() {
   check("an email that isn't one is refused", (await refused(S.createLink(J, { caseId: "ev_jordan_ready", name: "Dana Park", email: "dana at acme" })))?.message === Ty.BAD_EMAIL);
 
   console.log("\nOne link a prospect, each with its own token");
+  // Every 24 bytes drawn while the links are made. The bytes stay the machine's own.
+  const draws = new Set<string>();
+  const draw = nodeCrypto.randomBytes;
+  nodeCrypto.randomBytes = ((n: number, ...more: unknown[]) => {
+    const b = (draw as (...x: unknown[]) => Buffer)(n, ...more);
+    if (n === 24 && !more.length) draws.add(b.toString("base64url"));
+    return b;
+  }) as typeof draw;
+  syncBuiltinESMExports();
   const a = await S.createLink(J, { caseId: "ev_jordan_ready", name: "Dana Park", company: "https://www.acmerobotics.example/about", email: "Dana@AcmeRobotics.example" });
   const b = await S.createLink(J, { caseId: "ev_jordan_ready", name: "Lee Moss", hideClient: true });
   const many = [a, b];
   for (let k = 0; k < 18; k++) many.push(await S.createLink(J, { caseId: "ev_jordan_ready", name: `Prospect ${k}` }));
   const toks = many.map((l) => l.url.split("/c/")[1]);
+  nodeCrypto.randomBytes = draw;
+  syncBuiltinESMExports();
   check("the page address is the public base and /c/<token>", a.url.startsWith("https://post.example.com/c/"));
   check("each token is 32 characters of base64url (24 random bytes)", toks.every((t) => /^[A-Za-z0-9_-]{32}$/.test(t)), toks.slice(0, 3));
   check("every token differs", new Set(toks).size === toks.length);
-  // Whole ids and names, as written and as the token's own bytes read. A bare "ev_" (any case) turns up in 20 random
-  // tokens about one run in a hundred, and says nothing about the case (CI, Dec 21 and 22, 2026).
-  const names = /ev_jordan|mem_jordan|jordan|dana|prospect|acmerobotics/i;
-  check("a token names nothing: not the case, the member or the prospect", toks.every((t) => !names.test(t) && !names.test(Buffer.from(t, "base64url").toString("latin1"))));
-  check("  and the check catches a token made from an id", names.test("ev_jordan_ready0123456789abcdefgh") && names.test(Buffer.from(Buffer.from("ev_jordan_ready_dana_pk0").toString("base64url"), "base64url").toString("latin1")));
+  // What was drawn, not how it reads: 20 random tokens spell a short name about one run in a thousand (CI, Dec 21, 22 and 30, 2026).
+  // A token that is a random draw to the last character has nothing else in it, whatever it spells.
+  const drawn = (t: string) => draws.has(t);
+  check("a token names nothing: not the case, the member or the prospect, only its own random draw", toks.every(drawn) && draws.size >= toks.length, toks.filter((t) => !drawn(t)));
+  check("  and the check catches a token made from an id, or with a piece of a name in it", !drawn(Buffer.from("ev_jordan_ready_dana_pk0").toString("base64url")) && !drawn(`dana${toks[0]}`));
   const st = await T.loadState();
   const stored = st.caseShare!.mem_jordan;
   check("tokens are spread out (no two share their first 8 characters)", new Set(stored.map((l) => l.token.slice(0, 8))).size === stored.length);

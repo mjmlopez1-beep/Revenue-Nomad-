@@ -76,9 +76,9 @@ console.log("The words, at every stage");
     ["Proposal, a contract is out", { stage: "proposal", paper: { kind: "contract" } }, "Check in on your contract", "Follow up", "Check in", "Check in on your contract with Kestrel Bio"],
     ["The client signed the proposal", { stage: "proposal", paper: { kind: "proposal", mine: true } }, "Countersign the proposal", "Countersign it", "Countersign the proposal", "Countersign your proposal to Kestrel Bio"],
     ["The client signed the contract", { stage: "proposal", paper: { kind: "contract", mine: true } }, "Sign the contract: you are next", "Sign the contract", "Sign the contract: you are next", "Sign your contract with Kestrel Bio"],
-    ["Won, no terms", { stage: "won" }, "Add the terms and your seat", "Open the deal", "Add it as your seat", "Follow up at Kestrel Bio"],
-    ["Won, terms in", { stage: "won", terms: true }, "Add it as your seat", "Open the deal", "Add it as your seat", "Follow up at Kestrel Bio"],
-    ["Won, seat confirmed", { stage: "won", terms: true, seat: true }, "Your seat here is confirmed", "Open the deal", null, "Follow up at Kestrel Bio"],
+    ["Won, no terms", { stage: "won" }, "Add the terms and your role", "Open the deal", "Add your role", "Follow up at Kestrel Bio"],
+    ["Won, terms in", { stage: "won", terms: true }, "Add your role", "Open the deal", "Add your role", "Follow up at Kestrel Bio"],
+    ["Won, seat confirmed", { stage: "won", terms: true, seat: true }, "Your role here is confirmed", "Open the deal", null, "Follow up at Kestrel Bio"],
     ["Lost", { stage: "lost" }, "You can reopen this deal any time", "Open the deal", null, "Follow up at Kestrel Bio"],
     ["Not now", { stage: "notnow" }, "You can reopen this deal any time", "Open the deal", null, "Follow up at Kestrel Bio"],
     ["Went quiet", { stage: "quiet" }, "No reply after your follow-ups", "Open the deal", null, "Follow up at Kestrel Bio"],
@@ -257,7 +257,7 @@ console.log("\nOne deal walked through every stage, and every page asked");
   await edit((_e, s) => void (s.documents = (s.documents ?? []).filter((d) => d.id !== "docnext1")));
 
   // `from`: the stage the page showed, as every page sends it. Without it a deal is never taken off Won.
-  for (const [stage, view] of [["won", "Add it as your seat"], ["lost", null], ["notnow", null]] as const) {
+  for (const [stage, view] of [["won", "Add your role"], ["lost", null], ["notnow", null]] as const) {
     await act({ type: "pipeline.move", id: x.d.id, stage, from: x.d.stage });
     x = await ask();
     check(`${P.STAGE_WORDS[stage]}: no page asks for another note`, x.list === "Open the deal" && x.record === "" && x.view === view && x.home === null && x.mail === null, shown(x));

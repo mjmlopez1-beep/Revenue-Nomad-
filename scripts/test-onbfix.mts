@@ -105,7 +105,7 @@ async function main() {
   check("1. a word inside a name is suggested, but never settled on silently", logist.length === 1 && logist[0].starts === false && CM.settleOnFile(logist) === null, logist);
   const twins = await T.companyMatches(TOK, "twinpeak");
   check("1. two companies a name starts: the field asks, never a guess", twins.length === 2 && JSON.stringify(CM.settleOnFile(twins)) === JSON.stringify({ ask: true }), twins);
-  check("1. ...in words", /Pick yours from the list, or add it as you typed it\./.test(CM.PICK_ONE_SAY));
+  check("1. ...in words", /Pick it from the list or add a new one\./.test(CM.PICK_ONE_SAY));
   check("1. nothing on file: taken as typed (never refuse a reasonable entry)", CM.settleOnFile(await T.companyMatches(TOK, "zzzzz")) === null);
   check("1. a locked company reads by its facts, never its name", CM.lockedWords({ industry: "SaaS" }) === "A SaaS company" && CM.lockedWords({ industry: null }) === "A company on Merlin");
 
@@ -157,7 +157,7 @@ async function main() {
     check("1. Find your seats: \"Use\" waits for Merlin's answer too", /\{exact \|\| asking \? null/.test(code("app/onboard/FindSeats.tsx")) && /const asking = fq\.length >= 3 && !onFile\[fq\]/.test(code("app/onboard/FindSeats.tsx")));
     check("1. the field waits on a website's match too, and settles on the company on file there", /const waiting = \(fileQ\.length >= 3/.test(field) && /namedOnFile\(await askFile\(host\)\)\[0\]/.test(field));
     check("1. no suggestion is a company the member cannot identify", CM.namedOnFile(locked).length === 0 && mixed.every((x) => x.name.length > 0));
-    check("1. a brand-new name is offered as typed, first (never refused)", CM.fieldOptions({ text: "Zzyzx Fabrication", host: null, onFile: [], known: [], directory: [] })[0]?.sub === "Add it as you typed it");
+    check("1. a brand-new name is offered as typed, first (never refused)", CM.fieldOptions({ text: "Zzyzx Fabrication", host: null, onFile: [], known: [], directory: [] })[0]?.sub === "Add as a new company");
     check("1. a website is taken in any form", CM.fieldOptions({ text: "www.zzyzx.example", host: "zzyzx.example", siteName: "Zzyzx", onFile: null, known: [], directory: [] })[0]?.website === "zzyzx.example");
     check("1. the field draws no locked row and hands on no locked chip", !/lockedWords\(m\)/.test(field) && !/locked: true/.test(field));
     check("1. set-up names a client typed by its whole name through the lookup by exact name", /findCompany\(v\.name\)\)\?\.recs\.find\(\(c\) => c\.found && !c\.hidden && c\.id === on\.pick\.id\)/.test(auto0()));

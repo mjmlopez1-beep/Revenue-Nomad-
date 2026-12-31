@@ -19,3 +19,12 @@ export function onTargetsMode(f: () => void): () => void {
   subs.add(f);
   return () => void subs.delete(f);
 }
+
+/** "Find a client" (Money) asks for the companies that fit the member's ideal client, best first. The page takes it once, as it opens. */
+let fits = false;
+export const askFits = () => void (fits = true);
+export function takeFits(): boolean {
+  const was = fits;
+  fits = false;
+  return was;
+}

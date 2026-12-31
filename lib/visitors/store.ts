@@ -31,7 +31,7 @@ import { spendOf } from "../worker/runs";
 import { spendConfig, usdOfCredits } from "../worker/spend";
 import { lookHomeOn, lookSiteEnv, selfOn, visitorSitesOn, visitorsOn } from "./env";
 import { dropLive, forgetLive, nameLive, noteLive, ownLive, takeLive, takeMark } from "./live";
-import { siteFor } from "./siteFor";
+import { countsFor, siteFor } from "./siteFor";
 import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, FREE_CREDITS_MONTH_MAX, NAME_CREDITS_MAX, RN_HOST, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, builderPage, dayOf, hostOf, isBuilder, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
 import { namesMonth } from "./plan";
 import type { NotTheirs } from "./words";
@@ -616,7 +616,7 @@ function view(nowMs: number, member: string, place: Place, n: number, named: num
   had.named += named;
   soon();
 }
-/** One visit of a network to a member that day, wherever it went first. */
+/** One visit of a network to a member that day, wherever it went first. Only once Privacy 1.16 holds for that member (siteFor.ts countsFor). */
 function viewed(nowMs: number, hash: string, member: string, place: Place): void {
   const k = `${hash} ${member}`;
   if (!lookHomeOn() || !hash || st.seenBy.has(k)) return;
@@ -890,7 +890,7 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     if (!asks || (linked && isOwn(hash, person))) return;
     const count = visitOf(hash, person, nowMs, linked, "", site.kind === "website" && site.host === RN_HOST);
     if (!count || !linked) return;
-    if (address) viewed(nowMs, hash, person, site.kind === "profiles" ? "profile" : "site");
+    if (address && countsFor(seed, s, person, nowMs)) viewed(nowMs, hash, person, site.kind === "profiles" ? "profile" : "site");
     const company = await companyAt(site, person, hit.zone, address, hash, count, nowMs, seed, s);
     if (!company) return;
     if (live) nameLive(site.key, hash, company);
@@ -963,7 +963,7 @@ export async function noteProofOpen(member: string, raw: string, zone: string, n
   const site = await proofSite(member, nowMs);
   const count = visitOf(hash, member, nowMs);
   if (!count) return null;
-  if (address) viewed(nowMs, hash, member, "proof");
+  if (address && countsFor(seed, s, member, nowMs)) viewed(nowMs, hash, member, "proof");
   const fn = (await settledFns([member], nowMs)).get(member)?.fn ?? "";
   return { key: site.key, fn, company: sourcesNow() ? await companyAt(site, member, zone, address, hash, count, nowMs, seed, s) : null };
 }

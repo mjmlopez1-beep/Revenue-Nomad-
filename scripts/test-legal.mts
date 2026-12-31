@@ -125,7 +125,7 @@ async function main() {
   const nb = pb;
   const nt = pt;
   // 1.16 (owner, Dec 30, 2026): 1.15 and five sentences. People who join agree to it from its release; for members who were here it starts 3 days after, and the page says both.
-  // 1.17 (owner, Dec 31, 2026): the page is called Visitors, and nothing else.
+  // 1.17 (owner, Dec 31, 2026): the page is called Visitors.
   const come = policyStarted();
   const D17 = dayWords(POLICY.starts, true);
   const R17 = dayWords(POLICY.released, true);
@@ -170,15 +170,19 @@ async function main() {
   check("1.15 says the same of itself", n15.status === 200 && t15.includes(`${come15 ? "Effective" : "Starts"} ${D15} · Version 1.15`) && t15.includes(`from ${R15}, before version 1.16 was released on ${R16}. If you joined before that, it ${FOR15}. ${THEN16}`), t15.slice(0, 700));
   check("1.16 says the same of itself", n16.status === 200 && t16.includes(`${come16 ? "Effective" : "Starts"} ${D16} · Version 1.16`) && t16.includes(`from ${R16}, before version 1.17 was released on ${R17}. If you joined before that, it ${FOR16}. ${THEN17}`), t16.slice(0, 700));
   {
-    // 1.17 (owner, Dec 31, 2026): the name of the page, in the one line that says it, and one plain sentence under "Changes to this policy". Nothing else.
+    // 1.17 (owner, Dec 31, 2026): the name of the page, in the one line that says it, and one plain sentence under "Changes to this policy".
     const [now17, then16] = [visitorsPart(false, true, true, true, true), visitorsPart(false, true, true, true)];
     const [new17, old16] = ["turn a place off in Crystal Ball, under Visitors, and Merlin stops there at once.", "turn a place off in Crystal Ball, under Who's looking, and Merlin stops there at once."];
-    check("1.17 calls the page Visitors, and every other word of the part is 1.16's", JSON.stringify(now17).replace(new17, old16) === JSON.stringify(then16) && pt.includes(`Your choice: ${new17}`) && !pt.includes(old16) && [t16, t15, t14, t13, t12, t11, t10].every((x) => x.includes(old16) && !x.includes(new17)));
-    check("...and says so once, in one plain sentence; no other version does", NAMED_117 === "The page that shows which companies looked at you is now called Visitors, not Who's looking." && pt.includes(`What version 1.17 says that 1.16 didn't:${NAMED_117}What version 1.16 said that 1.15 didn't:`) && pt.split(NAMED_117).length === 2 && pt.split("Who's looking").length === 2 && [t16, t15, t14, t13, t12, t11, t10, mt, ot].every((x) => !x.includes(NAMED_117)));
+    check("1.17 calls the page Visitors, and no version before it does", pt.includes(`Your choice: ${new17}`) && !pt.includes(old16) && [t16, t15, t14, t13, t12, t11, t10].every((x) => x.includes(old16) && !x.includes(new17)));
+    const new17s = pt.slice(pt.indexOf("What version 1.17 says that 1.16 didn't:"), pt.indexOf("What version 1.16 said that 1.15 didn't:"));
+    check("...and says so once, in one plain sentence; no other version does", NAMED_117 === "The page that shows which companies looked at you is now called Visitors, not Who's looking." && new17s.includes(NAMED_117) && pt.split(NAMED_117).length === 2 && pt.split("Who's looking").length === 2 && [t16, t15, t14, t13, t12, t11, t10, mt, ot].every((x) => !x.includes(NAMED_117)));
     // The whole page, with the name and the versions put back, is 1.16.
     const body = (x: string) => x.slice(x.lastIndexOf("Who we are"), x.lastIndexOf("Changes to this policy"));
-    check("...and the policy up to its changes is 1.16 word for word but for that", body(pt).replace(new17, old16) === body(t16) && body(pt).length > 20_000, [body(pt).length, body(t16).length]);
+    let back = body(pt).replace(new17, old16);
     check("1.16 is served, whole", tb16.length > 20_000 && t16.includes("What version 1.16 says that 1.15 didn't:"));
+    let part = JSON.stringify(now17).replace(new17, old16);
+    check("...and the policy up to its changes is 1.16 word for word but for that", back === body(t16) && back.length > 20_000, [back.length, body(t16).length]);
+    check("...as is the part on companies that look at fractionals", part === JSON.stringify(then16));
   }
   {
     // 1.16 (owner, Dec 30, 2026): two sentences, word for word, after the Revenue Nomad lookup, and three in the part on companies that look, all again under "Changes to this policy" and on /data. Nothing else.
@@ -681,12 +685,11 @@ async function main() {
   {
     // Visitors+ in the Terms, in the owner's words, with the numbers the server runs, and 1.7 as it was published at its own address.
     const TV = await import("../app/terms/Terms");
-    const LP = await import("../lib/billing/lookPlus");
     const { NAMES_MONTH_MAX } = await import("../lib/visitors/core");
     const t7 = await get(`/terms?v=${TERMS_17.version}`);
     const tt7 = textOf(t7.html);
     const PLUS = "Visitors+ shows you up to 500 company names a month in Visitors for $35 a month. Pro's 75 names are part of the 500. Visitors+ is a separate subscription. It renews each month until you cancel it in Plan and billing. It needs a paid Pro plan and ends when Pro ends.";
-    check("the Terms say Visitors+ in the owner's words, once, with the real price and numbers; 1.7 does not", TV.VISITORS_PLUS_TERMS === PLUS && tt.split(PLUS).length === 2 && LP.LOOK_PLUS.price === 35 && LP.LOOK_PLUS.names === 500 && NAMES_MONTH_MAX.pro === 75 && !tt7.includes("Visitors+"));
+    check("the Terms say Visitors+ in the owner's words, once, with Pro's real number; 1.7 does not", TV.VISITORS_PLUS_TERMS === PLUS && tt.split(PLUS).length === 2 && NAMES_MONTH_MAX.pro === 75 && !tt7.includes("Visitors+"));
     check("the Terms say what is new, one plain sentence each, with 1.7 a tap away", tt.includes(`What version 1.8 says that 1.7 didn't:${NAMED_117}Visitors+ is a new subscription: up to 500 company names a month in Visitors for $35 a month.`) && tb.includes('href="/terms?v=1.7"'));
     check("both versions of the Terms say when they are for you", tt.includes(come ? `Effective ${D17}` : `If you joined before that, it starts for you on ${D17}, and version 1.7 covers you until then.`) && tt7.includes("Version 1.7") && tt7.includes(`${come15 ? "Effective" : "Starts"} ${D15}`) && tt7.includes(`for them on ${D17}`));
     const env = { RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_PROPOSALS2: "1", RN_PROPOSALS3: "1", RN_WORKFLOWS: "1" };

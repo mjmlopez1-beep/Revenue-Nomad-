@@ -173,7 +173,7 @@ function ClientRow({ x, line, hot }: { x: ClientView; /** Under the name, in a l
             <small>{x.per}</small>
           </span>
         ) : (
-          <span className="v need">Add pay</span>
+          <span className="v need">Add price</span>
         )}
       </button>
     </li>
@@ -374,7 +374,7 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
       </colgroup>
       <thead>
         <tr>
-          {["Client", "Type", ...(past ? ["Earned monthly", "Last day", ""] : ["Earned monthly", "Committed to", "Opt-out date", "Next move"])].map((t, i) => (
+          {["Client", "Type", ...(past ? ["Earned monthly", "Last day", ""] : ["Earned monthly", "Committed through", "Opt-out date", "Next step"])].map((t, i) => (
             <th key={i} scope="col">
               {t}
             </th>
@@ -400,7 +400,7 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
             <td>{x.pay ? x.type : ""}</td>
             <td>{monthlyPay(x.pays)}</td>
             {/* A project is in neither total: its last day is an end, and nothing is committed up to it. */}
-            <td>{past ? x.lastDays[0]?.words : !x.pay ? "" : !x.committedTo ? "None" : x.type === CLIENT.type.project ? `${CLIENT.facts.ends} ${x.committedTo.words}` : x.committedTo.words}</td>
+            <td>{past ? x.lastDays[0]?.words : !x.pay ? "" : !x.committedTo ? "None" : x.type === CLIENT.type.project ? `Ends ${x.committedTo.words}` : x.committedTo.words}</td>
             {!past && <td className={x.optOut?.day === page.today ? "hot" : undefined}>{x.pay ? (x.optOut?.words ?? "None") : ""}</td>}
             <td>
               {past ? (
@@ -409,7 +409,7 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
                 </button>
               ) : !x.pay ? (
                 <button type="button" className="mo-link" onClick={() => open(x)}>
-                  Add pay
+                  Add price
                 </button>
               ) : x.next ? (
                 <button type="button" className="mo-link" onClick={() => press({ id: "", client: x.id, deal: x.deal, face: x.face }, x.next!)}>
@@ -516,7 +516,7 @@ export function Moves() {
     <>
       <Back to={backTo} onClick={back} />
       <h1 className="mo-h1" tabIndex={-1}>
-        {all.length ? `${all.length} ${all.length === 1 ? "thing needs" : "things need"} a look.` : "Nothing needs a look."}
+        {all.length ? `${all.length} ${all.length === 1 ? "thing" : "things"} to check.` : "You're all set."}
       </h1>
       <div className="mo-many">
         {shown.map((m) => (

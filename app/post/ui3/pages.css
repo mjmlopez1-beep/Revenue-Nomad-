@@ -871,6 +871,7 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 /* A contact card's buttons, one size (owner, Dec 18, 2026): Add it, Unlock email and "Enrich email" with Clay's mark after it. */
 .ui3 .pc-st-a .cy-btn-l { min-height: 40px; padding: 0 12px; border-radius: 10px; gap: 8px; }
 .ui3 .pc-st-a > .m-give, .ui3 .pc-st-a > .pc-clay > .m-give { min-height: 40px; font-size: var(--m-fs-14); }
+.ui3 .pc-st-a .add { height: 40px; padding: 0 12px; border-radius: 10px; }
 /* The email and phone cards side by side keep their heads and buttons at the top, whatever the other card holds. */
 .ui3 .pc-inline.pc-sts > .pc-st { align-content: start; }
 .ui3 .pc-st.sm { padding: 6px 10px; gap: 2px; }

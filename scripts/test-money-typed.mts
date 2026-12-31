@@ -31,9 +31,9 @@ for (const [s, w] of A) eq(JSON.stringify(s) ?? String(s), month(s), w);
 const P = (raw: unknown, kind: "retainer" | "project" | "hourly", every = 1) => { const r = M.priceIn(raw, { kind, every, name: "Norwood Dental" }); return typeof r === "string" ? r : [r.cents / 100, r.turned]; };
 eq("p1", P("one-time $15,000", "project"), [15000, false]);
 eq("p2", P("$15,000 per project", "project"), [15000, false]);
-eq("p3", P("$15,000 a month", "project"), "Type what the whole project pays, like $15,000.");
+eq("p3", P("$15,000 a month", "project"), "Add the price for the whole project, like $15,000.");
 eq("p4", P("$250 per hr", "hourly"), [250, false]);
-eq("p5", P("$2,000 a day", "hourly"), "Type what an hour costs, like $250.");
+eq("p5", P("$2,000 a day", "hourly"), "Add your hourly rate, like $250.");
 eq("9,5 says what to type", [P("9,5", "retainer"), P("9,5", "hourly"), P("9,5", "project")], Array(3).fill("Type the amount in full, like $9,500."));
 eq("p6", P("$2,000 a day", "retainer"), "Type what Norwood Dental pays a month, like $8,500.");
 eq("p7", P("$2,000 a day", "retainer", 3), "Type what Norwood Dental pays a quarter, like $25,500.");
@@ -64,7 +64,7 @@ for (const [name, want] of [["norwoodclinic.co.uk", "Norwoodclinic"], ["www.norw
 const paid = (term: object) => tap({ op: "addClient", name: "Kestrel Bio", term }).say;
 eq("a yearly amount is said back by the month", paid({ amount: "$120,000 per yr" }), "Kestrel Bio is on your list at $10,000 a month.");
 eq("a day rate is asked again, by the month", paid({ amount: "$2,000 a day" }), "Type what Kestrel Bio pays a month, like $8,500.");
-eq("...and by the hour", paid({ kind: "hourly", amount: "$2,000 a day", hours: 10 }), "Type what an hour costs, like $250.");
+eq("...and by the hour", paid({ kind: "hourly", amount: "$2,000 a day", hours: 10 }), "Add your hourly rate, like $250.");
 for (const amount of [{ toString: 1 }, {}, [1]]) eq(`an amount of ${JSON.stringify(amount)}`, paid({ amount }), "Type what you earn from Kestrel Bio, like $8,500.");
 
 {
@@ -77,7 +77,7 @@ for (const amount of [{ toString: 1 }, {}, [1]]) eq(`an amount of ${JSON.stringi
 const full = { ...none, clients: Array.from({ length: 25 }, (_, i) => ({ id: `c${i}`, name: `Quillmere ${i} Labs`, from: "typed", at: "2026-06-01T00:00:00.000Z", terms: Array.from({ length: i ? 40 : 39 }, (_, j) => ({ id: `t${i}_${j}`, kind: "retainer", cents: 1000 + j, start: "2026-05-01", notice: 30 })) })) } as unknown as MoneySource;
 const last = tap({ op: "addTerm", client: "c0", set: { amount: 77 }, extra: true }, full);
 const over = last.ok ? tap({ op: "addClient", name: "Kestrel Bio", term: { amount: 5 } }, last.source) : last;
-eq("the thousandth agreement is taken, one more is refused in words", [last.ok, over.ok, over.say], [true, false, "Merlin keeps up to 1,000 agreements. Remove one to add another."]);
+eq("the thousandth agreement is taken, one more is refused in words", [last.ok, over.ok, over.say], [true, false, "Merlin keeps up to 1,000 contracts. Remove one to add another."]);
 
 /* ---------- long texts ---------- */
 const slow: unknown[] = [];

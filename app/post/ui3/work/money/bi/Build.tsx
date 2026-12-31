@@ -14,11 +14,11 @@ import { openSettings } from "../../../../settings/at";
 import { useAppMaybe } from "../../../../shell/pages";
 import { useToast } from "../../../../../ui/shared";
 import { useMo } from "../nav";
-import { Back, Logo, asDollars } from "../parts";
+import { Back, Logo, asDollars, fresh } from "../parts";
 import { loadMoney, money } from "../store";
 import { redrawn } from "./edits";
 import { Btn } from "./Home";
-import { MONTHLY, NOTICE, Pick, Price, fresh, keyOf, sinces, typed, untils, type Typed } from "./Setup";
+import { MONTHLY, NOTICE, Pick, Price, keyOf, sinces, typed, untils, type Typed } from "./Setup";
 
 const Marks = () => (
   <span className="bi-marks" aria-hidden="true">
@@ -93,7 +93,7 @@ export function Build({ setup, fill }: { setup?: true; fill?: { app: "claude" | 
   const connect = (k: "claude" | "chatgpt") => app && openSettings(app.openPage, "conn", k);
   const copy = async () => {
     const ok = await copyText(say);
-    toast(ok ? `Copied. Paste it in ${on.length === 1 ? on[0] : fill ? NAMES[fill.app] : "Claude or ChatGPT"}.` : "Copy didn't work. Type the words in yourself.", !ok);
+    toast(ok ? `Copied. Paste it in ${on.length === 1 ? on[0] : fill ? NAMES[fill.app] : "Claude or ChatGPT"}.` : "Copy didn't work. Select the text and copy it.", !ok);
   };
   return (
     <div className="bi-page bi-build">
@@ -144,7 +144,7 @@ export function Build({ setup, fill }: { setup?: true; fill?: { app: "claude" | 
       {!fill && (
         <section className="bi-ask plain">
           <h2>No Claude or ChatGPT?</h2>
-          <Btn onClick={() => (setup || backTo === "Your clients" ? back() : swap({ k: "add" }))}>Type them in</Btn>
+          <Btn onClick={() => (setup || backTo === "Your clients" ? back() : swap({ k: "add" }))}>Add them yourself</Btn>
         </section>
       )}
     </div>
@@ -199,9 +199,10 @@ export function DraftBar({ told }: { told: NonNullable<MoneyPage["told"]> }) {
     const did: string[] = [];
     let k = 0;
     let no: MoneyAnswer | null = null;
+    const left: string[] = [];
     for (const d of told.drafts) {
       const a = await money(op(d));
-      if (!a.ok) no ??= a;
+      if (!a.ok) (no ??= a), left.push(d.name ?? "One");
       else {
         k++;
         after?.(d);
@@ -215,8 +216,9 @@ export function DraftBar({ told }: { told: NonNullable<MoneyPage["told"]> }) {
         if (!u.ok) return toast(u.say, true);
       }
     };
-    if (no && !no.ok) toast(no.say, true);
-    else if (k) toast(done(k), false, did.length ? { action: { label: "Undo", onClick: () => void undo() }, ms: 9000 } : undefined);
+    // Some went and one didn't: what was done keeps its Undo, and the one that waits is named.
+    if (no && !no.ok && !k) toast(no.say, true);
+    else if (k) toast(left.length ? `${done(k)} ${BUILD.left(left)}` : done(k), false, did.length ? { action: { label: "Undo", onClick: () => void undo() }, ms: 9000 } : undefined);
   };
   return (
     <section className="bi-ask draft" data-drafts={n}>
@@ -292,13 +294,13 @@ export function DraftRow({ d }: { d: SowDraft }) {
         {d.replaces && <small>{d.replaces.words}</small>}
       </td>
       <td data-l="Earned monthly">
-        <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add pay" save={price} />
+        <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add price" save={price} />
       </td>
-      <td data-l="Signed until">
-        <Pick label={`${name} is signed until`} value={now.until} empty="Pick a day" items={untils(page.today, now.until === MONTHLY ? undefined : now.until)} set={(k) => set({ until: k })} />
+      <td data-l="Contract ends">
+        <Pick label={`${name} contract end`} value={now.until} empty="Pick a day" items={untils(page.today, now.until === MONTHLY ? undefined : now.until)} set={(k) => set({ until: k })} />
       </td>
       <td data-l="Notice to opt out">
-        <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Pick notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => set({ notice: k })} />
+        <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Add notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => set({ notice: k })} />
       </td>
       <td data-l="Start date">
         <Pick label={`Start date for ${name}`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => set({ since: k })} />
