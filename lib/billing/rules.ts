@@ -462,6 +462,20 @@ function invoicePeriod(inv: Record<string, unknown>): { start: string | null; en
     price: str(obj(line.price).id) ?? str(obj(line.plan).id) ?? str(obj(obj(line.pricing).price_details).price),
   };
 }
+/**
+ * A monthly plan changed to yearly on Stripe's own page (Card and invoices): Stripe starts the year at once and charges it on a
+ * "subscription_update" invoice, with the month's unused days taken off. The year's line, or null. A move between Pro and Ultra on a
+ * yearly plan has a year's line too, but it ends the day the plan already runs to.
+ */
+function yearStarted(inv: Record<string, unknown>, rec: PlanRecord): { start: string; end: string; cents: number } | null {
+  if (inv.billing_reason !== "subscription_update") return null;
+  for (const l of (obj(inv.lines).data as unknown[] | undefined) ?? []) {
+    const p = obj(obj(l).period);
+    const [start, end, cents] = [num(p.start), num(p.end), num(obj(l).amount)];
+    if (start && end && cents && cents > 0 && (end - start) * 1000 > 300 * DAY && end * 1000 > (ms(rec.proUntil) || 0) + DAY) return { start: isoOf(start * 1000), end: isoOf(end * 1000), cents };
+  }
+  return null;
+}
 /** Stripe's reasons for an invoice that pays for a new period (its first, or a renewal). */
 export const PERIOD_REASONS = ["subscription_create", "subscription_cycle"] as const;
 /**
@@ -597,7 +611,8 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (!id) return done(none("unknown member"));
       if (!sub) return done(none("ignored"));
       const rec = recOf(id);
-      const period = invoicePeriod(o);
+      const year = yearStarted(o, rec);
+      const period = year ? { ...invoicePeriod(o), start: year.start, end: year.end, interval: "year" as const } : invoicePeriod(o);
       const prevStart = rec.periodStart;
       const prevInvoice = rec.invoiceId;
       // A late invoice for a subscription Stripe already deleted counts for what it paid, and never brings the subscription back.
@@ -614,12 +629,15 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       // Only a period's first invoice pays for a period: the month's credits, the period's start and
       // the plan's price come from it. A proration (a move between Pro and Close, billing_reason
       // subscription_update) is money in and nothing more.
-      if (!startsPeriod(o, rec, period)) {
+      // And a month that lands after the member changed to yearly: the year already covers it.
+      const inYear = rec.interval === "year" && !!prevInvoice && !!period.start && !!period.end && ms(period.end) < ms(rec.proUntil) && ms(period.end) - ms(period.start) < 40 * DAY;
+      if (inYear || (!year && !startsPeriod(o, rec, period))) {
         if (cents > 0) pay(b, { memberId: id, at: now, cents, kind: rec.interval === "year" ? "year" : "month", ref: str(o.id) ?? ev.id });
         return done({ handled: true, memberId: id, grants: [] });
       }
       if (period.interval) rec.interval = period.interval;
-      const paidTier = ctx.tierOf?.(period.price) ?? metaTier(invoiceMetas(o).find((m) => metaTier(m)));
+      // (Changed to yearly: the first line is the old month's, so the plan is the one the subscription's own event names.)
+      const paidTier = year ? null : ctx.tierOf?.(period.price) ?? metaTier(invoiceMetas(o).find((m) => metaTier(m)));
       if (paidTier) rec.tier = paidTier;
       // The $0 invoice Stripe makes when a subscription starts in its trial: it pays for nothing.
       // No credits, no money in, not the first paid month. Pro holds to the trial's end.
@@ -634,7 +652,8 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       rec.paidSince ??= now;
       rec.invoiceId = str(o.id) ?? ev.id;
       rec.periodStart = period.start ?? now;
-      if (cents > 0 || !rec.cents) rec.cents = cents || rec.cents;
+      // What the plan costs: the year's own price, not what was left to pay of it.
+      if (cents > 0 || !rec.cents) rec.cents = year?.cents ?? (cents || rec.cents);
       // A pause that has run its course is over once Pro is paid again.
       if (rec.pausedUntil && ms(rec.pausedUntil) <= ctx.nowMs) delete rec.pausedUntil, delete rec.pausedFrom;
       pay(b, { memberId: id, at: now, cents, kind: rec.interval === "year" ? "year" : "month", ref: rec.invoiceId });
