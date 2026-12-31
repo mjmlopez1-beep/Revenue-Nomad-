@@ -79,25 +79,25 @@ export const halfFor = (fn: string, co: Pick<CoFacts, "facts" | "know">, nowMs: 
 
 /* ---------- the other parts ---------- */
 
-/** The leader to write to: the first the row asks for that a team page showed in the last KNOWN_DAYS, by name. */
-export function personAt(rec: LeadersRecord | null | undefined, who: readonly string[], nowMs: number): { fn: string; title: string; name: string } | null {
+/** The leader to write to: the first the row asks for that a team page showed in the last KNOWN_DAYS, by name. `off`: a name nobody may see. */
+export function personAt(rec: LeadersRecord | null | undefined, who: readonly string[], nowMs: number, off?: (name: string) => boolean): { fn: string; title: string; name: string } | null {
   for (const fn of who) {
     const l = fn === "Executive" ? rec?.top : rec?.functions?.[fn];
-    if (!l?.name || l.kind !== "full-time" || !(ageOf(l.seenAt, nowMs) <= KNOWN_DAYS)) continue;
+    if (!l?.name || l.california || off?.(l.name) || l.kind !== "full-time" || !(ageOf(l.seenAt, nowMs) <= KNOWN_DAYS)) continue;
     return { fn, title: l.title ?? fn, name: l.name };
   }
   return null;
 }
 
 /** The member's side, worked out once for all companies. */
-interface Side {
+export interface Side {
   p: RadarProfile;
   proof: MemberProof;
   /** The industries their own clients sell to, by how many. */
   buyers: ReadonlySet<string>;
 }
-const many = (v: string | null | undefined) => (v ?? "").split("; ").filter(Boolean);
-const nearSize = (a: string | null | undefined, b: string | null | undefined) => {
+export const many = (v: string | null | undefined) => (v ?? "").split("; ").filter(Boolean);
+export const nearSize = (a: string | null | undefined, b: string | null | undefined) => {
   const x = SIZE_BANDS.indexOf(a ?? "");
   const y = SIZE_BANDS.indexOf(b ?? "");
   return x >= 0 && y >= 0 && Math.abs(x - y) <= 1;
@@ -106,16 +106,18 @@ const nearSize = (a: string | null | undefined, b: string | null | undefined) =>
  * Why them: a case with a result about the same work, then a past client like it (the same industry and near its size, in the member's
  * own function), then a company that sells to a buyer their clients sell to. An industry alone is no proof.
  */
-export function whyFor(side: Pick<Side, "p" | "proof" | "buyers">, co: { industry: string | null; employees: string | null; revenue: string | null; motion: string | null; sellsTo: string | null }, row: PickRow | null, opens: readonly string[]): WhyLevel | null {
+export const whyFor = (...x: Parameters<typeof proofFor>): WhyLevel | null => proofFor(...x)?.level ?? null;
+/** The same, with the case it rests on. */
+export function proofFor(side: Pick<Side, "p" | "proof" | "buyers">, co: { industry: string | null; employees: string | null; revenue: string | null; motion: string | null; sellsTo: string | null }, row: PickRow | null, opens: readonly string[]): { level: WhyLevel; c?: MemberProof["cases"][number] } | null {
   const best = closestCases(side.proof.cases.map((c) => ({ ...c, strict: true as const })), {
     industry: co.industry, size: co.employees, revenue: co.revenue, motion: co.motion,
     founderLed: row?.sit === "FOUND" && row.fn === "Sales",
     reasons: row?.problem ? [row.problem] : [],
     openFns: [...opens],
   })[0];
-  if (best) return best.label === "Same" ? "same" : "close";
-  if (side.proof.seats.some((x) => x.fn === side.p.fn && !!x.industry && x.industry === co.industry && nearSize(x.size, co.employees))) return "client";
-  return many(co.sellsTo).some((x) => side.buyers.has(x)) ? "buyer" : null;
+  if (best) return { level: best.label === "Same" ? "same" : "close", c: best.c };
+  if (side.proof.seats.some((x) => x.fn === side.p.fn && !!x.industry && x.industry === co.industry && nearSize(x.size, co.employees))) return { level: "client" };
+  return many(co.sellsTo).some((x) => side.buyers.has(x)) ? { level: "buyer" } : null;
 }
 
 export interface PickEngine {
@@ -166,24 +168,31 @@ function sideOf(seed: Seed, s: State, m: Member, nowMs: number, g: FactsCtx["g"]
   return { p, proof: storyProofOf(seed, s, m.id, nowMs), buyers };
 }
 
+/** Their closest proof at a company. */
+export function proofAt(e: PickEngine, side: Side, fn: string, companyId: string, moment: Moment | null): ReturnType<typeof proofFor> {
+  const { s, g } = e.c;
+  const facts = companyFacts(g, s, companyId);
+  if (!facts) return null;
+  const node = g.companies.get(companyId);
+  const live = (f: string) => (node ? T.live(node, s, f) : null);
+  const opens = e.at(companyId).facts.some((f) => f.k === `job:${fn}` || f.k === `leader-job:${fn}`) ? [fn] : [];
+  return proofFor(side, { industry: facts.industry, employees: facts.employees, revenue: facts.revenue, motion: live("motion"), sellsTo: live("sellsTo") }, moment?.row ?? null, opens);
+}
 /** One company's six parts for one member. `warm`: somebody they know there. */
 export function readPick(e: PickEngine, side: Side, fn: string, companyId: string, warm: boolean): PickRead {
   const { s, nowMs, g } = e.c;
   const co = e.at(companyId);
   const facts = companyFacts(g, s, companyId);
-  const node = g.companies.get(companyId);
   const moment = momentFor(fn, co, nowMs, side.p.wants);
   const know = co.know(fn).s;
   const rec = s.leaders?.[companyId];
   // Someone of their own leading it is the one beside whom the work is. A new leader is the one who brings help in.
   const boss = moment && [moment.a, moment.b].find((f) => f.k.startsWith("boss:"))?.fn;
   const who = [...new Set([...(boss ? [boss] : []), ...(know === "full-time" ? [fn] : []), ...(moment?.row.who ?? ANSWERS_TO[fn] ?? ["Executive"])])];
-  const person = personAt(rec, who, nowMs);
+  const person = personAt(rec, who, nowMs, (name) => g.hidden.has(T.leaderPersonId(companyId, name)));
   const mail = person ? g.contacts.get(T.leaderPersonId(companyId, person.name)) : undefined;
   const way = warm ? "know" : person && ((mail && hasEmail(mail, s)) || s.values[`${T.leaderPersonId(companyId, person.name)}.email`]?.status === "live") ? "email" : null;
-  const opens = co.facts.some((f) => f.k === `job:${fn}` || f.k === `leader-job:${fn}`) ? [fn] : [];
-  const live = (f: string) => (node ? T.live(node, s, f) : null);
-  const why = facts ? whyFor(side, { industry: facts.industry, employees: facts.employees, revenue: facts.revenue, motion: live("motion"), sellsTo: live("sellsTo") }, moment?.row ?? null, opens) : null;
+  const why = proofAt(e, side, fn, companyId, moment)?.level ?? null;
   const has: PartKey[] = [];
   if (facts && !icpIsEmpty(side.p.icp) && inIcp(side.p.icp, facts)) has.push("fit");
   if (moment) has.push("moment");
@@ -232,6 +241,10 @@ export interface MemberPicks {
   count: ReadonlyMap<string, number>;
   /** A company's parts, any company: the count orders a list and is never shown. */
   parts: (companyId: string) => PickRead;
+  /** What the admin's page (lib/picks/dry.ts) says more of: the member's side, and whether a company is not one to suggest to them. */
+  side: Side;
+  away: (companyId: string) => boolean;
+  e: PickEngine;
 }
 /** Picks looked at for a way in at most, best first: each one asks the member's own network. */
 export const PICKS_WAYS_MAX = 400;
@@ -282,7 +295,7 @@ export async function picksOf(seed: Seed, s: State, m: Member, nowMs = Date.now(
     .filter((r) => r.has.length < 6 && (r.has.length === 5 || told(r)))
     .sort((a, b) => Number(!!b.moment) - Number(!!a.moment) || pickOrder(a, b))
     .flatMap((r) => ((needs) => (needs ? [{ read: r, needs }] : []))(needsOf(r, e.at(r.companyId))));
-  return { fn, whole, near, count, parts };
+  return { fn, whole, near, count, parts, side, away: (id) => away(id, parts(id).moment?.on ?? newestOf(e.at(id))), e };
 }
 /** The moment and why them: a team page says who leads it, whom to write to and so how, all at once. */
 const told = (r: PickRead) => !!r.moment && !!r.why;

@@ -293,8 +293,31 @@ const dry = await dryPicks("m_vera", NOW);
 check("by function, and the admin's own best", dry.byFunction.Sales?.members === 3 && dry.byFunction.Sales.whole >= 2 && dry.yours?.ten[0]?.parts === 6 && dry.yours.ten.length <= 10, dry);
 const { NextRequest } = await import("next/server");
 const { GET } = await import("../app/api/admin/picks/route");
-const get = async (k: Who) => (await (GET as Any)(new NextRequest("https://merlin.example/api/admin/picks", { headers: { cookie: `rn_table=${TOK[k]}` } }))).status;
-check("for admins alone", (await get("vera")) === 200 && (await get("marcus")) === 403);
+const get = (k: Who, q = "") => (GET as Any)(new NextRequest(`https://merlin.example/api/admin/picks${q}`, { headers: { cookie: `rn_table=${TOK[k]}` } })) as Promise<Response>;
+const opened = await get("vera");
+const html = await opened.text();
+const no = await get("marcus");
+check("for admins alone, and a refusal is a page too", opened.status === 200 && no.status === 403 && /Only admins can see this/.test(await no.text()) && (await get("marcus", "?json")).status === 403);
+check("a page to read, kept by nothing on the way", /text\/html/.test(opened.headers.get("content-type") ?? "") && opened.headers.get("cache-control") === "no-store" && /<h1>Your best companies today<\/h1>/.test(html));
+const rawDry = await (await get("vera", "?json")).json();
+check("?json is the same count as raw data", JSON.stringify(rawDry.byFunction) === JSON.stringify(dry.byFunction) && rawDry.yours.ten.length === dry.yours!.ten.length, rawDry);
+const top1 = dry.yours!.ten[0];
+const text = html.replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+check("a row: the company and its link, two dated changes with their pages, the work, their proof, the person and the way in",
+  html.includes(`<a href="${top1.open}">${top1.company}</a>`) && top1.changes.length === 2 && top1.changes.every((c) => /^\d{4}-\d\d-\d\d$/.test(c.day) && text.includes(c.say) && !!c.link && html.includes(`>${c.from}</a>`)) &&
+  /Likely work [A-Z][a-z, -]+ work in Sales/.test(text) && text.includes("Your closest case study: A first sales team") && /Win rate from 12% to 24%/i.test(text) && text.includes("Pat Quillmade, CEO") && /Way in (Write to them\. Their work email is on file\.|Go through|Somebody)/.test(text), { top1, text: text.slice(0, 1500) });
+check("  the days and links are the ones on file", top1.changes.some((c) => c.say === "Raised about $6M" && c.day === dago(14) && /sec\.gov/.test(c.link ?? "")) && top1.changes.some((c) => /^Posted its first Sales job: Account Executive$/.test(c.say) && c.day === dago(5) && /^https:\/\/jobs\.example\//.test(c.link ?? "")), top1.changes);
+check("fewer than ten: how many, and the part missing most often", new RegExp(`${dry.yours!.whole === 1 ? "1 company has" : `${dry.yours!.whole} companies have`} everything today\\. The part missing most often is `).test(text) && dry.yours!.whole < 10, text.slice(0, 400));
+check("  a company with a part missing says which, under its own heading", dry.yours!.ten.length === dry.yours!.whole || /Almost there .*Still missing: /.test(text));
+const { copyText, shortLine } = await import("../lib/picks/dryPage");
+const copy = copyText(dry);
+check("Copy: the count by function, with no company in it", /^Whole picks by function, /.test(copy) && /Sales: \d+ whole picks?, \d+ of 3 members with one/.test(copy) && !companies.some((c) => copy.includes(c.fields.name)) && html.includes('id="copy"'), copy);
+check("ten or more: no such line", shortLine({ ...dry.yours!, whole: 10 }) === null);
+check("no dash is used as a pause, and nothing on file is said wrong for being off", !/[\u2014\u2013]| - /.test(text) && /Not counted yet: company news, and changes to prices and menus\./.test(text), text.slice(-400));
+check("somebody whose name nobody may see is no person to write to", E.personAt({ top } as Any, ["Executive"], NOW, () => true) === null && E.personAt({ top: { ...top, california: true } } as Any, ["Executive"], NOW) === null && !!E.personAt({ top } as Any, ["Executive"], NOW, () => false));
+const before = JSON.stringify((await T.loadState()));
+await get("vera");
+check("opening it changes nothing on file", JSON.stringify(await T.loadState()) === before);
 check("facts: a job past 180 days is not read at all", F.OLD_POSTING_DAYS === 180);
 
 console.log(`\n${passed} passed, ${failed} failed`);
