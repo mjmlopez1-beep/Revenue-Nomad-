@@ -11059,6 +11059,7 @@ async function fullView(
       yesesAgain: yesesAgain(s, me.id),
       workflowsAsk: aiConfigured() ? workflowsAsk(s, me.id) : null,
       ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
+      ...(needFor(seed, s, me) ? { coTabs: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -15833,7 +15834,8 @@ export async function perform(
           const had = all[me.id];
           // Only a company in their own Crystal Ball has a move (never what the client says), or one already in their log (to take it back).
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
-          if (!known && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
+          // Not now on Companies (RN_NEED) is to any company its lists have, in Crystal Ball or not: it only leaves it out of theirs for a week.
+          if (!known && !(op === "snooze" && needFor(seed, s, me)) && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
           logMove(log, co.id, op === "sent" ? "done" : op, nowMs);
           const n = movesThisMonth(log, nowMs);

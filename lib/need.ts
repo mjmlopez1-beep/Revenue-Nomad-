@@ -22,8 +22,9 @@ export const FROM_POSTINGS: ReadonlySet<RadarKind> = new Set<RadarKind>(["leader
 /**
  * The sign that makes a Crystal Ball row an opportunity by itself: dated, and of the member's function. The strongest one, as the
  * row has them in order. An open role is none here: it counts by the lists' own test, which drops one that expired.
+ * A seat that has gone on for a year is none either: it is a fact about a fractional who is there (owner, Dec 31, 2026).
  * One that is no opening by itself (`aside`) is none either: a seat that is taken, or a Low guess from another function.
  * `reads`: whether Merlin still reads a posting's sign there today.
  */
 export const needSign = (row: Pick<RadarRow, "sigs">, reads: (kind: RadarKind) => boolean): RadarSigView | null =>
-  (row.sigs ?? []).find((g) => !!g.at && !g.ongoing && !g.aside && g.kind !== "role" && !ANY_FUNCTION.has(g.kind) && (!FROM_POSTINGS.has(g.kind) || reads(g.kind))) ?? null;
+  (row.sigs ?? []).find((g) => !!g.at && !g.ongoing && !g.aside && g.kind !== "role" && g.kind !== "tenure" && !ANY_FUNCTION.has(g.kind) && (!FROM_POSTINGS.has(g.kind) || reads(g.kind))) ?? null;

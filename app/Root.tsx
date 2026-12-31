@@ -365,8 +365,16 @@ function prefetchUi3Page() {
     const text = (q.get("q") ?? "").trim().toLowerCase().slice(0, 200);
     const u = new URLSearchParams({ targets: "1", tab, tile: "all", from: "0" });
     if (text) u.set("q", text);
+    // The new page (RN_NEED) asks with its filters: which page this browser drew last says it, and a wrong guess is only asked again.
+    let f = false;
+    try {
+      f = window.localStorage.getItem("co_new") === "1";
+    } catch {
+      /* blocked storage */
+    }
+    if (f) u.set("f", "{}");
     (globalThis as { __merlinTargetsEarly?: { key: string; p: Promise<unknown> } }).__merlinTargetsEarly = {
-      key: JSON.stringify([tab, "all", text, null]),
+      key: JSON.stringify([tab, "all", text, null, ...(f ? [null, {}] : [])]),
       p: fetch(`/api/table?${u}`, { cache: "no-store", headers: { accept: "application/json" } }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     };
   }

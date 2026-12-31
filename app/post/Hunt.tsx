@@ -597,6 +597,7 @@ export function SaveViewSheet({
   defaultName,
   emailOn,
   hires = false,
+  plain = false,
   existing,
   onSave,
   onRemove,
@@ -605,6 +606,8 @@ export function SaveViewSheet({
   defaultName: string;
   emailOn: boolean;
   hires?: boolean;
+  /** A view the weekly email can't follow (the new Companies page): a name to keep it under, and no email. */
+  plain?: boolean;
   existing?: SavedViewRec | null;
   onSave: (name: string, email: boolean) => Promise<boolean>;
   onRemove?: () => Promise<boolean>;
@@ -615,7 +618,7 @@ export function SaveViewSheet({
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    const ok = await onSave(name.trim() || existing?.name || defaultName, email);
+    const ok = await onSave(name.trim() || existing?.name || defaultName, email && !plain);
     setBusy(false);
     if (ok) onClose();
   };
@@ -629,7 +632,7 @@ export function SaveViewSheet({
     <Sheet
       dialog
       className="hunt-sheet hunt-save"
-      title={existing ? "Your alert" : "Save as alert"}
+      title={plain ? "Save view" : existing ? "Your alert" : "Save as alert"}
       onClose={onClose}
       footer={
         <div className="tp-sheet-actions">
@@ -643,7 +646,7 @@ export function SaveViewSheet({
             </button>
           )}
           <button type="button" className="btn btn-pine btn-lg tp-grow" disabled={busy} aria-busy={busy} onClick={save}>
-            {busy ? "Saving" : existing ? "Save changes" : "Save as alert"}
+            {busy ? "Saving" : existing ? "Save changes" : plain ? "Save view" : "Save as alert"}
           </button>
         </div>
       }
@@ -658,6 +661,8 @@ export function SaveViewSheet({
           Name
         </label>
         <input id="hunt-view-name" className="input hunt-input" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} autoFocus />
+        {plain ? null : (
+          <>
         <button type="button" role="checkbox" aria-checked={email} className={`tp-ftoggle hunt-email${email ? " on" : ""}`} onClick={() => setEmail(!email)}>
           <span className="tp-check" aria-hidden>
             {email && <IconCheck size={11} />}
@@ -671,6 +676,8 @@ export function SaveViewSheet({
               ? "The weekly email lists the companies that newly match this view, when a hire like this one is added. Slack gets them too if you connect it (Integrations)."
               : "The weekly email lists the open roles that came in matching this view. A tool you connect to Merlin (Integrations) can open this view too."}
         </p>
+          </>
+        )}
       </form>
     </Sheet>
   );

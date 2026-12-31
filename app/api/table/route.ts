@@ -786,7 +786,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // company, the rows' companies packed as the full view packs them. It builds the member's table, so it waits in the view queue.
   if (req.nextUrl.searchParams.get("targets") !== null) {
     const q = req.nextUrl.searchParams;
-    const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf") });
+    const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf"), repeat: q.get("repeat"), fn: q.get("fn"), kind: q.get("kind"), months: q.get("months"), f: q.get("f") });
     const t0 = performance.now();
     let started = t0;
     const from = Number(q.get("from") ?? 0);

@@ -301,7 +301,7 @@ export interface PathsView {
   /** The best targets first (Crystal Ball and saved views), at most TARGETS_MAX. */
   targets: TargetView[];
   /** Public company id -> ways in there, every company with one, and how many are 1st degree. */
-  counts: Record<string, { n: number; first: number }>;
+  counts: Record<string, { n: number; first: number; at?: number }>;
   /**
    * The people the member knows who can introduce them to companies in their own list (Crystal
    * Ball, saved views, their profile), strongest first, with the specific ask (lib/paths/intro.ts).
@@ -319,6 +319,8 @@ export interface PathsView {
   now?: number;
   /** Companies with a dated sign that they need the member's function, by public id (RN_NEED, lib/needSigns.ts): the sidebar's Opportunities is the list's own number. Left out while it is off. */
   signs?: string[];
+  /** The companies the member said Not now to (RN_NEED): the same number leaves them out. */
+  off?: string[];
 }
 export type PathsAnswer = PathsView | { on: false };
 

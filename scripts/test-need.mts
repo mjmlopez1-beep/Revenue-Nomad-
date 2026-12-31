@@ -337,7 +337,7 @@ const h = FH.hiresOf(rec([s1({ start: "2024-05" }), s1({ function: "RevOps", sta
 check("counts, functions and the month of the last, each kind apart", h.Fractional.n === 3 && h.Fractional.fns.join() === "Sales,RevOps" && h.Fractional.last === "2025-03" && h.Interim.n === 1 && h.Interim.last === "2026-01", h);
 check("a firm that places fractionals has none", FH.hiresOf(rec([s1({})], { firm: true }), NOW).Fractional.n === 0 && !FH.hiredLike(rec([s1({})], { firm: true }), {}, NOW));
 check("the filter asks one seat for all of it", FH.hiredLike(rec([s1({})]), { fns: ["Sales"] }, NOW) && !FH.hiredLike(rec([s1({ start: "2020-01" }), s1({ function: "RevOps", start: new Date(NOW - 40 * DAY).toISOString().slice(0, 7) })]), { fns: ["Sales"], months: 6 }, NOW) && !FH.hiredLike(rec([s1({ type: "Interim" })]), {}, NOW));
-check("everyone else reads as not confirmed, never as never", FH.NO_HIRE_WORDS === "No confirmed hire");
+check("a company with no known fractional hire has no label at all", !("NO_HIRE_WORDS" in FH));
 
 console.log("\n7. Same and Close");
 const { closestCase } = await import("../lib/evidence/closest");
