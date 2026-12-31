@@ -30,7 +30,7 @@ import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, 
 import { companyHiring, forWhom } from "../oppKind";
 import { crystalFits, fitParts, icpIsBlank, ICP_KEYS } from "../idealClient";
 import type { Icp, IcpKey } from "../tableTypes";
-import { coFitFacts, shown, isDemandRole, isHiringRole, isOpenRole, type CoInfo } from "@/app/post/model";
+import { coFitFacts, isFirm, shown, isDemandRole, isHiringRole, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
 import { draftNote, gmailLink, noteFacts, peerDraft, type NoteFacts } from "../moveNote";
 import { companyStory, peerTieOf, pickRecipient } from "../outreachStory";
@@ -51,6 +51,9 @@ import { publicBase } from "../links";
 import { alertMatches, type SavedSearch } from "./alerts";
 import type { Uncleared } from "../scan/clearedOnFile";
 import { leftOutNow, memberView } from "./view";
+import { needSigns } from "../needSigns";
+import { hiringFit } from "../countRules";
+import { FEATURE_NAME } from "../radar/types";
 import { calledDecider, sizeOnFile } from "../decidesTitle";
 import { tidyLine } from "../matchRules";
 import { roleLevel } from "../seniority";
@@ -213,6 +216,15 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `${roleLabel(title, workOfRec(e))}: ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
     }
   }
+  // Beside those (RN_NEED): a dated sign in Crystal Ball that they need the member's function, hired a fractional before or not, in its own
+  // words. The member's ideal client applies, as on their page. Only for their own function: it is what Crystal Ball reads.
+  const signs = fn && fn === me.function ? await needSigns(ctx.member.token, Date.now(), await leftOutNow()) : null;
+  for (const [id, sign] of signs ?? []) {
+    const i = mv.byId.get(id);
+    if (!i || picked.has(id) || own.has(id) || isFirm(i.c) || hiringFit(me.icp, coFitFacts(i.c)) !== "fit" || !T.inAsk(i, { ...narrow, hq: a.hq })) continue;
+    if (a.query && !read && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase())) continue;
+    picked.set(id, { i, bucket: `A ${fn} sign in ${FEATURE_NAME}`, reason: `${sign.line.replace(/\.$/, "")}. ${T.fitWhy(i)}` });
+  }
   // 2. Hired fractionals in other functions, none in the member's yet (the usual next hire), best fit first: at companies the
   // size and industry of the member's ideal client, where the call names neither, then at any.
   const icp = me.icp ?? null;
@@ -265,7 +277,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
     total_found: picked.size,
     clients: out,
     ...(out.length ? {} : { note: "Nothing matched. Try fewer filters, or another function." }),
-    how_to_use: "Ranked: companies that fit the member's ideal client first, and in each group the ones hiring now in the member's function first, then companies that hired fractionals in other functions but not theirs yet. Pass each reason on as it is. A locked company is described by its facts and id, never named. prep_meeting gives the full brief on any of them.",
+    how_to_use: `Ranked: companies that fit the member's ideal client first, and in each group the ones hiring now in the member's function first, then ${signs?.size ? `companies with a dated sign in ${FEATURE_NAME} that they need that function, whether or not they hired a fractional before, then ` : ""}companies that hired fractionals in other functions but not theirs yet. Pass each reason on as it is. A locked company is described by its facts and id, never named. prep_meeting gives the full brief on any of them.`,
   };
 }
 

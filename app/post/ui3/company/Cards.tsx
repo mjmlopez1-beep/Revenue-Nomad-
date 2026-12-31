@@ -14,6 +14,7 @@ import { useMemo, useRef, useState } from "react";
 import { dayAt } from "@/lib/localDay";
 import { withName, type CompanyRecord } from "@/lib/company/record";
 import { closestCase, resultWords } from "@/lib/evidence/closest";
+import { workOn } from "@/lib/evidence/onRecord";
 import type { PipelineRec } from "@/lib/pipeline";
 import { checkedWords } from "@/lib/provenance";
 import type { RadarRow } from "@/lib/radar/types";
@@ -154,7 +155,7 @@ export function IdealClient({ i, fit, name, like }: { i: CoInfo; fit: Fit; name:
   const proof = useMemo(
     () =>
       (!c.me.plan || c.me.plan.canClose) && !evidenceSoonNow()
-        ? closestCase(c.me.proof?.cases, { industry: shown(i.c.cells.industry) ?? null, size: shown(i.c.cells.employees) ?? null, revenue: shown(i.c.cells.revenue) ?? null, motion: shown(i.c.cells.motion) ?? null })
+        ? closestCase(c.me.proof?.cases, { industry: shown(i.c.cells.industry) ?? null, size: shown(i.c.cells.employees) ?? null, revenue: shown(i.c.cells.revenue) ?? null, motion: shown(i.c.cells.motion) ?? null, work: () => workOn(i.c) })
         : null,
     [c.me.plan, c.me.proof, i],
   );

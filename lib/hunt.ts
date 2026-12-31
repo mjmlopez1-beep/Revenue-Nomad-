@@ -212,7 +212,7 @@ function viewCriteria(c: SavedViewCriteria = {}) {
 }
 
 /** The place is the app's own address query: kept as text, never read by the server. */
-const cleanPlace = (raw: unknown) => (typeof raw === "string" ? raw.replace(/[\u0000-\u001f<>"]/g, "").replace(/^\?/, "").slice(0, 1500) : "");
+export const cleanPlace = (raw: unknown) => (typeof raw === "string" ? raw.replace(/[\u0000-\u001f<>"]/g, "").replace(/^\?/, "").slice(0, 1500) : "");
 
 /** A view put back (Undo after Remove): it keeps the id it had, if that id is one we would make and is free. */
 const VIEW_ID = /^al_[A-Za-z0-9_-]{8}$/;

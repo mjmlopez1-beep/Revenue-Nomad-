@@ -377,11 +377,14 @@ for (const [label, who] of [["Pro-like", PRO], ["Free", FREE]] as const) {
         if (JSON.stringify(k.tabs) !== tabs0) bad.push(`${tab}+${qf}: the tab counts moved (${JSON.stringify(k.tabs)} was ${tabs0})`);
         // All Companies' own count and its unfiltered list are never sent (owner decision 2026-12-13).
         if (tab === "all" && (k.tabs.all !== null || (!qf && k.n !== null))) bad.push(`${tab}+${qf}: All Companies carries a count (${k.tabs.all}, ${k.n})`);
-        if (tab !== "all" && k.tabs[tab] !== own.length) bad.push(`${tab}+${qf}: the tab says ${k.tabs[tab]}, its list has ${own.length}`);
+        // Fractional Friendly over half of every company says no count either, on its tab or its plain list: the number would give the total away.
+        const wideTab = tab === "friendly" && own.length * 2 > c.lists.all.length;
+        if (wideTab && (k.tabs[tab] !== null || (!qf && k.n !== null))) bad.push(`${tab}+${qf}: a tab over half of every company carries a count (${k.tabs[tab]}, ${k.n})`);
+        if (tab !== "all" && !wideTab && k.tabs[tab] !== own.length) bad.push(`${tab}+${qf}: the tab says ${k.tabs[tab]}, its list has ${own.length}`);
         if (k.n !== null && w.ids.length !== k.n) bad.push(`${tab}+${qf}: ${w.ids.length} rows, the count says ${k.n}`);
         // A chip over half of every company on All Companies with nothing else on says no count (lib/countRules.ts chipCount).
         const wideChip = !!qf && tab === "all" && k.qf[qf] === null && w.ids.length * 2 > c.lists.all.length;
-        if (wideChip) {
+        if (wideChip || (wideTab && !qf)) {
           /* hidden, as it should be */
         } else if (qf ? k.qf[qf] !== w.ids.length : tab !== "all" && w.ids.length !== k.tabs[tab]) bad.push(`${tab}+${qf}: ${w.ids.length} rows, the ${qf ? "quick filter" : "tab"} shows ${qf ? k.qf[qf] : k.tabs[tab]}`);
         const stray = w.ids.filter((id) => !ownIds.has(id) || !TM.TAB_HAS[tab](rowOf.get(id)!));

@@ -41,6 +41,11 @@ const query = (a: TargetsAsk, from: number, n: number) => {
   const q = new URLSearchParams({ targets: "1", tab: a.tab, tile: a.tile, from: String(from) });
   if (a.q) q.set("q", a.q);
   if (a.qf) q.set("qf", a.qf);
+  if (a.hired?.repeat) q.set("repeat", "1");
+  if (a.hired?.fn) q.set("fn", a.hired.fn);
+  if (a.hired?.kind) q.set("kind", a.hired.kind);
+  if (a.hired?.months) q.set("months", String(a.hired.months));
+  if (a.f) q.set("f", JSON.stringify(a.f));
   if (n !== TARGETS_PAGE) q.set("n", String(n));
   return `/api/table?${q}`;
 };
@@ -268,7 +273,7 @@ export function useTargetsPages(ask: TargetsAsk, o: { /** Rows the page had when
       const i = o.byId.get(w.id) ?? (rec ? deriveAll([rec])[0] : null);
       if (!i) continue;
       const role = openRole(i, o.me.function ?? null);
-      out.push({ i, fit: fit7(i, o.me), role, own: w.own, hire: !w.own && !!role && (role.mine || !myFn), ways: w.ways, warm: w.warm, lockedWay: w.lockedWay && !!i.c.hidden, saved: saved.has(w.id), hidden: hidden.has(w.id), inPipe: w.inPipe || o.inPipe.has(w.id), open: w.open });
+      out.push({ i, fit: fit7(i, o.me), role, own: w.own, hire: !w.own && !!role && (role.mine || !myFn), ways: w.ways, warm: w.warm, lockedWay: w.lockedWay && !!i.c.hidden, ...(w.sig ? { sig: w.sig } : {}), saved: saved.has(w.id), hidden: hidden.has(w.id), inPipe: w.inPipe || o.inPipe.has(w.id), open: w.open, ...(w.said ? { said: w.said } : {}) });
     }
     return out;
   }, [s, o.byId, o.me, o.inPipe, hidden, saved, myFn]);
@@ -281,7 +286,7 @@ export function useTargetsPages(ask: TargetsAsk, o: { /** Rows the page had when
    * All Companies' rows, for as long as the read took, and for good when it failed).
    */
   const was = ready ? null : askOfKey(s.key);
-  const sameList = ready || (!!was && was.tab === ask.tab && was.tile === ask.tile && was.qf === ask.qf);
+  const sameList = ready || (!!was && was.tab === ask.tab && was.tile === ask.tile && was.qf === ask.qf && JSON.stringify([was.hired, was.f]) === JSON.stringify([ask.hired, ask.f]));
   return {
     rows: sameList ? rows : [],
     /** The tabs' and the question tiles' counts are of every company, whatever list is on screen: they stay. */

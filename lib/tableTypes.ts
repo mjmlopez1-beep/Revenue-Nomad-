@@ -430,6 +430,8 @@ export interface Me {
   pods?: { reach: boolean; names: boolean };
   /** Warm paths starts with who to go after now (RN_WARM2, lib/paths/warm2.ts). */
   warm2?: true;
+  /** Companies in five lists of cards (RN_NEED, app/post/ui3/companies). */
+  coTabs?: true;
   started?: {
     note: boolean;
     network: boolean;

@@ -80,6 +80,8 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
       return "Search still open";
     case "people-move":
       return "Someone you worked with";
+    case "news":
+      return "Company news";
     case "investor-new-company":
       return "New investor";
     case "investor-add-on":
@@ -143,6 +145,7 @@ export const SOURCE_OF: Record<RadarKind, string> = {
   "partner-program": "their website",
   "connection-moved": "your own connections file",
   "people-move": "people at your own past seats",
+  news: "their news page",
   "member-need": "a fellow member",
   "seat-need": "their careers, team and home pages",
   "investor-new-company": "the investor's portfolio page",
