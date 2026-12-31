@@ -18,10 +18,11 @@
  */
 import { firstOrFormer, isReferredLine, keptWithoutName } from "./formerName";
 import { randomBytes } from "crypto";
-import { ActionError, loadSeed, loadState, memberByToken, normName, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
+import { ActionError, loadSeed, loadState, memberByToken, normName, pipeStartFor, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import { isLooking } from "./look";
 import { everyones, ownerRules } from "./ownerFirst";
 import * as P from "./pipeline";
+import { begunKey, keepBegun, passed, startOf } from "./pipeStart";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { tidy, type DealMore } from "./dealMore";
 import { monthOf } from "./money";
@@ -558,6 +559,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     if (P.isOpen(e.stage) && e.value) (view.openMonthly += e.value.amount), view.valued++;
   }
   view.entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (view.bi && pipeStartFor(seed, s, me)) view.start = startOf(s.pipeline?.[me.id], view.entries, today, !!s.money?.[me.id]);
   const introAt = new Map(log.entries.map((e) => [e.id, e.introId]));
   for (const x of P.dueFollowUps(s, me.id, nowMs, undefined, own ?? undefined, other)) {
     if (!g.companies.has(x.companyId)) continue;
@@ -1015,6 +1017,7 @@ function performNew(
 export async function performPipeline(token: string | null, raw: Action): Promise<ActionResult> {
   const a = raw as PipelineAction;
   // Home's "Your first reply" is not here while its switch is off: neither are its two actions.
+  if (a.type === "pipeline.begun" && !begunKey(a.key)) throw new ActionError(UNKNOWN);
   if ((a.type === "pipeline.plan" || a.type === "pipeline.opened") && !firstReplyOn()) throw new ActionError(UNKNOWN);
   const nowMs = Date.now();
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
@@ -1119,6 +1122,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       return said;
     }
     switch (a.type) {
+      case "pipeline.begun":
+        passed(log, a.key, tap, a.want);
+        return "Saved.";
       case "pipeline.sent": {
         // A drafted note was used at a company outside today's moves (a record, Your network).
         const cid = companyOf(a.companyId);
@@ -1496,7 +1502,11 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     }
   };
   let message = await T.mutate((s, seed): string => {
+    const starts = p2 && P.biOn() && pipeStartFor(seed, s, me0);
+    if (a.type === "pipeline.begun" && !starts) throw new ActionError(UNKNOWN);
+    const had = !!s.pipeline?.[me0.id]?.entries.length;
     const said = change(s, seed);
+    if (starts) keepBegun(s.pipeline![me0.id], had, tap);
     // A deal that stopped being won: what it was signed as counts nowhere in the member's own Money from this very save on.
     noteTakenBack(s, me0.id);
     return said;

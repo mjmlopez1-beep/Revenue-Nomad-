@@ -299,6 +299,7 @@ import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayO
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
 import { home4Env, home4On } from "./home4";
+import { pipeStartEnv, pipeStartOn } from "./pipeStart";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -6940,6 +6941,8 @@ export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => owners
 export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
 /** The Home the owner approved after it (RN_HOME4, lib/home4.ts), the same way. */
 export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home4Env() && home4On(ownersOwn(seed, s, m));
+/** How Pipeline and Money begin (RN_PIPE_START, lib/pipeStart.ts), the same way. */
+export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
 /** Either of them: both ask for the path's steps one at a time and keep what the member put away. */
 const newHomeFor = (seed: Seed, s: State, m: Member | null): boolean => home3For(seed, s, m) || home4For(seed, s, m);
 

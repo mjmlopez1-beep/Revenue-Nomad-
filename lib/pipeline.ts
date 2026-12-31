@@ -55,6 +55,7 @@
  * The morning email reads dueFollowUps and followUpWords. Pure: no I/O and relative imports only
  * (the server and the app both load it). Ids are made by the caller.
  */
+import type { Begun, BegunKey, MoneyAct, StartView } from "./pipeStart";
 import { firstOrFormer, isFormerName } from "./formerName";
 import { dayAt, localDay } from "./localDay";
 import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
@@ -441,6 +442,8 @@ export interface PipelineLog {
   off?: Record<string, string>;
   /** "Your first reply" (lib/firstReply.ts): the notes the member opened in Gmail or copied there, until they say whether each went out. One a company. */
   opened?: OpenedNote[];
+  /** RN_PIPE_START: the start pages and first actions behind the member, and when. One way (lib/pipeStart.ts). */
+  begun?: Begun;
 }
 /** A note opened from "Your first reply": who it is to and how it goes out, so Home can ask "Did you send it?" on any device. Never its words. */
 export interface OpenedNote {
@@ -2012,6 +2015,8 @@ export type PipelineDealAction =
   | { type: "pipeline.unsent"; id?: string; ids?: string[]; at?: string }
   /** Home's Follow up: hide a row that is not a deal's own next move, by its key (lib/dayTypes.ts), or bring it back. */
   | { type: "pipeline.hideRow"; key: string; undo?: boolean }
+  /** RN_PIPE_START: something on a start page was tapped, or its designed action was done or put away. It has no Undo. `want`: what was tapped on Money's. */
+  | { type: "pipeline.begun"; key: BegunKey; want?: MoneyAct }
   /** Home's "Your first reply": one answer about a deal, as its card was drawn (planTap). Taken back with "pipeline.unsent". */
   | { type: "pipeline.plan"; id: string; do: PlanDo; seen: string; key?: string; due?: string | null }
   /** A note from "Your first reply" was opened in Gmail or copied (noteOpened); `no`: "Not yet", or its Undo. */
@@ -3141,6 +3146,8 @@ export interface PipelineView {
   money?: true;
   /** Both in the look of Dec 28, 2026 (biOn). */
   bi?: true;
+  /** RN_PIPE_START: what the member has not begun yet (lib/pipeStart.ts). Left out while it is off for them. */
+  start?: StartView;
 }
 
 export const emptyPipelineView = (nowMs = Date.now()): PipelineView => ({

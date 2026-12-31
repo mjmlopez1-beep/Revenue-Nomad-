@@ -146,8 +146,10 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   // "Other" is a function too: Crystal Ball has no news for it, and Home still has companies.
   const full = page && (mv.radar.ready || mv.me.function) ? await fullDay(token, mv, pipe, news, reply?.plan ?? null, { own, today, tz, nowMs, look: page === "look" }) : null;
   if (full) lap("fill");
-  const note = home4 && !plan ? await noteFor(targets, seen, { token, me: mv.me, seed, s, m, nowMs }) : null;
-  if (home4) lap("note");
+  // Pipeline shows it too, until their first note is out (RN_PIPE_START).
+  const start = pipe.start?.act?.key === "note";
+  const note = (home4 && !plan) || start ? await noteFor(targets, seen, { token, me: mv.me, seed, s, m, nowMs }) : null;
+  if (home4 || start) lap("note");
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready || !!full?.picks.length,
