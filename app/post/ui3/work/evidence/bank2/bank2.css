@@ -229,3 +229,11 @@
   .evb-page.evb-page.evb-page:not([data-evb-share]) { padding-top: 14px; }
   .evb-pan .evb-pr .evb-acts > button { width: 100%; }
 }
+/* A wide screen shows more of the page: the tag stands on its numbers, never on its headline. */
+@container (min-width: 1300px) {
+  .evb-page.evb-page.evb-page .evb-win { height: 276px; }
+  .evb-best { top: 233px; }
+}
+@media (max-width: 719px) {
+  .evb-homes { padding-top: 14px; }
+}

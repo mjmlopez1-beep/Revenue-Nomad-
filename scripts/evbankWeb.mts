@@ -123,6 +123,15 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       check(T("the readers, by what is known of each"), heads.some((x) => x.startsWith("Dana read the Dunmere Freight case study for 4 minutes")) && heads.some((x) => /^Someone new opened Priya’s link/.test(x)), heads);
       check(T("a link for many people never has a name or a guess"), !heads.some((x) => /LinkedIn post/.test(x) && /forward|someone/i.test(x)), heads);
       await fits(p, "results");
+      const covered = await p.evaluate(() => {
+        const t = document.querySelector(".evb-best")!.getBoundingClientRect();
+        return [...document.querySelectorAll(".evb-best")[0].closest("li")!.querySelectorAll(".evb-win h1, .evb-win h2")].flatMap((h) => {
+          const r = document.createRange();
+          r.selectNodeContents(h);
+          return [...r.getClientRects()].filter((b) => b.width && b.bottom > t.top && b.top < t.bottom && b.right > t.left && b.left < t.right).map(() => h.textContent);
+        });
+      });
+      check(T("the tag on a case study never covers its headline"), !covered.length, covered);
       await shot(p, "a-results");
       const [all] = [p.locator("[data-ev-readers] [aria-expanded]")];
       if (await all.count()) {
@@ -242,6 +251,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       check(T("Home says who wants to talk and who read, once each"), (await p.locator("[data-ev-home=want]").count()) === 1 && (await p.locator("[data-ev-home=reader]").count()) === 1 && !(await p.locator("[data-case-opens]").count()), await p.locator("[data-ev-home]").allInnerTexts());
       check(T("Home never says Renee twice"), ((await p.locator("main").innerText()) as string).split("Reply to Renee").length === 2);
       await fits(p, "Home");
+      if (ph) check(T("Home's first card stands clear of the header"), await p.evaluate(() => document.querySelector(".evb-homes .evb-hm")!.getBoundingClientRect().top + scrollY - document.querySelector(".evb-homes")!.getBoundingClientRect().top - scrollY) >= 12);
       await shot(p, "e-home");
       await p.locator("[data-not-now]").click();
       await p.waitForFunction(() => !/Dana/.test(document.querySelector("[data-ev-home=reader]")?.textContent ?? ""));
