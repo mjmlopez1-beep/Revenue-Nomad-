@@ -86,7 +86,7 @@
 .evb-page.evb-page.evb-page .evb-win { position: relative; display: block; width: 100%; height: 226px; padding: 22px 10% 0; overflow: hidden; border: 0; background: rgb(11 29 24 / 9%); }
 .evb-page.evb-page.evb-page .evb-win:focus-visible { outline-offset: -4px; }
 .evb-win .cst-shot { border-radius: 12px 12px 0 0; box-shadow: 0 18px 34px -14px rgb(11 29 24 / 55%); }
-.evb-best { position: absolute; left: 18px; top: 183px; padding: 7px 12px; border-radius: 99px; background: #f2b63a; font: 700 var(--m-fs-14)/1 var(--m-f-text); }
+.evb-best { position: absolute; left: 18px; top: 207px; padding: 7px 12px; border-radius: 99px; background: #f2b63a; font: 700 var(--m-fs-14)/1 var(--m-f-text); }
 .evb-mr { position: absolute; right: 8px; top: 8px; border-radius: 12px; background: rgb(255 255 255 / 86%); }
 .evb-kb { display: flex; flex: 1; flex-direction: column; gap: 14px; padding: 18px; }
 .evb-page.evb-page.evb-page .evb-kb h3 { font: 700 var(--m-fs-20)/1.25 var(--m-f-display); overflow-wrap: anywhere; }
@@ -229,10 +229,11 @@
   .evb-page.evb-page.evb-page:not([data-evb-share]) { padding-top: 14px; }
   .evb-pan .evb-pr .evb-acts > button { width: 100%; }
 }
-/* A wide screen shows more of the page: the tag stands on its numbers, never on its headline. */
+/* A wide screen shows more of the page: the headline and its numbers. */
+/* The tag stands on the edge of the picture and covers neither. */
 @container (min-width: 1300px) {
   .evb-page.evb-page.evb-page .evb-win { height: 276px; }
-  .evb-best { top: 233px; }
+  .evb-best { top: 257px; }
 }
 @media (max-width: 719px) {
   .evb-homes { padding-top: 14px; }

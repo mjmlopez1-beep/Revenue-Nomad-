@@ -125,13 +125,13 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await fits(p, "results");
       const covered = await p.evaluate(() => {
         const t = document.querySelector(".evb-best")!.getBoundingClientRect();
-        return [...document.querySelectorAll(".evb-best")[0].closest("li")!.querySelectorAll(".evb-win h1, .evb-win h2")].flatMap((h) => {
+        return [...document.querySelectorAll(".evb-best")[0].closest("li")!.querySelectorAll(".evb-win h1, .evb-win h2, .evb-win .pp-nc b, .evb-kb dd, .evb-kb dt")].flatMap((h) => {
           const r = document.createRange();
           r.selectNodeContents(h);
           return [...r.getClientRects()].filter((b) => b.width && b.bottom > t.top && b.top < t.bottom && b.right > t.left && b.left < t.right).map(() => h.textContent);
         });
       });
-      check(T("the tag on a case study never covers its headline"), !covered.length, covered);
+      check(T("the tag on a case study never covers its headline or a number"), !covered.length, covered);
       await shot(p, "a-results");
       const [all] = [p.locator("[data-ev-readers] [aria-expanded]")];
       if (await all.count()) {
