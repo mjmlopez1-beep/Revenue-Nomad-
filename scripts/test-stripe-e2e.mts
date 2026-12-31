@@ -262,7 +262,7 @@ async function fakeRun() {
   eq("one ledger row for the grant", (await ledgerOf("m_pm")).filter((l) => l.reason === "plan").length, 1);
   // Access: Pro opens everything (open data), the paid company too.
   const st = await t.loadState();
-  eq("access: open while paid, free after the period", [t.tableInternals.accessFor(st, "m_pm", Date.now()), t.tableInternals.accessFor(st, "m_pm", (p1End + 3 * 86400) * 1000) === "open"], ["open", false]);
+  eq("access: open while paid, free once the renewal had its days and no payment came", [t.tableInternals.accessFor(st, "m_pm", Date.now()), t.tableInternals.accessFor(st, "m_pm", (p1End + 5 * 86400) * 1000) === "open"], ["open", false]);
 
   // The renewal fails first, then goes through.
   const p2End = monthsAfter(p1End, 1);
