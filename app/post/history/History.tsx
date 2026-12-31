@@ -19,7 +19,6 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import type { CompanyBackers, HistoryCard, HistoryCo, HistoryView, HistoryWay } from "@/lib/history/view";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
-import { addWords } from "../ui3/coActs";
 import { pipeAddedToast, useCoActs } from "../ui3/data";
 import { Sheet } from "../ui3/work/parts";
 import { SendSheet, draftKey } from "../send/Send";
@@ -86,7 +85,7 @@ const openWords = (c: HistoryCo) => (c.name ? `Open ${shortCo(c.name)}` : "Open 
 function Logo({ co, s = 44 }: { co: HistoryCo; s?: number }) {
   const shown = co.name;
   return (
-    <span className={`m-logo hs-logo${shown ? "" : " locked"}`} data-initials={shown ? companyInitials(shown).slice(0, 2) : undefined} style={{ "--s": `${s}px`, ...(shown ? { "--mt-bg": coTint(shown).background, "--mt-fg": coTint(shown).color } : {}) } as CSSProperties} aria-hidden="true">
+    <span className={`m-logo hs-logo${shown ? "" : " locked"}`} data-initials={shown ? companyInitials(shown).slice(0, 1) : undefined} style={{ "--s": `${s}px`, ...(shown ? { "--mt-bg": coTint(shown).background, "--mt-fg": coTint(shown).color } : {}) } as CSSProperties} aria-hidden="true">
       <CompanyLogo name={shown ?? "Locked company"} domain={co.domain} hidden={!shown} seed={co.id} />
     </span>
   );
@@ -95,7 +94,7 @@ function Logo({ co, s = 44 }: { co: HistoryCo; s?: number }) {
 function Initials({ name, tone = "firm" }: { name: string; tone?: "firm" | "person" }) {
   return (
     <span className={`hs-ini hs-ini-${tone}`} style={{ "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } as CSSProperties} aria-hidden="true">
-      {companyInitials(name).slice(0, 2)}
+      {companyInitials(name).slice(0, 1)}
     </span>
   );
 }
@@ -215,7 +214,7 @@ export function HistoryCard({ x }: { x: HistoryCard }) {
               </button>
             ) : (
               <button type="button" className="m-btn m-btn-secondary" onClick={() => void a.save(x.co.id)}>
-                <SaveWord />
+                Add to pipeline
               </button>
             )}
           </>
@@ -283,10 +282,6 @@ export function HistoryWayRows({ coId }: { coId: string | null }) {
 }
 
 /** The company page's Backers: every backer, with a year when the firm's page gives one; the member's history firms first. */
-/** The same button as everywhere once it names the pipeline (RN_PIPE_START). */
-function SaveWord() {
-  return <>{useApp().me.pipeStart ? addWords(true).add : "Save to targets"}</>;
-}
 export function HistoryBackers({ coId, name }: { coId: string | null; name: string | null }) {
   const v = useCompanyHistory(coId);
   const a = useActs();
@@ -323,7 +318,7 @@ export function HistoryBackers({ coId, name }: { coId: string | null; name: stri
       </ul>
       <div className="hs-acts">
         <button type="button" className="m-btn m-btn-primary" onClick={() => void a.save(coId)}>
-          <SaveWord />
+          Add to pipeline
         </button>
         {b.seat?.name && (
           <button type="button" className="m-btn m-btn-secondary" onClick={() => a.open(b.seat!.id)}>

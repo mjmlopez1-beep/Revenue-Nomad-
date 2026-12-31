@@ -180,10 +180,10 @@ async function main() {
   console.log("\n2. Flow 1: the invite is a favor");
   {
     const w = C.favorWords({ inviter: "Ivy Inviter", title: "Fractional VP Sales", clients: "SaaS companies", theirFn: "Marketing", reason: { k: "seat", co: "Openfield Robotics" }, first: "Pat", bonus: 10 });
-    check("the subject: <Name> wants to be able to send you work", w.subject === "Ivy wants to be able to send you work" || w.subject === "Ivy Inviter wants to be able to send you work", w.subject);
+    check("the subject: <Name> invited you to Merlin", w.subject === "Ivy invited you to Merlin", w.subject);
     check("who it is from: their name and title, beside their face", w.who === "Ivy Inviter" && w.title === "Fractional VP Sales", w);
     check("the one line, first choice: a company you both held seats at", w.line === "You both held seats at companies like Openfield Robotics.", w.line);
-    check("  with no reason, who they work with; with neither, no line", C.favorWords({ inviter: "Ivy Inviter", title: null, clients: "SaaS companies", theirFn: null, reason: null, bonus: 10 }).line === "Ivy works with SaaS companies." && C.favorWords({ inviter: "Ivy Inviter", title: null, clients: null, theirFn: null, reason: null, bonus: 10 }).line === null);
+    check("  with no reason, no line: who the inviter would like to work with is never said", C.favorWords({ inviter: "Ivy Inviter", title: null, clients: "SaaS companies", theirFn: null, reason: null, bonus: 10 }).line === null && !/SaaS/.test(JSON.stringify(C.favorWords({ inviter: "Ivy Inviter", title: null, clients: "SaaS companies", theirFn: null, reason: { k: "type", clients: "SaaS companies" }, bonus: 10 }))) && C.favorWords({ inviter: "Ivy Inviter", title: null, clients: null, theirFn: null, reason: null, bonus: 10 }).line === null);
     check("the reason, in order: a shared seat, then the same kind of client, then the inviter's client type", C.inviteReason({ sharedCos: ["A"], sharedInd: ["SaaS"], clients: "x" })?.k === "seat" && C.inviteReason({ sharedCos: [], sharedInd: ["SaaS"], clients: "x" })?.k === "client" && C.inviteReason({ sharedCos: [], sharedInd: [], clients: "SaaS companies" })?.k === "type" && C.inviteReason({ sharedCos: [], sharedInd: [], clients: null }) === null);
     check("no mechanics in the email: no days, no credits", !/credits|7 days/.test(JSON.stringify([w.subject, w.line])), w);
     check("from <Inviter> via Merlin", w.from === "Ivy Inviter via Merlin", w.from);
@@ -193,7 +193,7 @@ async function main() {
     // Send it: Ivy types an address.
     const pat = `pat.lane@${MAIL}`;
     const note = await G.growNote("tok-mem_ivy", { email: pat, name: "Pat Lane" });
-    check("the note is drafted for the member to read first, and Send is offered", !!note && note.canSend && note.mail.subject.includes("wants to be able to send you work") && note.mail.from === "Ivy Inviter via Merlin", note);
+    check("the note is drafted for the member to read first, and Send is offered", !!note && note.canSend && note.mail.subject === "Ivy invited you to Merlin" && note.mail.cta === "Accept Ivy's invite" && !/wants? to be able/.test(JSON.stringify(note)) && note.mail.from === "Ivy Inviter via Merlin", note);
     const before = mails.length;
     const r = await G.performGrow("tok-mem_ivy", { type: "grow.invite", email: pat, name: "Pat Lane", how: "send" }, "https://post.example.com");
     const sent = to(pat);
@@ -244,9 +244,9 @@ async function main() {
     {
       const C = await import("../lib/growCore.ts");
       const bare = C.favorWords({ inviter: "Ivy Inviter", title: null, clients: null, theirFn: null, reason: null, first: "Pat", bonus: 10 });
-      check("[fix4] the note with no clients named says whose: one of my clients", bare.note.includes("I want to be able to send you work when one of my clients needs someone like you.") && !/one of them/.test(bare.note), bare);
+      check("[fix4] the note says what Merlin is and asks them in, in words a person says", bare.note.startsWith("Hi Pat, I'm on Merlin, where fractionals send each other work, and I'd like you there too.") && !/one of them|want to be able/.test(bare.note), bare);
       const withC = C.favorWords({ inviter: "Ivy Inviter", title: null, clients: "SaaS companies", theirFn: "Marketing", reason: null, first: "Pat", bonus: 10 });
-      check("[fix4]   with clients named, one of them follows them", withC.note.includes("I work with SaaS companies and want to be able to send you work when one of them needs marketing leadership."), withC);
+      check("[fix4]   the inviter's ideal client is never said as who they work with", withC.note === bare.note && withC.line === null, withC);
       const named = C.closedWords("Ivy Inviter");
       const anon = C.closedWords(null);
       check("[fix4] a closed invite names the inviter", named.lead.endsWith("Ask Ivy for a new one.") && named.credit === "You can still join on your own. Ivy only gets the credits from a new invite.", named);

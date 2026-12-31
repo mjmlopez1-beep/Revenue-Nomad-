@@ -816,7 +816,7 @@ export function CompanyLogo({
   hidden,
   seed,
   noLogo,
-  letters = 2,
+  letters = 1,
   tint,
   bySite,
 }: {
@@ -826,7 +826,7 @@ export function CompanyLogo({
   hidden?: boolean;
   seed?: string;
   noLogo?: boolean;
-  /** How many initials a lettered tile shows: 1 on a tile too small for two wide letters ("QA", "WM"). */
+  /** How many initials a lettered tile shows: one, everywhere, so a company is the same tile on every page. */
   letters?: 1 | 2;
   /** Only where the member types a company, or on one they named: never on a hidden one, nor where Merlin's own list is shown. */
   bySite?: boolean;

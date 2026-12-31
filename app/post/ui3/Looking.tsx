@@ -13,7 +13,6 @@
  * A company the member's plan doesn't name (view.plan) comes from the server with no name, website or id, only what it is, and is drawn from
  * that alone: Free, and Pro or Ultra once the month's names are used. Its one button leads to the plan that names it.
  */
-import { AddWord, DealWord } from "./AddWord";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toTop, usePlace } from "../../ui/place";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
@@ -43,7 +42,7 @@ import { Ic } from "./icons";
 import { Av, CoLogo, Wait } from "./parts";
 import { coTitle } from "./model";
 import { pipeAddedToast, useCoActs } from "./data";
-import { askedOf, dealOf, pastTarget, stepWords } from "./dealState";
+import { askedOf, dealOf, dealWord, pastTarget, stepWords } from "./dealState";
 import { setLookCount } from "./lookCount";
 import { useStill } from "./still";
 import { FromVisit } from "./LookNote";
@@ -387,7 +386,7 @@ export function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }
   if (i && (r.locked || !r.shut)) return <CoLogo i={i} s={s} />;
   const name = r.name ?? r.website;
   return (
-    <span className={`m-logo${name ? "" : " locked"}`} data-initials={name ? companyInitials(name).slice(0, 2) : undefined} aria-hidden style={{ "--s": `${s}px`, "--fs": `${Math.round(s / 2.6)}px`, ...(name ? { "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } : {}) } as React.CSSProperties}>
+    <span className={`m-logo${name ? "" : " locked"}`} data-initials={name ? companyInitials(name).slice(0, 1) : undefined} aria-hidden style={{ "--s": `${s}px`, "--fs": `${Math.round(s / 2.6)}px`, ...(name ? { "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } : {}) } as React.CSSProperties}>
       <CompanyLogo name={name ?? "Locked company"} domain={r.website} hidden={!name} seed={r.id ?? undefined} />
     </span>
   );
@@ -535,10 +534,10 @@ function OneNamed({ r, rec, today, fn, go, hold, set }: { r: LookingRow; rec: Co
             {stepWords(rec, deal) ?? "Write a note"}
           </button>
           {deal ? (
-            <p className="lk-in"><DealWord d={deal} /></p>
+            <p className="lk-in">{dealWord(deal)}</p>
           ) : (
             <button type="button" className="m-btn m-btn-secondary" disabled={acts.busy === r.id} onClick={() => void acts.addPipe(r.id!).then((x) => pipeAddedToast(toast, x, { id: r.id!, openCompany: c.openCompany, draft: () => go(r.id!), behind: true }))}>
-              <AddWord />
+              Add to pipeline
             </button>
           )}
         </>

@@ -5,7 +5,6 @@
  * under it, one ask with its picture (Ask.tsx), and two small tiles. A part with nothing to say is not drawn. Which company leads and
  * what each part says is plan.ts, from the server's one list for the day (lib/dayList.ts).
  */
-import { AddWord, useAddWords } from "../AddWord";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DayPick, DayTarget, HomeDay } from "@/lib/dayTypes";
 import { emptyWords } from "@/lib/dayTypes";
@@ -144,7 +143,6 @@ function useStep(co: DayPick["co"], w: ReturnType<typeof wayOf>, lime: string) {
   return { acts, side, sheet: note ? <NextStepSheet id={co.id} rec={null} onClose={() => setNote(false)} /> : null };
 }
 function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: string }) {
-  const words = useAddWords();
   const { busy, waiting, add, undo, notNow, openFree } = usePick(p);
   const { acts, side, sheet } = useStep(p.co, wayOf({ is: "pick", p, t }), lime);
   const shut = p.can === "open-free" || p.can === "open-add";
@@ -154,7 +152,7 @@ function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: strin
       <Card
         data-h3-lead={p.co.id}
         data-h3-kind={added ? "added" : shut ? "locked" : "pick"}
-        tab={added ? words.in : "Start here"}
+        tab={added ? "In your pipeline" : "Start here"}
         tone={added ? "moss" : ""}
         logo={p.co.name ? <DayLogo co={p.co} s={48} /> : <Lock />}
         head={sayRole(p.head)}
@@ -169,7 +167,7 @@ function PickLead({ p, t, lime }: { p: DayPick; t: DayTarget | null; lime: strin
               </button>
             ) : (
               <button type="button" className={`m-btn ${lime}`} disabled={busy} onClick={() => void add()} data-pick-add>
-                <AddWord />
+                Add to pipeline
               </button>
             )}
             {added ? (

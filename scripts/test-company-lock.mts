@@ -1149,7 +1149,7 @@ async function main() {
   check("with no logo, a plain soft tile: a building, never made-up letters", /class="logo logo-locked"/.test(tile) && /<svg/.test(tile) && !/>[A-Z?]{1,2}</.test(tile) && !tile.includes("/api/logo"), tile);
   const noService = (h: string) => !/google|duckduckgo|clearbit|favicon|https?:\/\//i.test(h);
   const namedBare = renderToStaticMarkup(React.createElement(S.CompanyLogo, { name: CO.acme.name, domain: CO.acme.site }));
-  check("a company the member can name, with no id the page knows: its letters, and no icon service", /class="logo"/.test(namedBare) && />AR</.test(namedBare) && !namedBare.includes("<img") && noService(namedBare), namedBare);
+  check("a company the member can name, with no id the page knows: its letters, and no icon service", /class="logo"/.test(namedBare) && />A</.test(namedBare) && !namedBare.includes("<img") && noService(namedBare), namedBare);
   const namedSeed = renderToStaticMarkup(React.createElement(S.CompanyLogo, { name: CO.acme.name, domain: CO.acme.site, seed: pub(CO.acme.id) }));
   check("with its id: our own /api/logo/<id>, no icon service and no domain in the markup", namedSeed.includes(`src="/api/logo/${pub(CO.acme.id)}"`) && noService(namedSeed) && !namedSeed.includes(CO.acme.site), namedSeed);
   // The table the page loads fills the domain-to-id map in the browser (app/post/model.ts), so a logo drawn from a domain alone uses our route too.

@@ -23,7 +23,6 @@
  * one confirm, from Crystal Ball so its plan rules apply), Add to pipeline, Follow, Draft notes, Not
  * now and Clear. "+" adds any Companies column.
  */
-import { AddWord, DealWord } from "../ui3/AddWord";
 import { NextStepSheet } from "../ui3/NextStep";
 import { dayAt, localDay } from "@/lib/localDay";
 import { useRecord } from "../ui3/recordStore";
@@ -74,7 +73,7 @@ import { dateWords, sigLine, sigSaid, groupCounts, latestAt, moveOf, movedCount,
 import "../workbench/workbench.css";
 import "./crystal.css";
 import { withCommas } from "@/lib/withCommas";
-import { CO_ACT_WORDS, addWords } from "../ui3/coActs";
+import { CO_ACT_WORDS } from "../ui3/coActs";
 import { dealWord, useDeal } from "../ui3/dealState";
 
 let openedSent = false;
@@ -295,7 +294,7 @@ export function CrystalBallPage() {
   useEffect(() => setQuote(null), [picked]);
   const toPipeline = async (ids: string[]) => {
     const r = await addTargets(ids);
-    toast(r.ok ? r.message || addWords(c.me.pipeStart).added : `${r.message || "That didn't go through."} It is not in your pipeline yet.`, !r.ok);
+    toast(r.ok ? r.message || "Added to your pipeline." : `${r.message || "That didn't go through."} It is not in your pipeline yet.`, !r.ok);
   };
   const follow = async (ids: string[]) => {
     for (const id of ids) await ui.act({ type: "follow", companyId: id, on: true }, { quiet: ids.length > 1 });
@@ -542,7 +541,7 @@ export function CrystalBallPage() {
                 </button>
               )}
               <button type="button" className="wb-sel-btn" onClick={() => void toPipeline(pickedRows.map((r) => r.i.c.id))}>
-                <AddWord />
+                {CO_ACT_WORDS.pipeline}
               </button>
               <button type="button" className="wb-sel-btn" onClick={() => void follow(pickedRows.filter((r) => !r.i.c.hidden).map((r) => r.i.c.id))} disabled={pickedRows.every((r) => r.i.c.hidden)}>
                 Follow
@@ -913,10 +912,10 @@ function WhyPanel({
             {m.goText}
           </button>
           {inPipe ? (
-            <span className="cb-chip"><DealWord d={deal} /></span>
+            <span className="cb-chip">{dealWord(deal)}</span>
           ) : (
             <button type="button" className="btn btn-outline" onClick={onPipe}>
-              <AddWord />
+              {CO_ACT_WORDS.pipeline}
             </button>
           )}
         </div>

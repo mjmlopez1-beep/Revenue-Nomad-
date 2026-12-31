@@ -15,7 +15,7 @@
  * (the journeyMark action, kept on their profile), never just opening the sheet.
  *
  * Flow 1, the invite is a favor (lib/grow.ts): when Merlin has the person's address (a typed email, or one the member
- * knows), the member reads the note Merlin would send ("<Name> wants to be able to send you work") and taps Send. Merlin
+ * knows), the member reads the note Merlin would send ("<Name> invited you to Merlin") and taps Send. Merlin
  * sends it once as "<Name> via Merlin", open 7 days, with one reminder on day 5. Copy, LinkedIn and Gmail stay as they were.
  */
 import { useEffect, useId, useState } from "react";

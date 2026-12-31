@@ -74,7 +74,6 @@ export function TestMembers() {
     void load();
   }, []);
 
-  const next = `Test Member ${(rows?.length ?? 0) + 1}`;
   const create = async () => {
     setBusy("create");
     setNote(null);
@@ -122,7 +121,7 @@ export function TestMembers() {
       >
         <label className="tp-tm-field">
           <span className="tp-small">Name</span>
-          <input className="input" value={name} placeholder={next} maxLength={80} onChange={(e) => setName(e.target.value)} />
+          <input className="input" value={name} placeholder="A made-up name if you leave this empty" maxLength={80} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="tp-tm-field">
           <span className="tp-small">Plan</span>

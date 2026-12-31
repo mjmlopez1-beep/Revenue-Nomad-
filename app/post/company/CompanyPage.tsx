@@ -281,7 +281,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
     deal: deal ? stageWord(deal.stage) : "",
   };
   const freeOpen = !!ui.me.freeCompany || fromBall;
-  const move = nextMoveOf(i, deal, { freeOpen, due, fn: ui.me.function, pipe: ui.me.pipeStart });
+  const move = nextMoveOf(i, deal, { freeOpen, due, fn: ui.me.function });
   const closeOn = !ui.me.plan || ui.me.plan.canClose;
   const trial = ui.me.plan?.name === "trial";
   const opens = ui.me.proOpens;

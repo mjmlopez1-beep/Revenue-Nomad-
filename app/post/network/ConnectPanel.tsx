@@ -704,7 +704,7 @@ function Found({
           : k
             ? `Merlin found ${n(k)} ${k === 1 ? "person" : "people"} you know.`
             : locked
-              ? `Someone you know can introduce you at ${n(locked)} ${locked === 1 ? "company" : "companies"}.`
+              ? `Someone you know can introduce you to ${n(locked)} ${locked === 1 ? "company" : "companies"}.`
               : "No matches yet."}
       </strong>
       <span className="cp-lead">

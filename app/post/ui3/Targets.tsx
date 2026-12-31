@@ -1,7 +1,5 @@
 "use client";
 
-import { AddWord, DealWord } from "./AddWord";
-import { addWords } from "./coActs";
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { roleLabel, workBeside } from "@/lib/roleWork";
 import { PageShell } from "./frames";
@@ -59,7 +57,8 @@ import { leaderOfRec } from "@/lib/read/leaderStatus";
 import { raisedWithin } from "@/lib/funding/types";
 import { GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
 import { PassButton } from "../PeerSheets";
-import { dealWord, YOUR_CLIENT, askedOf, clientOf, pastTarget, useDeal } from "./dealState";
+import { CO_ACT_WORDS } from "./coActs";
+import { YOUR_CLIENT, askedOf, clientOf, dealWord, pastTarget, useDeal } from "./dealState";
 import { NextStepSheet, stepWords } from "./NextStep";
 import { reasonFor } from "./reasonFor";
 import { useRecord } from "./recordStore";
@@ -260,7 +259,6 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const clearAll = () => (setTile("all"), setQf(null), c.table.setQuery(""));
   const empty = words.empty && {
     ...words.empty,
-    s: words.empty.s.replace(addWords().add, addWords(c.me.pipeStart).add),
     go: words.empty.kind === "icp" ? openIcp : words.empty.kind === "filter" ? clearAll : tab === "all" ? () => ui.openAdd() : () => setTab("all"),
   };
   // Your pipeline: every open deal, Target to Proposal, the same count as Pipeline's board (owner retest, Dec 21, 2026: "Your targets" said 14 while
@@ -646,7 +644,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           <Av name={askedOf(deal)?.by ?? deal!.to.name ?? ""} s={36} hid={!(askedOf(deal)?.by ?? deal!.to.name)} />
           <span>
             <b>{live.title}</b>
-            <small>{live.due || <DealWord d={deal} />}</small>
+            <small>{live.due || dealWord(deal)}</small>
           </span>
         </button>
       ) : warm && person && personRef ? (
@@ -736,7 +734,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
         ) : r.inPipe ? (
           <span className="m-btn m-btn-done" data-co-act="pipeline">
             <Ic n="check" />
-            <DealWord d={deal} />
+            {dealWord(deal)}
           </span>
         ) : i.c.hidden && i.c.empty ? (
           // Nothing is on file there: it opens for 0 credits on every plan, outside the trial's opens of the day.
@@ -760,7 +758,7 @@ export function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, fla
           </button>
         ) : (
           <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" disabled={busy} aria-busy={busy} onClick={onPipe}>
-            <AddWord />
+            {CO_ACT_WORDS.pipeline}
           </button>
         )}
         {/* One main button per row: Draft a note and Refer it open from the three-dot menu. */}

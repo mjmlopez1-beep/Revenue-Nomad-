@@ -667,3 +667,16 @@
 .ui3 .jr-l-go { display: block; width: 100%; min-height: 44px; margin: -10px 0; padding: 10px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ui3 .jr-l-go:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ui3 .jr-l-go:focus-visible { outline: 2px solid var(--m-forest); outline-offset: 2px; border-radius: 6px; }
+
+/* The first day's members: the path in Home's own colours, the next step lit. */
+.ui3 .jr-day1 .jr-step { border: 0; border-radius: 18px; }
+.ui3 .jr-day1 .jr-step.quiet:nth-child(4n + 1) { background: #f9dca0; }
+.ui3 .jr-day1 .jr-step.quiet:nth-child(4n + 2) { background: #bfe0e4; }
+.ui3 .jr-day1 .jr-step.quiet:nth-child(4n + 3) { background: #d9ecc0; }
+.ui3 .jr-day1 .jr-step.quiet:nth-child(4n) { background: #f6c9a4; }
+.ui3 .jr-day1 .jr-step.quiet .jr-mark { border-color: transparent; background: #fffdf7; color: #0b1d18; }
+.ui3 .jr-day1 .jr-step.quiet .jr-l, .ui3 .jr-day1 .jr-step.quiet .jr-l-go { color: #0b1d18; }
+.ui3 .jr-day1 .jr-step.now { border: 0; background: #24503a; color: #fffdf7; padding: 24px; }
+.ui3 .jr-day1 .jr-step.now :is(.jr-l, .jr-gets, .jr-why, .jr-ask, .jr-ask a) { color: #fffdf7; }
+.ui3 .jr-day1 .jr-step.now .jr-next { background: #f2b63a; color: #0b1d18; }
+.ui3 .jr-day1 .jr-step.now .jr-mark { border-color: transparent; background: #c9f24d; color: #0b1d18; }

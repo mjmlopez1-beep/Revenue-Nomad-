@@ -118,7 +118,7 @@ export interface Journey {
 }
 
 export type JourneyMe = Pick<Me, "started" | "added" | "invited"> &
-  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "setup3" | "draft" | "asks" | "home3" | "pipeStart">>;
+  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "setup3" | "draft" | "asks" | "home3" | "home4">>;
 
 /** What the page knows beyond Me, read live so a step ticks the moment the member does it. */
 export interface JourneyLive {
@@ -135,6 +135,8 @@ export interface JourneyLive {
    * none to get. One anywhere else doesn't count. Null: who they know is on its way.
    */
   mail?: boolean | null;
+  /** No decision maker's email on file at any company they can see: there is none to get, so the step is left out. */
+  noMail?: boolean;
   /** Seats the member held (EngagementRec.yours). Not a tick on its own: only a fact they added is. */
   seatsHeld?: number;
   /**
@@ -188,8 +190,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const sent = live.sent ?? 0;
   const opened = (me.holdersUnlocked ?? 0) + (me.companiesUnlocked ?? 0);
   // The note's order on Home (RN_LOOK_HOME; owner, Dec 29, 2026): the email, the note, the send. One they have, or a note already out, needs no unlock.
-  const bought = !me.asks && (me.contactsUnlocked ?? 0) > 0;
-  const hasMail = !!me.asks && (!!live.mail || !!st.sent || sent > 0);
+  // The new Home: an email they opened stays done, whichever company comes next.
+  const bought = (!me.asks || !!me.home4) && (me.contactsUnlocked ?? 0) > 0;
+  const hasMail = !!me.asks && (!!live.mail || (!!me.home4 && !!st.mail) || !!st.sent || sent > 0);
   // Set-up is done once "Looks right" saved it; Not now (Me.setupLater) leaves it open. A draft on the server means the
   // member picked a way in and answered something before Not now (step 1 done, mockup A3: "1 of 3 done").
   const setupDone = !me.setupLater;
@@ -250,15 +253,17 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       key: "pipeline",
       on: true,
       gets: "Merlin tracks it from here",
-      label: `Add it to your ${me.pipeStart ? "pipeline" : "targets"}`,
+      label: "Add it to your pipeline",
       why: "Target is the first stage.",
-      go: me.pipeStart ? "Add to pipeline" : "Add to targets",
-      done: targetsOn,
+      go: "Add to pipeline",
+      // The new Home: a deal that was lost doesn't undo the step.
+      done: targetsOn || (!!me.home4 && !!st.pipeline),
       result: live.targets ? `${many(live.targets, "company", "companies")} in your pipeline.` : "Your pipeline has started.",
     },
     {
       key: "unlock",
-      on: true,
+      // The new Home counts the same steps from the first day on: with no email to get, the step waits and is never the next one.
+      on: !live.noMail || bought || hasMail || !!me.home4,
       gets: "The decision maker's email",
       label: "Unlock the decision maker's email",
       why: paid ? `${CONTACT_SAY} open it.` : `${CONTACT_SAY} open it, once the company is open.`,
@@ -323,7 +328,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const steps = onPath.map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
   const extras = all.filter((s) => s.on && JOURNEY_EXTRAS.includes(s.key)).map(({ on: _on, ...s }) => ({ ...s, n: 0, result: s.done ? s.result : null }));
   const done = steps.filter((s) => s.done).length;
-  const open = steps.filter((s) => !s.done);
+  const left = steps.filter((s) => !s.done);
+  const can = left.filter((s) => s.key !== "unlock" || !live.noMail);
+  const open = can.length ? can : left;
   // A target is in the pipeline: the next step is that company (write to them), whatever is still open before it. Slack, the
   // network and invites wait beside it (owner's experience audit, Dec 21, 2026).
   const about = targetsOn && setupDone ? ((me.asks ? ["unlock", "draft", "sent"] : ["draft", "sent", "unlock"]) as JourneyKey[]).flatMap((k) => open.filter((s) => s.key === k))[0] : undefined;

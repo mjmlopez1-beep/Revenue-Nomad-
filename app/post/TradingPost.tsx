@@ -3182,10 +3182,18 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     }),
     [network, journeyPaths],
   );
+  // "See the email" goes where an email is: the company they write to next, another of their targets, else the first they can see. None anywhere: no such step.
+  const mailCo = useMemo(() => {
+    const has = (i: CoInfo | undefined) => !!i && !i.c.hidden && i.people.some(({ p }) => p.cells.email?.s === "locked");
+    const mine = [writeNext, ...(journeyPipe?.entries ?? []).map((e) => e.company)].find((id) => !!id && has(byId.get(id)));
+    return mine ?? infos.find(has)?.c.id ?? null;
+  }, [infos, byId, writeNext, journeyPipe]);
+  // The first day's members only (RN_FIRSTDAY, RN_SESSION).
+  const noMail = !!(me.firstday || me.session) && !mailCo && !waiting && !me.started?.emailOn;
   const journey = useMemo(
-    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts, ...(me.asks ? { setupAt: keptPhase(me.id), mail: journeyMail } : {}) }),
+    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, noMail, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts, ...(me.asks ? { setupAt: keptPhase(me.id), mail: journeyMail } : {}) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts, journeyMail],
+    [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts, journeyMail, noMail],
   );
   // Getting started, everywhere it is drawn (Home, the rail's card, More, Settings): the journey, one list and one count.
   const startCard = useMemo(() => journeyCard(journey), [journey]);
@@ -3686,6 +3694,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // Explore a company you have a warm way into: Warm Paths lists them. Never Home, where this button itself sits.
     if (k === "explore") return openShellPage("warm" as ShellPage);
     // Steps 4 to 7 happen on Day 1's company (the warm way in the member explored first), else an open target, else Warm Paths.
+    if (k === "unlock" && mailCo && ui3 && (me.firstday || me.session)) {
+      setCompanyIntent(mailCo, "email");
+      return openCompany(mailCo);
+    }
     const target = writeNext;
     if (target) {
       if (ui3) setCompanyIntent(target, "day1");
@@ -3696,7 +3708,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       setRecordType("people");
       return openShellPage("table");
     }
-    // Add to targets with nothing explored yet: Crystal Ball, where each company has the button.
+    // Add to pipeline with nothing explored yet: Crystal Ball, where each company has the button.
     return openShellPage((ui3 && k === "pipeline" ? "radar" : "warm") as ShellPage);
   });
   // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.

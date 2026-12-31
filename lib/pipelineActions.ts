@@ -18,7 +18,7 @@
  */
 import { firstOrFormer, isReferredLine, keptWithoutName } from "./formerName";
 import { randomBytes } from "crypto";
-import { ActionError, loadSeed, loadState, memberByToken, normName, pipeStartFor, tableInternals as T, usedMoney, zoneOf, type Member, type Seed, type State } from "./table";
+import { ActionError, home4For, loadSeed, loadState, memberByToken, normName, pipeStartFor, tableInternals as T, usedMoney, zoneOf, type Member, type Seed, type State } from "./table";
 import { isLooking } from "./look";
 import { everyones, ownerRules } from "./ownerFirst";
 import * as P from "./pipeline";
@@ -42,6 +42,7 @@ import { pushInbox } from "./inbox";
 import { gated, type PlanRecord } from "./plan";
 import { callName, firstReplyOn } from "./firstReplyWords";
 import { planTrial } from "./firstReplyServer";
+import { waitKey } from "./home3";
 import { otherWrote } from "./paths/wrote";
 
 const SIGNED_OUT = "You're signed out. Sign in again to see your pipeline.";
@@ -1318,7 +1319,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       case "pipeline.snooze": {
         const e = entry(a.id);
         if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
-        keep(e, () => P.snoozeFollowUp(e, P.SNOOZE_FOLLOW_UP_DAYS, nowMs, myDay()));
+        keep(e, () => P.snoozeFollowUp(e, a.tomorrow ? 1 : P.SNOOZE_FOLLOW_UP_DAYS, nowMs, myDay()));
         return dueWords(e, (day) => `Snoozed to ${day}.`);
       }
       case "pipeline.hideLate": {
@@ -1338,6 +1339,11 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const key = String(a.key ?? "");
         if (!ROW_KEY.test(key)) throw new ActionError("That row isn't there anymore.");
         P.hideRow(log, key, !!a.undo, nowMs);
+        // The new Home: "Not now" on the company of their first note puts that note away in the guided session too.
+        const f = s.profiles[me.id]?.firstday;
+        const own = log.entries.find((e) => waitKey(e.id) === key);
+        const x = s.profiles[me.id]?.session;
+        if (own && x && f?.to?.co === own.companyId && home4For(seed, s, me)) x.never = [...(x.never ?? []).filter((k) => k !== "note"), ...(a.undo ? [] : ["note" as const])];
         return a.undo ? "It's back." : "Hidden.";
       }
       case "pipeline.done": {

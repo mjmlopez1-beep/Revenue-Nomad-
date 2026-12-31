@@ -217,9 +217,9 @@ writeFileSync(
         mem_han: trial,
         mem_kit: trial,
         mem_fre: { trialStartedAt: iso(-30 * DAY), trialEndsAt: iso(-9 * DAY) },
-        // Paid yesterday: the welcome is due. Paid 100 days ago: it isn't. Bought in the trial, first charge still to come: due.
-        mem_pro: { trialStartedAt: iso(-22 * DAY), trialEndsAt: iso(-1 * DAY), proUntil: iso(29 * DAY), interval: "month", paidSince: iso(-1 * DAY), subscriptionId: "sub_pro" },
-        mem_old: { trialStartedAt: iso(-130 * DAY), trialEndsAt: iso(-109 * DAY), proUntil: iso(20 * DAY), interval: "month", paidSince: iso(-100 * DAY), subscriptionId: "sub_old" },
+        // Paid weeks ago and never closed it: the welcome is still due. Paid before it was kept (PRO_WELCOME_FROM): it isn't. Bought in the trial, first charge still to come: due.
+        mem_pro: { trialStartedAt: iso(-22 * DAY), trialEndsAt: iso(-1 * DAY), proUntil: iso(29 * DAY), interval: "month", paidSince: "2026-12-01T00:00:00.000Z", subscriptionId: "sub_pro" },
+        mem_old: { trialStartedAt: iso(-130 * DAY), trialEndsAt: iso(-109 * DAY), proUntil: iso(20 * DAY), interval: "month", paidSince: "2026-08-20T00:00:00.000Z", subscriptionId: "sub_old" },
         mem_hld: { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(16 * DAY), proUntil: iso(16 * DAY), proStartsAt: iso(16 * DAY), interval: "year", subscriptionId: "sub_hld" },
       },
       events: [],
@@ -913,7 +913,7 @@ async function main() {
   /* ================= the Pro welcome ================= */
   console.log("\nthe Pro welcome");
   const plan = async (tok: string) => (await T.buildView(tok)).me!.plan!;
-  check("right after Pro: the welcome is due", (await plan("tok-pro-moves")).name === "pro" && (await plan("tok-pro-moves")).proWelcome === true);
+  check("on Pro and never closed: the welcome is due, however long ago they paid", (await plan("tok-pro-moves")).name === "pro" && (await plan("tok-pro-moves")).proWelcome === true);
   check("and ?today=1 says so, for Home's first paint", (await todayView("tok-pro-moves"))!.plan?.proWelcome === true);
   check("bought in the trial, first charge still to come: due too", (await plan("tok-hld-moves")).name === "pro" && (await plan("tok-hld-moves")).proWelcome === true && !!(await plan("tok-hld-moves")).proStartsAt);
   check("never for Trial, Free, or someone on Pro for months", !(await plan(MOR)).proWelcome && !(await plan(FRE)).proWelcome && (await plan("tok-old-moves")).name === "pro" && !(await plan("tok-old-moves")).proWelcome);
@@ -1040,7 +1040,7 @@ async function main() {
   const bLocked = M.personNoteMove({ ...ftIn, known: null, record: { id: "p1", engagementId: null, name: "Logan Price", title: "CEO", rel: null }, email: "locked" })!;
   check("an email still locked stays \"locked\" (the sheet offers it, 1 credit), never a To", bLocked.m.way.kind === "buyer" && bLocked.m.way.email === "locked" && M.noteFacts(bLocked.m, bLocked.row, ftMe as never, BASE)!.to?.email === null);
   const src = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
-  const PCs = src("app/post/ui3/PersonCard.tsx");
+  const PCs = src("app/post/ui3/PersonCard.tsx") + src("app/post/ui3/personNote.ts");
   check("the company page, Companies, Warm Paths and My Network draft through the same personNote", /export function personNote\(/.test(PCs) && /personNoteMove\(/.test(PCs) && /personNote\(me, x\.i, rec, x\.p/.test(src("app/post/ui3/Network.tsx")) && /PersonDraftSheet r=\{nodeRef\(target\)\}/.test(src("app/post/ui3/Warm.tsx")) && /NextStepSheet/.test(src("app/post/ui3/Targets.tsx")) && /personNote\(c\.me/.test(src("app/post/ui3/NextStepSheet.tsx")) && /DraftBtn/.test(src("app/post/ui3/CompanyPeople.tsx")));
   check("the note is worked out again on each render, so an email unlocked while it is open becomes its To", /const note = useMemo\(\(\) => noteOf\(/.test(PCs) && /const draft = drafting \? note : null;/.test(PCs) && /An address the member unlocked/.test(src("app/post/MoveNote.tsx")) && /const draft = buyersOf\(i\.c, \{ others: true \}\)\.find\(\(b\) => b\.p\.id === buyerId\)/.test(src("app/post/company/sections/WayIn.tsx")));
   check("the older network note never says it's been a while to someone not met", /We're connected but haven't met\./.test(src("app/post/network/Network.tsx")));

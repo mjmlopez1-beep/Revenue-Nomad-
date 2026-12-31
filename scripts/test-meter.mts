@@ -290,12 +290,12 @@ async function main() {
     const agentPage = src("app/post/agent/AgentAccess.tsx");
     const credits = src("app/post/credits/CreditsUsage.tsx");
     const top = src("app/post/TopBar.tsx");
-    check("the meter: a thin bar and \"N% of your credits left\" with the count", /role="meter"/.test(meter) && /of your credits left/.test(meter) && /meterSub/.test(meter));
+    check("the meter: a thin bar and \"25 credits left\", never a percent", /role="meter"/.test(meter) && /\{m\.balance\}<\/span> \{m\.balance === 1 \? "credit" : "credits"\} left/.test(meter) && !/% of your credits/.test(meter) && /meterSub/.test(meter));
     check("  low: Top up and Upgrade, pine, never volt", /btn-pine/.test(meter) && !/btn-volt|--volt/.test(meter + src("app/post/credits/meter.css")) && /Top up \$\{plan\.prices\.topupCredits\} credits/.test(meter) && /Upgrade for/.test(meter));
     check("Agent access: the meter near the top, with the words that encourage use", agentPage.indexOf("<CreditsMeterBar") > 0 && agentPage.indexOf("<CreditsMeterBar") < agentPage.indexOf("{/* Your agents */}") && /Your agents use the same credits you do/.test(agentPage));
     check("  the spend limit says No limit (default) and that a limit is optional", /No limit \(default\)/.test(agentPage) && /A limit is optional/.test(agentPage) && /Optional\. All your agents together/.test(agentPage));
     check("Credits and usage: the meter on Overview", /tab === "overview" && me\.meter/.test(credits) && /<CreditsMeterBar/.test(credits));
-    check("the header pill: a thin bar, the percent in its title and spoken name, the meter in its popover", /tp-credits-meter/.test(top) && /meterTip\(me\.meter, me\.plan\)/.test(top) && /% of this month's left/.test(top) && /<CreditsMeterBar me=\{me\} variant="pop" \/>/.test(top));
+    check("the header pill: a thin bar, what is left in its title and spoken name, the meter in its popover", /tp-credits-meter/.test(top) && /meterTip\(me\.meter, me\.plan\)/.test(top) && !/% of this month's left/.test(top) && /<CreditsMeterBar me=\{me\} variant="pop" \/>/.test(top));
     check("  the pill's bar shows only in the new look's header, 2px", /\.ws-hacts \.tp-credits-meter \{[^}]*height: 2px/.test(src("app/post/shell/shell.css")) && /\.tp-credits-meter \{\s*display: none;/.test(src("app/post/credits/meter.css")));
     const words = [meter, agentPage, credits].join("\n");
     check("no words that ask a member to hold back", !HOLD_BACK.test(words.replace(/asks a member to use less|asking them to use less/g, "")), words.match(HOLD_BACK)?.[0]);

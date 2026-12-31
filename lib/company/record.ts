@@ -297,7 +297,7 @@ const askFact = (a: AskState): NextFacts["intro"] => ({ by: firstName(a.who), st
 
 /** One step for the company: what the member does next, whatever page they are on. A deal's own step is lib/dealNext.ts's. */
 export function nextStepOf(x: { name: string | null; status: CompanyStatus; way: DayWay; deal?: PipelineRec | null; today: string; lastOut?: string | null }): NextStep {
-  if (x.status.key === "none") return x.name ? { ...NONE, key: "add", label: "Add to targets" } : { ...NONE, key: "open", label: "Open the company" };
+  if (x.status.key === "none") return x.name ? { ...NONE, key: "add", label: "Add to pipeline" } : { ...NONE, key: "open", label: "Open the company" };
   const deal = x.deal ?? null;
   const ask = x.status.ask;
   // Nothing out yet (or the introduction was made and the first note is theirs to write): the way in's own button.

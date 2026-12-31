@@ -23,7 +23,6 @@ import { pipelineAct } from "../../pipelineStore";
 import { useApp } from "../../shell/pages";
 import { useUi } from "../../ui";
 import { useCoActs } from "../data";
-import { addWords } from "../coActs";
 import { clientOf } from "../dealState";
 import { askClient } from "../work/pipeline/new/tabAt";
 import { picOf } from "../coIntel";
@@ -100,7 +99,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
     );
   const client = clientOf(c.me, i.c.id);
   const rec = record ?? { status: { key: "none" as const, word: "", line: "", at: null, ask: null }, wayIn: { kind: "locked" as const, nodes: [], head: "", button: "", route: null }, nextStep: { key: "open" as const, label: "", due: null, late: 0 } };
-  const t = topOf({ name, locked, empty: !!i.c.empty, record: rec, deal, client, today, pipe: c.me.pipeStart, daysSince: (iso) => Math.max(0, sigAgeDays(dayAt(iso), today) ?? 0) });
+  const t = topOf({ name, locked, empty: !!i.c.empty, record: rec, deal, client, today, daysSince: (iso) => Math.max(0, sigAgeDays(dayAt(iso), today) ?? 0) });
   const stages = locked ? null : stagesOf(rec.status.key);
   const chain = locked || t.act === "reopen" || t.tab === "Your client" ? [] : chainOf(rec.wayIn, rec.status, deal?.to ?? null);
   const add = async () => {
@@ -108,7 +107,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
     const r = await acts.addPipe(i.c.id);
     setBusy(false);
     // The card itself moves on to the next step: the toast only says what happened.
-    toast(r.message || (r.ok ? addWords(c.me.pipeStart).added : "That didn't go through. Try again."), !r.ok);
+    toast(r.message || (r.ok ? "Added to your pipeline." : "That didn't go through. Try again."), !r.ok);
   };
   const openNote = () => {
     if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });

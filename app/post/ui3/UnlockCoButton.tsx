@@ -31,7 +31,7 @@ export const UNLOCK_BTN = `Unlock · ${COMPANY_PRICE} credits`;
 /** Said when the tap meets today's unlock limit. */
 export const UNLOCK_LIMIT_SAY = "You've opened today's limit of companies. This company opens tomorrow.";
 
-export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-primary", named = false, coin = false }: { i: { c: Pick<CoInfo["c"], "id" | "empty"> }; crystal?: boolean; className?: string; /** The new Home (RN_HOME4): "Unlock", the coin and its price. */ coin?: boolean; /** In a list: "Unlock company" with its price in a chip, as set-up says it. */ named?: boolean }) {
+export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-primary", named = false, coin = false, onOpened }: { /** The unlock went through. In a list: opens the company. */ onOpened?: () => void; i: { c: Pick<CoInfo["c"], "id" | "empty"> }; crystal?: boolean; className?: string; /** The new Home (RN_HOME4): "Unlock", the coin and its price. */ coin?: boolean; /** In a list: "Unlock company" with its price in a chip, as set-up says it. */ named?: boolean }) {
   const ui = useUi();
   const toast = useToast();
   const ref = useRef<HTMLButtonElement>(null);
@@ -57,7 +57,8 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
       return setZero(true);
     }
     // The owner: "When they click, unlock it." No question first: the toast after it carries Undo (the record's own safety net).
-    await ui.unlock({ entity: "company", id, field: "identity" }, { onWall: () => setZero(true), asked: true, ...(fromBall ? { from: "crystal" as const } : {}) });
+    const ok = await ui.unlock({ entity: "company", id, field: "identity" }, { onWall: () => setZero(true), asked: true, ...(fromBall ? { from: "crystal" as const } : {}) });
+    if (ok) onOpened?.();
   };
   return (
     <>

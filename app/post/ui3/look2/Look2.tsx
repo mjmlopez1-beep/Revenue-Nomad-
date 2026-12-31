@@ -9,7 +9,6 @@
  * names as a reader opened a private link this member sent them, by the name the member typed (lib/visitors/people.ts).
  * Free sees the same page with no names: the server sends none.
  */
-import { AddWord, DealWord } from "../AddWord";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toTop, useMore, usePlace, usePlaceOf } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
@@ -30,7 +29,7 @@ import { icpIsBlank } from "@/lib/idealClient";
 import { lookView, onLookView, setLookView, takeLookSetup } from "../crystalView";
 import { Fits } from "./HomeCard";
 import { pipeAddedToast, useCoActs } from "../data";
-import { dealOf, pastTarget, stepWords } from "../dealState";
+import { dealOf, dealWord, pastTarget, stepWords } from "../dealState";
 import { ui3Action } from "@/lib/ui3";
 import { PageShell } from "../frames";
 import { Ic } from "../icons";
@@ -209,14 +208,13 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const waiting = show.only.includes("warm") && ids.some((id) => !step.records.has(id));
   const longer = !shown.length && !show.place && !show.only.length && show.time < 60 ? TIMES.find((t) => t > show.time && shownRows(rows, { ...show, time: t }, view.today, facts).length > 0) : undefined;
 
-  const where = c.me.pipeStart ? "pipeline" : "targets";
   const addAll = async () => {
     setBusy(true);
     const r = await addTargets(add);
     setBusy(false);
     if (!r.ok) return toast(r.message || "That didn't go through. Try again.", true);
     const deals = r.made ?? [];
-    toast(r.message || `Added to your ${where}.`, false, {
+    toast(r.message || "Added to your pipeline.", false, {
       ms: UNDO_MS,
       ...(deals.length ? { action: { label: "Undo", onClick: () => void pipelineAct({ type: "pipeline.remove", id: deals[0], ids: deals }).then((u) => toast(u.message, !u.ok)) } } : {}),
     });
@@ -230,7 +228,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const addBtn = (cls: string) =>
     add.length > 1 ? (
       <button type="button" className={`m-btn ${cls}`} disabled={busy} aria-busy={busy} onClick={() => void addAll()} data-look-addall>
-        {add.length === ADD_ALL && shown.length > ADD_ALL ? `Add ${ADD_ALL} to ${where}` : `Add all to ${where}`}
+        {add.length === ADD_ALL && shown.length > ADD_ALL ? `Add ${ADD_ALL} to pipeline` : "Add all to pipeline"}
       </button>
     ) : null;
 
@@ -754,10 +752,10 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
             {mainOpens(rec, deal) ? "Open the company" : stepWords(rec, deal) ?? "Write a note"}
           </button>
           {deal ? (
-            <p className="lk-in"><DealWord d={deal} /></p>
+            <p className="lk-in">{dealWord(deal)}</p>
           ) : (
             <button type="button" className="m-btn m-btn-secondary" disabled={adding} aria-busy={adding} onClick={() => add(r.id!, () => go(r.id!))}>
-              <AddWord />
+              Add to pipeline
             </button>
           )}
         </>
@@ -873,10 +871,10 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
             {mainOpens(rec, deal) ? "Open the company" : stepWords(rec, deal) ?? "Write a note"}
           </button>
           {deal ? (
-            <p className="lk-in"><DealWord d={deal} /></p>
+            <p className="lk-in">{dealWord(deal)}</p>
           ) : (
             <button type="button" className="m-btn m-btn-secondary" disabled={adding} aria-busy={adding} onClick={() => add(r.id!, () => go(r.id!))}>
-              <AddWord />
+              Add to pipeline
             </button>
           )}
         </>

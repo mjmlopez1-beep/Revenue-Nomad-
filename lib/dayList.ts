@@ -19,13 +19,14 @@
 import { Room } from "./room";
 import { took } from "./slow";
 import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
-import { SNOOZE_DAYS, buildMove, moveFacts, type Move } from "./moves";
+import { SNOOZE_DAYS, GONE_DAYS, buildMove, moveFacts, type Move } from "./moves";
 import { radarView } from "./radar";
 import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
 import { home3For, home4For, committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, pinFreeMove, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
 import { warmLayersKept } from "./paths/layers";
+import { trialOver } from "./afterTrial";
 import { companyInternalOf, onceOpen, wayInOf } from "./paths/ways";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, backDue, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
 import { businessDaysSince, dealMoves } from "./dealMoves";
@@ -116,14 +117,16 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const log = s.pipeline?.[m.id];
   const raw = new Map((log?.entries ?? []).map((e) => [e.id, e] as const));
   const listed = week ? ledBy(week, mv) : null;
-  const waiting = targetsOf(pipe, tz, today);
+  // The new Home: the first day's note comes before a target added since, until it is sent or put away.
+  const held = home4For(seed, s, m) ? s.profiles[m.id]?.firstday?.to?.co : undefined;
+  const waiting = ((all) => (held ? [...all.filter((t) => t.co.id === T.pubId(held)), ...all.filter((t) => t.co.id !== T.pubId(held))] : all))(targetsOf(pipe, tz, today));
   // The one answer a company (lib/company/record.ts): the person, why, and the button. Worked out for the ones shown and a few behind.
   const seen = new Map<string, CompanyRec>();
   const recs = await companyRecords(token, [...new Set([...waiting.slice(0, WAYS_MAX).map((t) => t.co.id), ...(home3For(seed, s, m) ? mv.picks.map((x) => x.wire.id) : [])])], { tz, nowMs, pipe, seen, rows: new Map(mv.picks.map((x) => [x.wire.id, x.wire.row] as const)) });
   lap("ways in");
   const home3 = home3For(seed, s, m);
   const home4 = home4For(seed, s, m);
-  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null, ...((home3 || home4) && waitOff(log?.off, t.entry, nowMs) ? { later: true as const } : {}) }));
+  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null, ...((home3 || home4) && waitOff(log?.off, t.entry, nowMs, home4) ? { later: true as const } : {}) }));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   // Fractionals: a target or a pick the member has no warm path into, by name.
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
@@ -153,7 +156,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready || !!full?.picks.length,
-    picks: full?.picks ?? news,
+    picks: home4 ? openedBefore(seed, s, m, nowMs, full?.picks ?? news) : full?.picks ?? news,
     more: full?.more ?? mv.wire.more ?? 0,
     targets,
     follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
@@ -167,6 +170,16 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   };
   lap("lists");
   return { day, ...(plan ? { reached: { id: m.id, from: plan.from, steps: reachedSteps(pipe, plan.from, log?.off) } } : {}) };
+}
+
+/** The trial ended into Free: the locked companies it had open say so. */
+function openedBefore(seed: Seed, s: State, m: Member, nowMs: number, picks: DayPick[]): DayPick[] {
+  const had = s.planOpens?.[m.id];
+  if (!had || !trialOver(s.billing?.members?.[m.id], nowMs)) return picks;
+  return picks.map((p) => {
+    const co = p.co.locked && !p.co.name ? companyInternalOf(seed, s, p.co.id) : null;
+    return co && had[co] ? { ...p, was: true as const } : p;
+  });
 }
 
 /** The first target, as Home lists them, with a note to read. */
@@ -274,7 +287,7 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
     nowMs, today, tz, trial, pipe: x.pipe, raw: x.raw, answers: x.answers, off: s.pipeline?.[m.id]?.off ?? {}, picks,
     opened, decides,
     client: memberOwnCompanyIds(seed, s, m.id).size > 0,
-    aside: Object.values(s.moves?.[m.id]?.snoozed ?? {}).some((until) => localDay(Date.parse(until) - SNOOZE_DAYS * 86_400_000, tz) === today),
+    aside: Object.values(s.moves?.[m.id]?.snoozed ?? {}).some((until) => [SNOOZE_DAYS, GONE_DAYS].some((d) => localDay(Date.parse(until) - d * 86_400_000, tz) === today)),
     closes: Date.parse(trial.ends) - nowMs < (LAST_DAYS + 1) * 86_400_000 ? closing() : [],
   });
   if (!p) return null;

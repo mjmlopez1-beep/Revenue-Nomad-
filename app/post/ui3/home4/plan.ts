@@ -7,6 +7,9 @@
 import type { DayFollow, DayNote, DayPick, DayTarget, HomeDay } from "@/lib/dayTypes";
 import type { PipelineRec } from "@/lib/pipeline";
 import type { WarmRow } from "@/lib/paths/types";
+import type { SessionMe } from "@/lib/session";
+import type { Journey } from "../../journey";
+import { askOf } from "../../stepAsks";
 import { firstOrFormer } from "@/lib/formerName";
 import { allInTouch, introsAt, tiesAt } from "@/lib/paths/tieWords";
 
@@ -32,6 +35,8 @@ export function bestOf(ps: readonly DayPick[]): DayPick | undefined {
   const open = ps.filter((p) => p.state === "open");
   return open.find((p) => can(p) && p.can !== "pro" && p.can !== "open-page") ?? open.find(can);
 }
+/** Someone answered, a follow-up is late or a call is today: it leads above anything Merlin teaches. */
+export const isNow = (l: Lead): boolean => l.k === "follow" && NOW.has(l.f.kind);
 
 /** `sentDay`: the member's own day a deal's note went out. */
 export function leadOf(d: HomeDay, entries: readonly Sent[], sentDay: (e: Sent) => string | null): Lead {
@@ -65,10 +70,10 @@ export const leadCo = (l: Lead): string | null => (l.k === "follow" ? l.f.co?.id
 /** Who decides, by first name, as a person says it. */
 export const sayWay = (head: string) => head.replace(/^(\S+)(?: .+)? decides there\.$/, "$1 is the decision maker.");
 
-/** What waits for them today past the first card, for "See 4 more for today". */
+/** What waits for them today past the first card, for "See 4 more for today". One they put away isn't listed. */
 export const restOf = (d: HomeDay, l: Lead) => ({
   follow: d.follow.filter((f) => !(l.k === "follow" && l.f.key === f.key)),
-  targets: d.targets.filter((t) => !((l.k === "note" || l.k === "way" || l.k === "adding") && l.t.entry === t.entry)),
+  targets: d.targets.filter((t) => !t.later && !((l.k === "note" || l.k === "way" || l.k === "adding") && l.t.entry === t.entry)),
 });
 export const moreToday = (n: number) => `See ${n} more for today`;
 
@@ -80,7 +85,7 @@ export function followWords(f: DayFollow): { h: string; p: string } {
   const plain = f.kind === "late" || f.kind === "due";
   // Its company stands above the headline.
   const title = f.co?.name ? f.title.replace(` at ${f.co.name}`, "") : f.title;
-  return { h: dot(plain && f.act === "note" ? `Follow up with ${title}` : title), p: dot(f.why.replace(/^Replied /, "They answered ").replace(/^Late by (\d+ days?)/, "$1 late")) };
+  return { h: dot(plain && f.act === "note" ? `Follow up with ${title}` : title), p: /^Replied /.test(f.why) ? f.why : dot(f.why.replace(/^Late by (\d+ days?)/, "$1 late")) };
 }
 /** "Mon, Jan 4" in the member's words: "Monday" within a week, else "January 12". */
 export function dayName(day: string, today: string): string {
@@ -115,14 +120,22 @@ export function cardsHead(ps: readonly Pick<DayPick, "fits">[], more: boolean): 
   const n = ps.length;
   return `${n} ${more ? "more " : ""}${n === 1 ? "company" : "companies"} ${ps.every((p) => p.fits) ? (n === 1 ? "that fits you" : "that fit you") : "to go after"}`;
 }
-export function stepsHead(done: number, of: number): string {
-  const left = of - done;
+/** `of` is the whole path from the first day on: it never changes, and the number left never grows. */
+export function stepsHead(done: number, of: number, left = of - done): string {
   return left <= 3 ? `Only ${left} ${left === 1 ? "step" : "steps"} left.` : done ? `You've done ${done} of ${of} steps.` : "Your path to your first client.";
 }
 
-/** The card that says the trial ended is up for its first two weeks, then their Home is the one the owner drew for Free. */
-export const TRIAL_CARD_DAYS = 14;
-export const trialCardUp = (endsAt: string | null, nowMs: number) => !endsAt || nowMs - Date.parse(endsAt) < TRIAL_CARD_DAYS * 86_400_000;
+/** The path without the steps they put away. `of` stays the whole path, `left` is what is still open. `next` is null once every step is done or put away. */
+export function stepsLeft(j: Pick<Journey, "steps" | "next">, off: readonly string[]): Journey & { left: number } {
+  const steps = j.steps.filter((s) => s.done || !off.includes(askOf(s.key))).map((s, k) => ({ ...s, n: k + 1 }));
+  const open = steps.filter((s) => !s.done);
+  return { steps, done: steps.length - open.length, of: j.steps.length, left: open.length, next: open.find((s) => s.key === j.next?.key) ?? open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras: [] };
+}
+/** From this many open deals on, the way up is their own pipeline and the steps are one small link. */
+export const OWN_DEALS = 3;
+export const stepsLink = (n: number) => `${n} ${n === 1 ? "step" : "steps"} left`;
+/** Their network was put away, or put off today in the guided session: the example map doesn't ask for it. */
+export const networkAway = (off: readonly string[], session: Pick<SessionMe, "rest"> | undefined): boolean => off.includes("network") || !!session?.rest?.includes("people");
 
 /* ---------- the map ---------- */
 

@@ -22,7 +22,6 @@
  * own words for someone ("You know them as ...") come only from what the member brought in
  * themselves. Never another member's network.
  */
-import { AddWord } from "./ui3/AddWord";
 import { onlyYou } from "@/lib/policy/words";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Cell, EngagementRec, FractionalRec, FractionalsView, PersonRec } from "@/lib/tableTypes";
@@ -40,6 +39,7 @@ import { warmTone, warmWord, whyUnder } from "./network/ConnectPanel";
 import { leadTitle, levelLine } from "./fractionalsModel";
 import { useAppMaybe } from "./shell/pages";
 import "./personBubble.css";
+import { CO_ACT_WORDS } from "./ui3/coActs";
 
 const val = (c: Cell | undefined) => (c?.s === "value" && c.v ? c.v : null);
 
@@ -325,7 +325,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
             onAddPipeline &&
             !coLocked && (
               <button type="button" className="btn btn-sm" onClick={onAddPipeline}>
-                <AddWord />
+                {CO_ACT_WORDS.pipeline}
               </button>
             )
           )}

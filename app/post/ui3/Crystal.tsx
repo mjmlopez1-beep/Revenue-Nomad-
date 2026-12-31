@@ -1,7 +1,5 @@
 "use client";
 
-import { CO_ACT_WORDS } from "./coActs";
-import { AddWord, DealWord } from "./AddWord";
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { localDay } from "@/lib/localDay";
 import { PageShell } from "./frames";
@@ -9,7 +7,7 @@ import { PageShell } from "./frames";
 /**
  * Crystal Ball in the new design (find-design/v5 flagship): the editorial top with the count, the
  * new ones and the ideal client; tabs by the kind of signal; and one row a company, once (owner, Dec 22, 2026: the
- * strongest list on top said the same companies twice), strongest first, with Add to targets and the opening its strongest signal
+ * strongest list on top said the same companies twice), strongest first, with Add to pipeline and the opening its strongest signal
  * points at, how it fits the member's practice (and the buying signals, apart), Explore (Crystal Ball's own open: free on Trial and Pro, one a
  * day on Free, else the record with its price), Watch (follow) and Why it matters (every signal,
  * dated, why now, where Merlin found it, and how it fits).
@@ -54,6 +52,7 @@ import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { cappedCount } from "@/lib/priceWords";
 import { DraftBtn, PersonBtn, useClayBack } from "./PersonCard";
 import { PassButton } from "../PeerSheets";
+import { CO_ACT_WORDS } from "./coActs";
 import { dealWord, pastTarget, useDeal } from "./dealState";
 import { NextStepSheet, stepWords } from "./NextStep";
 import { reasonFor } from "./reasonFor";
@@ -61,7 +60,7 @@ import { useRecord } from "./recordStore";
 import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, strengthHelp, type Strength as StrengthWord } from "./signalWords";
 import { HistoryCards } from "../history/History";
-import { HiringNow, useRoleCount } from "../hiring/HiringNow";
+import { HiringNow } from "../hiring/HiringNow";
 import "./crystal.css";
 
 const Lookalikes = onDemand((loading) => dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading }), { wait: () => <Wait line="Loading lookalikes" shape="cards" what="Lookalikes" /> });
@@ -144,8 +143,6 @@ export function Ui3Crystal() {
     setKindRaw(k);
     if (atRoles) c.openPage("radar");
   };
-  const roleN0 = useRoleCount();
-  const [roleN, setRoleN] = useState<number | null>(null);
   // An Act now link (the Monday summary's, ?p=radar&actnow=1) opens on Act now, once.
   useEffect(() => {
     if (signals && takeOpenedActNow()) setKind("actnow");
@@ -322,14 +319,15 @@ export function Ui3Crystal() {
                 <Tab on={kind === "new"} n={pend ? null : newN} onClick={() => setKind("new")} tip="Companies in All where a signal happened in the last 7 days.">
                   New this week
                 </Tab>
-                <Tab on={kind === "role"} n={roleN ?? roleN0} onClick={() => setKind("role")} tip={GROUP_TIP.role}>
-                  {GROUP_WORD.role}
-                </Tab>
                 {groups.map((g) => (
                   <Tab key={g.k} on={kind === g.k} n={pend ? null : g.n} onClick={() => setKind(g.k)} tip={GROUP_TIP[g.k]}>
                     {GROUP_WORD[g.k]}
                   </Tab>
                 ))}
+                {/* Last, with no number: it is not a part of All, and its page counts its own list. */}
+                <Tab on={kind === "role"} onClick={() => setKind("role")} tip={GROUP_TIP.role}>
+                  {GROUP_WORD.role}
+                </Tab>
               </div>
               <div className="m-toolbar">
                 {kind !== "actnow" && !atRoles && (
@@ -340,7 +338,7 @@ export function Ui3Crystal() {
                 )}
               </div>
             </div>
-            {atRoles && <HiringNow embedded onAnswer={(a) => setRoleN(a.total)} />}
+            {atRoles && <HiringNow embedded />}
             {listOn && rows.length > 0 && <SignalKey groups={groups.map((g) => g.k)} />}
             {/* Which date Today, 7 days and 30 days count on, said once (QA audit DATA-7). */}
             {listOn && rows.length > 0 && view?.range && (
@@ -431,16 +429,16 @@ function ViewSwitch({ on, looking }: { on: CrystalView; looking: boolean }) {
 }
 
 /** `n` null: the count is not known yet (another range on its way), drawn as a skeleton, never the last range's number. */
-function Tab({ on, n, onClick, children, tip }: { on: boolean; n: number | null; onClick: () => void; children: ReactNode; tip?: string }) {
+function Tab({ on, n, onClick, children, tip }: { on: boolean; n?: number | null; onClick: () => void; children: ReactNode; tip?: string }) {
   return (
     <button type="button" className="m-tab" role="tab" aria-selected={on} onClick={onClick} title={tip}>
-      {children} <Count n={n} className="m-tc" />
+      {children} {n === undefined ? null : <Count n={n} className="m-tc" />}
     </button>
   );
 }
 
 /**
- * Add to targets from a row (the one verb, on every surface, coActs.ts): a company the member can see goes in; a locked one
+ * Add to pipeline from a row (the one verb, on every surface, coActs.ts): a company the member can see goes in; a locked one
  * that opens free for the member (the trial below its cap, Free's first move today) opens, then goes in, in one tap (Getting
  * started's Pick your first target step, journey.ts: "Explore a company you have a warm way into and move it to your pipeline").
  */
@@ -573,16 +571,16 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="open" onClick={onExplore} title={go !== CO_ACT_WORDS.open ? "Your first move today opens free, with all but rates, emails and phones." : undefined}>
             {go}
           </button>
-          {/* Add to targets on each company, or that it is one already (the strongest list's own button, on the one list now). */}
+          {/* Add to pipeline on each company, or that it is one already (the strongest list's own button, on the one list now). */}
           {!i.c.hidden && inPipe ? (
             <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">
               <Ic n="check" />
-              <DealWord d={deal} />
+              {dealWord(deal)}
             </span>
           ) : !i.c.hidden || lockedAdd ? (
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-co-act="pipeline" disabled={opening || acts.busy === i.c.id} title={lockedAdd ? "Opens it free, then adds it" : undefined} onClick={() => void (i.c.hidden ? openAndAdd() : addPipe())}>
               <Ic n="plus" />
-              <AddWord />
+              {CO_ACT_WORDS.pipeline}
             </button>
           ) : null}
           {/* One main button per row: Draft a note, Refer it and Watch open from the three-dot menu. */}

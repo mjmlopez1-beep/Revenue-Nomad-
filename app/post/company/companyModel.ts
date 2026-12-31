@@ -11,7 +11,7 @@ import { isDemandRole, isOpenSeat, shown, type CoInfo } from "../model";
 import { bestBuyer } from "@/lib/moves";
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { roleDateWords } from "@/lib/roleDates";
-import { CO_ACT_WORDS, addWords } from "../ui3/coActs";
+import { CO_ACT_WORDS } from "../ui3/coActs";
 import { proposalsSoonNow } from "@/lib/soon";
 
 /* ---------- the tabs ---------- */
@@ -186,7 +186,7 @@ export function noteBuyerOf(i: CoInfo, fn: string | null = null): string | null 
   return b && b.p.cells.name?.s === "value" ? b.p.id : null;
 }
 
-export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: boolean; due?: string | null; fn?: string | null; pipe?: boolean }): NextMoveCard {
+export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: boolean; due?: string | null; fn?: string | null }): NextMoveCard {
   const c = i.c;
   if (c.hidden)
     return {
@@ -220,6 +220,5 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     const rel = (shown(buyer.p.cells.relationship) ?? "Decision maker").toLowerCase();
     return { title: `Reach out to ${n}`, body: `${t ? `${t}, ` : ""}${rel} here. Merlin drafts the note in your voice and you send it from your own mail.`, go: "draft", draftId: buyer.p.id, btn: `Draft a note to ${first(n)}` };
   }
-  if (o.pipe) return { title: "Add this company to your pipeline", body: "Merlin moves the stage as you reach out, talk and send a proposal.", go: "add", btn: addWords(true).add };
-  return { title: "Add it to your targets", body: "Merlin adds it to your pipeline and moves the stage as you reach out, talk and send a proposal.", go: "add", btn: CO_ACT_WORDS.pipeline };
+  return { title: "Add it to your pipeline", body: "Merlin adds it to your pipeline and moves the stage as you reach out, talk and send a proposal.", go: "add", btn: CO_ACT_WORDS.pipeline };
 }

@@ -9,7 +9,6 @@
  * Every button does the one thing it names. A draft opens Merlin's own note sheets, where nothing goes out without the
  * member's tap, and a target moves to Sent only when they say the note is out or it was sent there.
  */
-import { AddWord, InWord } from "./AddWord";
 import { firstOrFormer } from "@/lib/formerName";
 import { draftOpen } from "../journey";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -23,7 +22,7 @@ import { picTitle } from "@/lib/paths/ties";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { followUpHref } from "@/lib/caseShare/types";
 import type { CoInfo } from "../model";
-import { useApp, useAppMaybe } from "../shell/pages";
+import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
 import { trySave } from "../../ui/tryAgain";
@@ -339,7 +338,7 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
 
 /** What a pick's buttons do, on this page, on the new Home (home3/Home3.tsx) and on Pipeline (`deals`: a company added there leaves the list, so its Undo comes with the toast). */
 export function usePick(p: DayPick, deals = false) {
-  const pipe = useAppMaybe()?.me.pipeStart;
+  const c = useApp();
   const ui = useUi();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -362,7 +361,7 @@ export function usePick(p: DayPick, deals = false) {
         if (p.can === "open-add" && !(await open!())) return false;
         const r = await pipelineAct({ type: "pipeline.add", companyIds: [id], from: "crystal" });
         const entry = deals && r.ok ? pipelineNow()?.entries.find((e) => e.company === id)?.id : undefined;
-        toast(r.ok ? `${name} is in your ${deals || pipe ? "pipeline" : "targets"}.` : r.message, !r.ok, entry ? { action: { label: "Undo", onClick: () => void out(entry) } } : undefined);
+        toast(r.ok ? `${name} is in your pipeline.` : r.message, !r.ok, entry ? { action: { label: "Undo", onClick: () => void out(entry) } } : undefined);
         return r.ok;
       });
     });
@@ -383,12 +382,20 @@ export function usePick(p: DayPick, deals = false) {
   const notNow = () =>
     run(async () => {
       await tapDay({ t: "notNow", id }, async () => {
-        const r = await ui.act({ type: "move", id, op: "snooze" }, { quiet: true, silentError: true });
-        toast(r.ok ? "Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
+        // The new Home: Not now is for good.
+        const gone = !!c.me.home4;
+        const r = await ui.act({ type: "move", id, op: "snooze", ...(gone ? { gone: true } : {}) }, { quiet: true, silentError: true });
+        toast(r.ok ? (gone ? `${name} is off Home.` : "Merlin can show it again in 7 days.") : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
         return r.ok;
       });
     });
-  const openFree = () => run(async () => void ((await open!()) && (await loadDay())));
+  const openFree = () =>
+    run(async () => {
+      if (!(await open!())) return;
+      void loadDay();
+      // In the first days, what was unlocked is what they came to see.
+      if (c.me.firstday || c.me.session) c.openCompany(p.co.id);
+    });
   return { name, busy, waiting: !!p.entry?.startsWith("new:"), add, undo, notNow, openFree };
 }
 function PickRow({ p }: { p: DayPick }) {
@@ -434,7 +441,7 @@ function PickRow({ p }: { p: DayPick }) {
           <>
             <span className="dl-in" role="status">
               <Ic n="check" />
-              <InWord />
+              In your pipeline
             </span>
             <button type="button" className="dl-link" data-pick-undo disabled={busy || waiting} onClick={() => void undo()}>
               Undo
@@ -448,8 +455,8 @@ function PickRow({ p }: { p: DayPick }) {
         ) : (
           <>
             {p.can === "add" || p.can === "open-add" ? (
-              <button type="button" className="m-btn m-btn-primary" data-pick-add disabled={busy} aria-label={`Add ${name} to ${c.me.pipeStart ? "pipeline" : "targets"}`} onClick={() => void add()}>
-                <AddWord />
+              <button type="button" className="m-btn m-btn-primary" data-pick-add disabled={busy} aria-label={`Add ${name} to pipeline`} onClick={() => void add()}>
+                Add to pipeline
               </button>
             ) : p.can === "open-free" ? (
               <button type="button" className="m-btn m-btn-primary" data-pick-open disabled={busy} onClick={() => void openFree()}>
@@ -462,7 +469,7 @@ function PickRow({ p }: { p: DayPick }) {
                 {CAPPED_SHORT}
               </button>
             ) : (
-              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named />
+              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named onOpened={c.me.firstday || c.me.session ? () => c.openCompany(id) : undefined} />
             )}
             <button type="button" className="dl-link" data-pick-notnow disabled={busy} aria-label={`Not now: ${name}`} onClick={() => void notNow()}>
               Not now
@@ -556,7 +563,7 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
         <p className="dl-moves">
           <b>
             <Ic n="check" />
-            <InWord />.
+            In your pipeline.
           </b>{" "}
           {moves}
         </p>
@@ -630,7 +637,7 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
     if (busy || !f.entry) return;
     setNote(false);
     setBusy(true);
-    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry! })));
+    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry!, ...(c.me.home4 ? { tomorrow: true } : {}) })));
     setBusy(false);
   };
   const rec = f.entry ? (pipe?.entries.find((e) => e.id === f.entry) ?? null) : null;
@@ -673,11 +680,14 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
       }
     }
   };
+  // The new Home puts it off until tomorrow, and says so.
+  const laterWord = c.me.home4 ? "Later" : "Not now";
   const away = () => void (f.hide === "later" ? later() : hide());
   const sheet =
     note && rec ? (
         <FollowUpSheet
           onLater={f.hide === "later" ? () => void later() : undefined}
+          laterWord={laterWord}
           f={pipe?.due.find((x) => x.id === rec.id) ?? null}
           rec={rec}
           me={c.me}
@@ -686,11 +696,11 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
           onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => said(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
         />
     ) : null;
-  return { busy, toDeal, go: () => void go(), away, sheet };
+  return { busy, toDeal, go: () => void go(), away, sheet, awayWord: f.hide === "later" ? laterWord : "Hide" };
 }
 export function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
   const c = useApp();
-  const { busy, toDeal, go, away, sheet } = useFollow(f, pipe);
+  const { busy, toDeal, go, away, sheet, awayWord } = useFollow(f, pipe);
   return (
     <li className="dl-f" data-follow={f.kind} data-follow-key={f.key}>
       <button type="button" className="dl-f-t" onClick={toDeal}>
@@ -698,8 +708,8 @@ export function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null
       </button>
       <div className="dl-f-b">
         <span className={`dl-why ${f.tone}`}>{f.why}</span>
-        <button type="button" className="dl-link" data-follow-hide disabled={busy} title={f.hide === "later" ? "Not now" : "Hide"} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={away}>
-          {c.me.look2?.home ? <Ic n="x" /> : f.hide === "later" ? "Not now" : "Hide"}
+        <button type="button" className="dl-link" data-follow-hide disabled={busy} title={awayWord} aria-label={`${awayWord}: ${f.title}`} onClick={away}>
+          {c.me.look2?.home ? <Ic n="x" /> : awayWord}
         </button>
         <button type="button" className="m-btn m-btn-secondary dl-f-go" data-follow-go disabled={busy} onClick={go}>
           {f.button}

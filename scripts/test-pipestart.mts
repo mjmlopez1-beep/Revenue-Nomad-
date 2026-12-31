@@ -637,7 +637,7 @@ try {
         check("off: no start page, no designed action, no suggestion", (await p.locator("[data-start], [data-start-act], [data-suggested]").count()) === 0);
         const h = await open("Words", 1440, "");
         await h.locator("[data-pick-add]").first().waitFor();
-        check("off: Home says Add to targets, as before", (await h.locator("[data-pick-add]").first().innerText()) === "Add to targets");
+        check("off: Home says Add to pipeline too", (await h.locator("[data-pick-add]").first().innerText()) === "Add to pipeline");
       });
       check("no page broke", !errors.length, errors);
     } finally {

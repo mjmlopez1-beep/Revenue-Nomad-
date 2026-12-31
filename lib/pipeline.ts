@@ -63,6 +63,7 @@ import { monthOfDeal, moreOf, priceWords, shiftMore, startsApart, tidy, type Dea
 import { dollarsFor } from "./priceTyped";
 import { isDay as realDay, isMonth, monthOf, monthsApart, sameDay, type AfterTerm } from "./money";
 import { firstReplyOn } from "./firstReplyWords";
+import { waitKey } from "./home3";
 
 /* ---------- stages and channels ---------- */
 
@@ -483,13 +484,15 @@ export const ROW_OFF_KEEP_DAYS = 120;
 /** Hide a Follow up row by its key, or bring it back. Old ones are forgotten. */
 export function hideRow(log: PipelineLog, key: string, undo: boolean, nowMs: number): void {
   const off = (log.off ??= {});
-  for (const [k, at] of Object.entries(off)) if (!(nowMs - Date.parse(at) < ROW_OFF_KEEP_DAYS * 86_400_000)) delete off[k];
+  // "Not now" on a target of the new Home (lib/home3.ts waitKey) holds as long as the target does.
+  const mine = new Set(log.entries.map((e) => waitKey(e.id)));
+  for (const [k, at] of Object.entries(off)) if (!mine.has(k) && !(nowMs - Date.parse(at) < ROW_OFF_KEEP_DAYS * 86_400_000)) delete off[k];
   if (undo) delete off[key];
   else off[key] = new Date(nowMs).toISOString();
 }
 
 /**
- * Today's picks the member added to their targets (Home's "Add to targets", source "crystal"): public or internal ids are
+ * Today's picks the member added to their targets (Home's "Add to pipeline", source "crystal"): public or internal ids are
  * the caller's. Each keeps its place among the day's picks until the member's own day ends in `tz` (the day "Added today"
  * reads, lib/dayTypes.ts addedWords), so the member sees where it went and can undo it, and the next morning brings new
  * ones. A company added from anywhere else is no pick of the day.

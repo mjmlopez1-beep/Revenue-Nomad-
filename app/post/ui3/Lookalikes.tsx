@@ -1,6 +1,5 @@
 "use client";
 
-import { AddWord, DealWord } from "./AddWord";
 import { PageShell } from "./frames";
 
 /**
@@ -37,7 +36,8 @@ import { coLine, coName, plural, routeTypeWord } from "./model";
 import { hasWayIn } from "./targetsModel";
 import { oppTitle } from "./Home";
 import { PassButton } from "../PeerSheets";
-import { YOUR_CLIENT, clientOf, dealOf } from "./dealState";
+import { CO_ACT_WORDS } from "./coActs";
+import { YOUR_CLIENT, clientOf, dealOf, dealWord } from "./dealState";
 import { usePipeline } from "../pipelineStore";
 import { CoLink } from "../CoLink";
 import { openSeatView } from "../seatsPage/seatEdit";
@@ -316,11 +316,11 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
                             ) : tr?.inPipe ? (
                               <span className="m-btn m-btn-done" data-co-act="pipeline">
                                 <Ic n="check" />
-                                <DealWord d={dealOf(pipe?.entries, i.c.id)} />
+                                {dealWord(dealOf(pipe?.entries, i.c.id))}
                               </span>
                             ) : (
                               <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" disabled={acts.busy === i.c.id} onClick={() => void addPipe(i.c.id)}>
-                                <AddWord />
+                                {CO_ACT_WORDS.pipeline}
                               </button>
                             )}
                             {/* One main button per row: Refer it opens from the three-dot menu. */}

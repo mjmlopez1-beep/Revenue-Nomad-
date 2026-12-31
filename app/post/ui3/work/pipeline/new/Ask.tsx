@@ -445,7 +445,7 @@ function IntroCard({ x }: { x: IntroRec }) {
           { t: "I can't help", go: () => mark("declined") },
         ];
   const title =
-    waits && mine ? (at ? `Did ${x.who} introduce you${at}?` : `Did ${x.who} introduce you to anyone?`)
+    waits && mine ? (at ? `Did ${x.who} introduce you to ${x.name ?? "a company you haven't opened"}?` : `Did ${x.who} introduce you to anyone?`)
     : waits ? `${x.who} asked you for an intro${at ?? ""}.`
     : x.status === "made" ? (mine ? `${x.who} introduced you${at ?? ""}.` : `You introduced ${x.who}${at ?? ""}.`)
     : mine ? `${x.who} said no to an intro${at ?? ""}.` : `You said no to an intro for ${x.who}.`;

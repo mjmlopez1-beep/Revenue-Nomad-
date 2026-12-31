@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Where a company stands in the member's pipeline, as every page prints it: "In your targets" only at Target, an intro ask
+ * Where a company stands in the member's pipeline, as every page prints it: "In your pipeline" only at Target, an intro ask
  * by who was asked, else the deal's own stage. The pages that offer a first note read `pastTarget` first: once something
  * went out, or the company is won, no page offers one again (owner's experience audit, Dec 22, 2026).
  */
@@ -17,7 +17,7 @@ import { IN_PIPELINE } from "./coActs";
 
 /** Their client now, as Me.clients marks it: a seat, a win or a client on Money. No page offers to add one to the targets. */
 export const clientOf = (me: { clients?: readonly ClientMark[] | null } | null | undefined, company: string | null | undefined): ClientMark | null => me?.clients?.find((x) => x.id === company && x.current) ?? null;
-/** What a row says where "Add to targets" was, for a client of theirs. */
+/** What a row says where "Add to pipeline" was, for a client of theirs. */
 export const YOUR_CLIENT = "Your client";
 
 /** The deal at a company that counts for it now: the open one, else the latest. */
@@ -29,7 +29,7 @@ export function dealOf(entries: readonly PipelineRec[] | null | undefined, compa
 export const pastTarget = (d: Pick<PipelineRec, "stage"> | null | undefined): boolean => !!d && d.stage !== "reach";
 /** An intro ask waiting on the person asked, at Sent (or at Target, one kept there before Dec 22, 2026: never moved by itself). */
 export const askedOf = (d: Pick<PipelineRec, "stage" | "intro"> | null | undefined) => (d && (d.stage === "reach" || d.stage === "sent") && d.intro?.status === "asked" ? d.intro : null);
-/** What a page prints where "Add to targets" was: "In your targets" only at Target, else the deal's own stage. */
+/** What a page prints where "Add to pipeline" was: "In your pipeline" only at Target, else the deal's own stage. */
 export const stageLabel = (s: Stage | null | undefined): string => (!s || s === "reach" ? IN_PIPELINE : STAGE_WORDS[s]);
 export function dealWord(d: Pick<PipelineRec, "stage" | "intro"> | null | undefined): string {
   const a = askedOf(d);

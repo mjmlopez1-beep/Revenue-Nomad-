@@ -293,7 +293,7 @@ await walk("find", async () => {
   const first = p.locator("#tp-results [role=row], .m-table.tg [role=row], .m-table.tg [data-list-empty]").nth(1);
   const top = await first.boundingBox({ timeout: 4000 }).catch(() => null);
   check("...with the first company on the screen at 1440 by 900", !!top && top.y + top.height <= 900 && (await p.locator(".m-qcards").count()) === 0, top);
-  check("...and no client of theirs offered", !(await p.locator('.m-table.tg [role=row]:has-text("Coppervale") [data-co-act=pipeline]:has-text("Add to targets")').count()));
+  check("...and no client of theirs offered", !(await p.locator('.m-table.tg [role=row]:has-text("Coppervale") [data-co-act=pipeline]:has-text("Add to pipeline")').count()));
   await shot(p, "find-client-1440");
   await p.locator('.m-tab[data-tab="opps"]').click();
   await p.locator(".m-qcards").waitFor();

@@ -455,6 +455,8 @@ export interface Me {
     emailsFound?: number;
     /** Day 1's step 3 (lib/day1.ts): they opened a company they have a warm way into (journeyMark "explore"). */
     explored?: boolean;
+    /** The new Home (RN_HOME4): the email step was done once (journeyMark "mail"). */
+    mail?: boolean;
     /** Day 1's step 7: a note out to a company in their pipeline (a deal at Sent: Send from Gmail, or I sent it). */
     sent?: boolean;
     /** Step 4 (Connect Slack): companies that fit them post to Slack, or come by email in its place. */
@@ -799,6 +801,8 @@ export interface PlanView {
   proUntil: string | null;
   interval: "month" | "year" | null;
   cancelAt: string | null;
+  /** The period paid for is over and the next one's payment is on its way (lib/plan.ts renewalHold): the last day of the period being charged. proUntil is a day already past, unless they cancelled. */
+  renewing?: { until: string };
   /** "now": paused (Free, no charge) until pausedUntil. "booked": the pause starts at pausedFrom. */
   pause: "now" | "booked" | null;
   pausedFrom: string | null;
@@ -1732,10 +1736,10 @@ export type Action =
    */
   | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; guessed?: IcpDropped; setupLater?: boolean; /** Finished by the shorter set-up (lib/setup3.ts). */ setup3?: true; /** Finished on a page that has the first day's step (lib/firstday.ts). */ firstday?: true }
   /** The first day's step is over: the trial starts and Home opens (lib/firstday.ts). */
-  | { type: "firstday"; op: "done" }
+  | { type: "firstday"; op: "done" | /** The new Home's first card: used, "Not now", and its Undo. */ "used" | "away" | "back" | /** The first Home's companies, opened on the server. */ "seen" }
   /** The guided first session's own marks (lib/session.ts). */
-  | { type: "session"; op: "later" | "back"; stop: import("./session").Stop }
-  | { type: "session"; op: "noNote" | "done" | "noSite" }
+  | { type: "session"; op: "later" | "back" | "never"; stop: import("./session").Stop }
+  | { type: "session"; op: "noNote" | "copied" | "done" | "noSite" }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */
   | { type: "onboardDraft"; draft: OnboardDraft | null }
   /**
@@ -1878,6 +1882,8 @@ export type Action =
   | { type: "journeyMark"; what: "podNo" }
   /** Day 1's step 6: the note to the decision maker drafted (the sheet opened with it). */
   | { type: "journeyMark"; what: "draft" }
+  /** The new Home (RN_HOME4): the email step was done once. It stays done when their next company has no email on file. */
+  | { type: "journeyMark"; what: "mail" }
   | { type: "journeyMark"; what: "slackEmail" }
   /**
    * Your three moves today (lib/moves.ts): the member did the move at this company (it leaves the
@@ -1885,7 +1891,7 @@ export type Action =
    * that back. `id` is the company's public id; the server checks it is in their own Crystal Ball.
    * Theirs alone: it changes nothing anyone else sees, and nothing in Crystal Ball itself.
    */
-  | { type: "move"; id: string; op: "done" | "snooze" | "undo" }
+  | { type: "move"; id: string; op: "done" | "snooze" | "undo"; /** "Not now" on the new Home (RN_HOME4): it never comes back by itself. */ gone?: true }
   /**
    * Mark as sent, or the move's note used (Open in Gmail, Copy, Message on Merlin): the move is done
    * and the company goes into the member's pipeline at Sent (lib/pipeline.ts), with the channel and
@@ -1909,7 +1915,7 @@ export type Action =
    */
   | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** Sent from Warm paths (RN_WARM2): follow up in a week. */ week?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean; /** "Yes, I sent it" on Home's plan: refused when the company's deal has moved on since (lib/pipeline.ts noteSeen). */ seen?: string }
   | { type: "pipeline.followed"; id: string; seen?: string }
-  | { type: "pipeline.snooze"; id: string }
+  | { type: "pipeline.snooze"; id: string; /** "Later" on the new Home (RN_HOME4): back the next day. */ tomorrow?: true }
   /** Home's Late card: hide these deals' late reminders until their next move changes (Hide this, Clear all), or `undo` that. */
   | { type: "pipeline.hideLate"; ids: string[]; undo?: boolean }
   /** Home's Late card: the late next move is done (lib/pipeline.ts doneMove). */
@@ -1927,7 +1933,7 @@ export type Action =
   | { type: "pipeline.intro"; conversationId: string }
   | { type: "pipeline.introMark"; id: string; status: "made" | "declined" | "asked" }
   /** Add companies from a list (the workbench's "Add to pipeline"): each one the member can see waits at Target. Up to PIPELINE_ADD_MAX. */
-  | { type: "pipeline.add"; companyIds: string[]; /** Home's "Add to targets" on one of today's picks: it is kept as from Crystal Ball, and holds its place there today. */ from?: "crystal" }
+  | { type: "pipeline.add"; companyIds: string[]; /** Home's "Add to pipeline" on one of today's picks: it is kept as from Crystal Ball, and holds its place there today. */ from?: "crystal" }
   /**
    * Your writing voice (lib/voice.ts): save the style conclusions the member typed in Your profile
    * (every field one value from its list, checked on the server), or remove the profile. Never text

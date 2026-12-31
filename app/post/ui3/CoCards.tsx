@@ -29,13 +29,14 @@ export const Shut = () => (
   </span>
 );
 
-export function CoCard({ co, kind, why, children, ...li }: { co: DayCo; /** What a locked one is, in its name's place. */ kind: string; why: string | null; /** Its button. */ children: ReactNode } & HTMLAttributes<HTMLLIElement> & { [k: `data-${string}`]: string | undefined }) {
+export function CoCard({ co, kind, why, was = null, children, ...li }: { /** Why it is locked again. */ was?: string | null; co: DayCo; /** What a locked one is, in its name's place. */ kind: string; why: string | null; /** Its button. */ children: ReactNode } & HTMLAttributes<HTMLLIElement> & { [k: `data-${string}`]: string | undefined }) {
   return (
     <li className="h4-c" {...li}>
       <CoLink id={co.id} className="h4-c-t" label={co.name ? `Open ${co.name}` : "See this company"}>
         {co.name ? <DayLogo co={co} s={52} /> : <Shut />}
         <b>{co.name ?? kind}</b>
         {why ? <span>{why}</span> : null}
+        {was ? <small className="h4-was">{was}</small> : null}
       </CoLink>
       {children}
     </li>

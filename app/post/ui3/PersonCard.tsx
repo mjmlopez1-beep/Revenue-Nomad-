@@ -24,7 +24,6 @@
  *
  * PersonBtn: the avatar or name chip that opens it.
  */
-import { AddWord, DealWord } from "./AddWord";
 import { onlyYou } from "@/lib/policy/words";
 import type { Pic } from "@/lib/avatar";
 import { useDraftedPing } from "../evidence/useDrafted";
@@ -67,7 +66,8 @@ import { cardOf, creditsWord, earnAmt, earnMark, spendMark, contactHead, contact
 import { contactDecides, isLeaderTitle, nameKey, seatOfName } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
-import { YOUR_CLIENT, askedOf, clientOf, dealOf, dealStep, pastTarget } from "./dealState";
+import { CO_ACT_WORDS } from "./coActs";
+import { YOUR_CLIENT, askedOf, clientOf, dealOf, dealStep, dealWord, pastTarget } from "./dealState";
 import { NextStepSheet } from "./NextStep";
 import { isOpen } from "@/lib/pipeline";
 
@@ -492,12 +492,12 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           (inPipe || client ? (
             <span className="m-btn m-btn-done m-btn-sm">
               <Ic n="check" />
-              {inPipe ? <DealWord d={i ? dealOf(pipe?.entries, i.c.id) : null} /> : YOUR_CLIENT}
+              {inPipe ? dealWord(i ? dealOf(pipe?.entries, i.c.id) : null) : YOUR_CLIENT}
             </span>
           ) : (
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void addPipe()}>
               <Ic n="plus" />
-              <AddWord />
+              {CO_ACT_WORDS.pipeline}
             </button>
           ))}
         {card.acts.openCo && i && c.record?.info.c.id !== i.c.id && (
