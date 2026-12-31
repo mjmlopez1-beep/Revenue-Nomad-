@@ -4,8 +4,8 @@
  * does not wait, nor does a suite's own server.
  */
 import { inForceFor } from "../policy/core";
-import { isOwner, isOwnersTest, tableInternals, type Member, type Seed, type State } from "../table";
-import { aheadOfPolicy, lookSiteEnv } from "./env";
+import { isOwner, isOwnersTest, loadSeed, loadState, tableInternals, type Member, type Seed, type State } from "../table";
+import { aheadOfPolicy, lookHomeOn, lookSiteEnv } from "./env";
 
 export const SITE_SINCE = "1.16";
 interface Who {
@@ -23,6 +23,19 @@ export const siteOpen = (who: Who, env: Record<string, string | undefined> = pro
   return countsOpen(who, env, nowMs);
 };
 const whoOf = (seed: Seed, s: State, m: Member): Who => ({ owner: isOwner(m), ownersTest: isOwnersTest(seed, s, m), agreed: s.grow?.agreed?.[m.id] });
+/**
+ * The Privacy version that says Merlin keeps a scrambled form of a member's own network in memory until the day ends. It is not written yet:
+ * until a version of this number is posted and holds for them, nothing of the kind is kept, and a visit of their own is one like any other.
+ */
+const OWN_SINCE = "1.17";
+/** Whether a member's own network may be known today (store.ts noteOwn). Pure, for the suite. */
+export const ownOpen = (who: Pick<Who, "ownersTest" | "agreed">, env: Record<string, string | undefined> = process.env, nowMs?: number): boolean =>
+  who.ownersTest || aheadOfPolicy(env) || inForceFor(OWN_SINCE, who.agreed?.how === "join" ? who.agreed.v : undefined, nowMs);
+export async function ownFor(m: Member, nowMs = Date.now()): Promise<boolean> {
+  if (!lookHomeOn()) return false;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  return ownOpen(whoOf(seed, s, m), process.env, nowMs);
+}
 /** Whether this member's visits may be counted by day yet. */
 export function countsFor(seed: Seed, s: State, member: string, nowMs = Date.now()): boolean {
   const m = tableInternals.memberIndex(seed, s).byId.get(member);

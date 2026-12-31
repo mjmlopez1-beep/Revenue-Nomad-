@@ -226,6 +226,7 @@ try {
     const k = ((await S.addWebsite("mem_jo", HOST)) as Any).key;
     const views = async () => (await db.query("SELECT 1 FROM visitor_views WHERE member = 'mem_jo'")).rowCount;
     check("a member from before 1.16 is not counted by day until their 3 days are over; a new one is", !F.countsOpen(who(), REAL, early) && F.countsOpen(who(), REAL, later) && F.countsOpen(who({ agreed: { v: "1.16", how: "join" } }), REAL, early) && F.countsOpen(who({ ownersTest: true }), REAL, early));
+    check("their own network is kept for nobody until Privacy says so; for the owner's test members it is", !F.ownOpen(who({ agreed: { v: "1.16", how: "join" } }), REAL, Date.parse("2030-01-01")) && F.ownOpen(who({ ownersTest: true }), REAL, early) && !(await F.ownFor(jo, later)));
     await S.noteVisit(await site(k), { key: k, slug: "", page: "home", zone: "America/New_York" } as Any, "192.0.2.7", early);
     await S.flushVisitors();
     check("  nothing about them is written by day", (await views()) === 0, await views());
