@@ -482,7 +482,9 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   // until the state's own passes are in.
   const token = passToken(c.s);
   if (!hit || hit.b !== b || hit.token !== token) {
-    hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) };
+    const rows = timed("crystal", () => dayRowsOf(c, m, wanted, opts));
+    // Working them out may be what was given passes from before: the token they are kept with is the one from after.
+    hit = { b, token: passToken(c.s), rows };
     keepDays(c, m, wanted, opts, k, hit);
   }
   return hit.rows;
