@@ -361,7 +361,7 @@ th .l5-tick input:focus-visible + span { outline-color: #c9f24d; }
 .l5-say-r { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .l5-side-b .l5-bar + .l5-bar { margin-top: 8px; }
 @media (max-width: 760px) {
-  .ui3 .l5 .cg3-filters .cg3-f { min-height: 44px; }
+  .ui3 .l5 :is(.cg3-filters .cg3-f, .cg3-foot .cg3-f, .l5-tb .cg3-btn) { min-height: 44px; }
   .ui3 .l5 .l5-rs { max-width: 200px; }
   .l5 .l5-pk { justify-self: stretch; overflow-x: auto; border-radius: 20px; }
   .l5-pk > * { flex: none; }
@@ -373,3 +373,6 @@ th .l5-tick input:focus-visible + span { outline-color: #c9f24d; }
 .ui3 .l5 .l5-rest .wide dd { font: 500 var(--m-fs-16)/1.45 var(--m-f-text); }
 .ui3 .l5 .l5-rest .cop-sub { margin: 0; color: inherit; font: inherit; }
 .ui3 .l5 .l5-rest .lr-open { min-height: 44px; padding: 0; border: 0; background: none; color: #fff; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); text-decoration: underline; text-underline-offset: 4px; }
+.u3p .cg3-tw .l5-tb tbody tr.sel:nth-child(n) td:last-child { background: #f1fbd0; }
+.ui3 .l5 .l5-next-c button.l5-dots { background: none; }
+.l5-tb .l5-kn { vertical-align: middle; }

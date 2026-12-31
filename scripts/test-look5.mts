@@ -381,6 +381,26 @@ async function pages() {
 
     console.log("\n8. A company's page");
     const at = (k: keyof typeof CO5) => `/?c=${T.tableInternals.pubId(CO5[k][0])}`;
+    // The table for Free, and on a phone: nothing in it names a locked company.
+    for (const [who, tok, width] of [["pro", TOK5.PRO, 390], ["free", TOK5.FREE, 1440], ["free", TOK5.FREE, 390]] as const) {
+      const { p, ctx, errors } = await open(tok, width, "/?p=radar");
+      await ready(p);
+      await p.locator(".l5-face button").nth(1).click();
+      await p.locator(".cg3-tw tbody tr").first().waitFor();
+      await p.waitForTimeout(1200);
+      const rows = await p.locator(".cg3-tw tbody tr").allInnerTexts();
+      check(`${who}, ${width}: the table draws, the page itself never wider than the screen`, rows.length > 0 && (await wide(p)) <= 0 && errors.length === 0, { rows, errors });
+      if (who === "free") {
+        const shut = (await p.locator(".cg3-tw tr[data-locked]").allInnerTexts()).join("\n");
+        check(`${who}, ${width}: a locked row has no name, amount, place or exact day, and unlocks`, shut.length > 0 && !TELLING5.some((x) => shut.includes(x)) && !NAMES5.some((x) => shut.includes(x)) && /Unlock/.test(shut), shut);
+      }
+      if (width === 390) {
+        const small = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("main.l5 :is(button, a)")].filter((x) => x.offsetParent && x.getBoundingClientRect().height < 43.5).map((x) => x.innerText || x.getAttribute("aria-label")));
+        check(`${who}, ${width}: every tap in the table is 44 high`, small.length === 0, small);
+      }
+      await shot(p, `crystal-table-${who}-${width}`);
+      await ctx.close();
+    }
     const drawn = (p: Any) => p.locator(".l5 [data-co-top]:not([data-co-top=wait])").first().waitFor({ timeout: 30_000 });
     for (const width of [1440, 2000, 390]) {
       const { p, ctx, errors } = await open(TOK5.PRO, width, at("harbor"));
