@@ -118,7 +118,7 @@ export interface Journey {
 }
 
 export type JourneyMe = Pick<Me, "started" | "added" | "invited"> &
-  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "setup3" | "draft" | "asks" | "home3">>;
+  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "setup3" | "draft" | "asks" | "home3" | "pipeStart">>;
 
 /** What the page knows beyond Me, read live so a step ticks the moment the member does it. */
 export interface JourneyLive {
@@ -250,9 +250,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       key: "pipeline",
       on: true,
       gets: "Merlin tracks it from here",
-      label: "Add it to your targets",
+      label: `Add it to your ${me.pipeStart ? "pipeline" : "targets"}`,
       why: "Target is the first stage.",
-      go: "Add to targets",
+      go: me.pipeStart ? "Add to pipeline" : "Add to targets",
       done: targetsOn,
       result: live.targets ? `${many(live.targets, "company", "companies")} in your pipeline.` : "Your pipeline has started.",
     },

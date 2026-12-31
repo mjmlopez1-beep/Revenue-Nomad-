@@ -1,6 +1,7 @@
 "use client";
 
 import { AddWord, DealWord } from "./AddWord";
+import { addWords } from "./coActs";
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { roleLabel, workBeside } from "@/lib/roleWork";
 import { PageShell } from "./frames";
@@ -259,6 +260,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const clearAll = () => (setTile("all"), setQf(null), c.table.setQuery(""));
   const empty = words.empty && {
     ...words.empty,
+    s: words.empty.s.replace(addWords().add, addWords(c.me.pipeStart).add),
     go: words.empty.kind === "icp" ? openIcp : words.empty.kind === "filter" ? clearAll : tab === "all" ? () => ui.openAdd() : () => setTab("all"),
   };
   // Your pipeline: every open deal, Target to Proposal, the same count as Pipeline's board (owner retest, Dec 21, 2026: "Your targets" said 14 while

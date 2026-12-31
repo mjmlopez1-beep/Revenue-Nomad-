@@ -176,13 +176,14 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const waiting = show.only.includes("warm") && ids.some((id) => !step.records.has(id));
   const longer = !shown.length && !show.place && !show.only.length && show.time < 60 ? TIMES.find((t) => t > show.time && shownRows(rows, { ...show, time: t }, view.today, facts).length > 0) : undefined;
 
+  const where = c.me.pipeStart ? "pipeline" : "targets";
   const addAll = async () => {
     setBusy(true);
     const r = await addTargets(add);
     setBusy(false);
     if (!r.ok) return toast(r.message || "That didn't go through. Try again.", true);
     const deals = r.made ?? [];
-    toast(r.message || "Added to your targets.", false, {
+    toast(r.message || `Added to your ${where}.`, false, {
       ms: UNDO_MS,
       ...(deals.length ? { action: { label: "Undo", onClick: () => void pipelineAct({ type: "pipeline.remove", id: deals[0], ids: deals }).then((u) => toast(u.message, !u.ok)) } } : {}),
     });
@@ -196,7 +197,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const addBtn = (cls: string) =>
     add.length > 1 ? (
       <button type="button" className={`m-btn ${cls}`} disabled={busy} aria-busy={busy} onClick={() => void addAll()} data-look-addall>
-        {add.length === ADD_ALL && shown.length > ADD_ALL ? `Add ${ADD_ALL} to targets` : "Add all to targets"}
+        {add.length === ADD_ALL && shown.length > ADD_ALL ? `Add ${ADD_ALL} to ${where}` : `Add all to ${where}`}
       </button>
     ) : null;
 

@@ -448,7 +448,7 @@ function PickRow({ p }: { p: DayPick }) {
         ) : (
           <>
             {p.can === "add" || p.can === "open-add" ? (
-              <button type="button" className="m-btn m-btn-primary" data-pick-add disabled={busy} aria-label={`Add ${name} to targets`} onClick={() => void add()}>
+              <button type="button" className="m-btn m-btn-primary" data-pick-add disabled={busy} aria-label={`Add ${name} to ${c.me.pipeStart ? "pipeline" : "targets"}`} onClick={() => void add()}>
                 <AddWord />
               </button>
             ) : p.can === "open-free" ? (

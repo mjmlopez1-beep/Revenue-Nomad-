@@ -5,6 +5,7 @@
  * the way from Target up to Won with what Merlin does at each stage. It is there on every visit until something on it is tapped
  * (begin.ts). The companies are Home's own for the day, in Home's order: Free's one free unlock is the same company here.
  */
+import { useEffect } from "react";
 import type { DayPick } from "@/lib/dayTypes";
 import { proposalsSoonNow } from "@/lib/soon";
 import { useToast } from "../../../../../ui/shared";
@@ -51,6 +52,8 @@ const ageOf = (signal: string): string | null => (signal === "Signal this week" 
 const linesOf = (p: DayPick): string[] => [...(ageOf(p.signal) ? [ageOf(p.signal)!] : []), ...(p.fits ? ["Fits your ideal client"] : []), ...(p.warm ? ["You have a warm path there"] : p.conn ? ["You have a connection there"] : [])].slice(0, 3);
 
 export function Hill() {
+  // What stands on the page after this one, on its way already.
+  useEffect(() => void import("./Act"), []);
   const h = useHost();
   const toast = useToast();
   const { day, failed } = useDay(true);

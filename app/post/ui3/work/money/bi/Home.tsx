@@ -106,7 +106,7 @@ export function BiHome({ at }: { at?: Side }) {
       {tabs}
       <header className="bi-hd">
         <div>
-          <h1 tabIndex={-1}>{ahead === "client" ? "Your money" : aimHead(start, page.today)}</h1>
+          <h1 tabIndex={-1}>{ahead === "client" || ahead === "goal" ? "Your money" : aimHead(start, page.today)}</h1>
           <Remind day={add?.day ?? null} aim={aim} />
         </div>
         <div className="bi-act">
