@@ -45,7 +45,7 @@ const dayOf = async (tok: string): Promise<Any> => D.homeDay(tok, "UTC", now, nu
 /** Which card leads in each state, on Pro and on Free (where the company is locked until it is opened). */
 const LEADS: Record<State4, [string | null, string]> = {
   target: ["best", "best"], note: ["note", "note"], way: ["note", "best"], nobody: ["way", "best"], asked: ["sent", "sent"], sent: ["sent", "sent"], reply: ["follow", "follow"],
-  late: ["follow", "follow"], done: ["done", "done"], steps: ["follow", "follow"], alone: ["best", "best"], empty: ["empty", "empty"], week4: ["follow", "follow"], away: ["best", "best"], ended: [null, "best"], endedaha: [null, "best"],
+  late: ["follow", "follow"], done: ["done", "done"], steps: ["follow", "follow"], alone: ["best", "best"], empty: ["empty", "empty"], week4: ["follow", "follow"], away: ["best", "best"], stop: ["follow", "follow"], first: ["best", "best"], ended: [null, "best"], endedaha: [null, "best"],
 };
 const has = (s: State4, p: Plan4) => LEADS[s][p === "pro" ? 0 : 1] !== null;
 const every = STATES.flatMap((s) => (["pro", "free"] as const).filter((p) => has(s, p)).map((p) => [s, p] as const));
@@ -106,7 +106,6 @@ try {
   check("a locked card says what it is, then why, and never twice", P.kindOf(pick({})) === "SaaS company" && P.reasonOf(pick({ head: "This company matches your ideal client on size." })) === "51–200 people · Colorado");
   check("the name stands above the reason, not in it", P.reasonOf(pick({ co: { id: "c", name: "Kestrel Bio" }, head: "Kestrel Bio is hiring a fractional CRO." })) === "Hiring a fractional CRO");
   check("5 that fit, and 5 that don't all", P.cardsHead([pick({}), pick({})], true) === "2 more companies that fit you" && P.cardsHead([pick({}), pick({ fits: undefined })], false) === "2 companies to go after");
-  check("the trial's card is up for two weeks", P.trialCardUp(new Date(now - 13 * 86_400_000).toISOString(), now) && !P.trialCardUp(new Date(now - 15 * 86_400_000).toISOString(), now));
 
   console.log("\n3b. Done or put away stays that way (owner, Dec 31, 2026)");
   {
@@ -116,8 +115,11 @@ try {
     const steps = (m: Any) => J.journeySteps(m, new Set(), { targets: 0 }).steps;
     let m = await me(tok);
     check("a deal that was lost doesn't bring back Add your first target", steps(m).find((x: Any) => x.key === "pipeline")!.done);
-    check("every step left was put away: the path gives way to the pipeline", P.stepsAway({ steps: steps(m) }, m.asks.off), steps(m).filter((x: Any) => !x.done).map((x: Any) => x.key));
-    check("one step still open keeps the path", !P.stepsAway({ steps: steps(m) }, m.asks.off.filter((k: string) => k !== "invite")) && !P.stepsAway({ steps: steps(m).map((x: Any) => ({ ...x, done: true })) }, []));
+    const J2 = (off: string[]) => P.stepsLeft({ steps: steps(m), next: null }, off);
+    check("every step left was put away: the path gives way to the pipeline", J2(m.asks.off).next === null && !!steps(m).find((x: Any) => !x.done), J2(m.asks.off));
+    const four = J2([]).of - J2([]).done;
+    check("a step put away isn't counted, and the rest are numbered in a row", four === 4 && ((x) => x.of - x.done === 3 && x.next?.key === "network" && x.steps.every((y, k) => y.n === k + 1))(J2(["slack"])), J2(["slack"]));
+    check("the small link", P.stepsLink(2) === "2 steps left" && P.stepsLink(1) === "1 step left");
     check("their network put away: no example map", P.networkAway(m.asks.off, undefined) && !P.networkAway(["invite"], undefined) && P.networkAway([], { stops: [{ k: "people", s: "later" }] as Any }) && !P.networkAway([], { stops: [{ k: "people", s: "open" }, { k: "alerts", s: "later" }] as Any }));
     Object.assign(process.env, { RN_FIRSTDAY: "1", RN_SESSION: "1" });
     m = await me(tok);
@@ -131,7 +133,29 @@ try {
     check("the website put away in the guided card is put away on every card", !m.session?.site && m.asks.off.includes("site"), m.asks);
     await act({ type: "session", op: "back", stop: "people" });
     check("taken back, it is asked for", (await me(tok)).session?.stops.find((x: Any) => x.k === "people").s !== "later");
+    // The first day's company, five days on.
+    const ft = tok4("first", "pro");
+    const { firstdayHome } = await import("../lib/firstdayPage");
+    const used = (op: string) => T.perform(ft, { type: "firstday", op } as never);
+    check("the first company still waits five days on", (await me(ft)).firstday === "home" && !!(await firstdayHome(ft))?.lead);
+    delete process.env.RN_HOME4;
+    check("the new Home off: it left the day after, as before", (await me(ft)).firstday === undefined);
+    process.env.RN_HOME4 = "1";
+    await used("used");
+    check("used or put away: gone for good", (await me(ft)).firstday === undefined && (await firstdayHome(ft)) === null);
+    await used("back");
+    check("and back with Undo", (await me(ft)).firstday === "home");
     delete process.env.RN_FIRSTDAY, delete process.env.RN_SESSION;
+    // The website: "Not now" on the older card is final here too.
+    const { awayOf } = await import("../lib/visitors/asks");
+    const long = { lookLater: new Date(now - 60 * 86_400_000).toISOString() };
+    check("the website stays away after 30 days, on the new Home alone", !!awayOf(long, now, true).site && !awayOf(long, now).site);
+    const one = await me(tok4("target", "pro"));
+    const mail = (x: Any) => J.journeySteps({ ...one, started: { ...one.started, sent: false }, contactsUnlocked: 1, ...x }, new Set(), { targets: 1, mail: false }).steps.find((y) => y.key === "unlock")!.done;
+    check("an email they opened stays done when their next company changes", mail({}) && !mail({ home4: undefined }));
+    const f = (kind: string) => P.isNow({ k: "follow", f: { kind } } as Any);
+    check("a reply, a late follow-up and a call today can't wait", f("replied") && f("late") && f("due") && !f("case") && !P.isNow({ k: "done", next: null }));
+    check("the trial's card can be put away", (await T.perform(tok4("ended", "free"), { type: "settings", lookOffer: { id: "trial", on: true } } as never)).message !== "" && (await me(tok4("ended", "free"))).asks.off.includes("trial") && !!(await me(tok4("ended", "free"))).plan.afterTrial);
   }
 
   const pw = PORT ? findPlaywright() : null;
@@ -140,7 +164,7 @@ try {
     console.log("\n4. The page");
     const base = `http://localhost:${PORT}`;
     const serve = async (flag: Record<string, string>) => {
-      const env: Any = { ...process.env, ...worldEnv(world(`p${flag.RN_HOME4 ?? "off"}`), base), ...LOOK };
+      const env: Any = { ...process.env, ...worldEnv(world(`p${Object.keys(flag).join("")}`), base), ...LOOK };
       for (const k of UNSET) delete env[k];
       const sv: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env: { ...env, ...flag }, stdio: "ignore" });
       for (let i = 0; i < 150; i++) {
@@ -208,6 +232,50 @@ try {
             const sheet = said.sort((a, b) => b.length - a.length)[0];
             check(`${at}: the paper is the note the button opens`, sheet.replace(/\s+/g, " ") === paper.replace(/\s+/g, " "), { paper, sheet });
           }
+          if (s === "week4") {
+            const t = await page.locator("[data-home4-trail]").innerText();
+            check(`${at}: their own pipeline is on the mountain, the steps one small link`, (await page.locator("[data-home4-trail]").getAttribute("data-home4-trail")) === "pipeline" && /in play/.test(t) && /^2 steps left$/m.test(t) && !/Only/.test(t), t);
+            if (width === 390) {
+              await page.locator("[data-home4-left]").click();
+              const before = await page.locator("[data-step-notnow]").count();
+              await page.locator("[data-step-notnow]").first().click();
+              await page.locator("[data-home4-left]", { hasText: "1 step left" }).waitFor();
+              await page.locator("[data-step-notnow]").first().click();
+              await page.locator("[data-home4-left]").waitFor({ state: "detached" });
+              await page.waitForTimeout(800);
+              await page.reload({ waitUntil: "domcontentloaded" });
+              await page.locator("[data-home4-trail=pipeline]").waitFor({ timeout: 25_000 });
+              check(`${at}: each step put away in the steps, and still away after a reload`, before === 2 && (await page.locator("[data-home4-left]").count()) === 0, before);
+            }
+          }
+          if (s === "alone" || s === "ended") {
+            const hits = await page.evaluate(() => {
+              const box = (q: string) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect());
+              const not = box("[data-home4-map-notnow]");
+              return not.length === 1 ? box(".h4-me, .h4-n, .h4-t.map .h4-w, .h4-t.map .h4-eg").filter((b) => not.some((n) => n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom)).length : -1;
+            });
+            check(`${at}: Not now on the example map touches nothing else`, hits === 0, hits);
+          }
+          if (s === "alone" && width === 390) {
+            const was = await page.locator("[data-home4-trail]").innerText();
+            await page.locator("[data-home4-map-notnow]").click();
+            await page.locator("[data-home4-map]").waitFor({ state: "detached" });
+            await page.waitForTimeout(800);
+            await page.reload({ waitUntil: "domcontentloaded" });
+            await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
+            await page.waitForTimeout(1500);
+            check(`${at}: the example map put away, and its step not counted, after a reload too`, (await page.locator("[data-home4-map]").count()) === 0 && (await page.locator("[data-home4-trail]").innerText()) !== was, was);
+          }
+          if (s === "ended" && width === 390) {
+            check(`${at}: six weeks on, the trial's card is still up`, (await page.locator("[data-home4-plan=ended]").count()) === 1);
+            await page.locator(".h4-plan .at-not").click();
+            await page.locator("[data-home4-plan]").waitFor({ state: "detached" });
+            await page.waitForTimeout(800);
+            await page.reload({ waitUntil: "domcontentloaded" });
+            await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
+            await page.waitForTimeout(1200);
+            check(`${at}: put away, no card about the trial takes its place`, (await page.locator(".h4-plan").count()) === 0);
+          }
           if (s === "late" && width === 1440) {
             await page.locator("[data-home4-more]").click();
             check(`${at}: the rest of today is one tap away`, (await page.getByRole("dialog").locator(".dl-rows > li, .dl-cards > li").count()) === 2);
@@ -238,6 +306,39 @@ try {
       const hero = await page.locator(".h4[data-home4] .h4-hero").boundingBox();
       check("the first card lands where it was waited for", !bones || (Math.abs(bones.y - hero!.y) < 2 && Math.abs(bones.height - hero!.height) < 2), { bones, hero });
       await ctx.close();
+    } finally {
+      await stop();
+    }
+    // The guided session and the first day.
+    stop = await serve({ RN_HOME4: "1", RN_FIRSTDAY: "1", RN_SESSION: "1" });
+    try {
+      for (const width of [1440, 390])
+        for (const p of ["pro", "free"] as const) {
+          const at = `${width} ${p}`;
+          const a = await open(tok4("stop", p), width);
+          await a.page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
+          const kind = () => a.page.locator(".h4").getAttribute("data-home4");
+          check(`${at}: a reply leads above an unfinished stop, which stays on the mountain`, (await kind()) === "follow" && (await a.page.locator("[data-home4-trail=session]").count()) === 1, await kind());
+          if (width === 390) {
+            await a.page.locator(".h4-hero .h4-link").click();
+            await a.page.locator(".h4[data-home4=guided]").waitFor({ timeout: 15_000 }).catch(() => {});
+            check(`${at}: the reply put away, the stop leads`, (await kind()) === "guided", await kind());
+          }
+          check(`${at}: no page error`, !a.errors.length, a.errors);
+          await a.ctx.close();
+          const b = await open(tok4("first", p), width);
+          await b.page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
+          check(`${at}: the first day's company leads five days on`, (await b.page.locator(".h4").getAttribute("data-home4")) === "first");
+          if (width === 390) {
+            await b.page.locator(".h4-hero .h4-link").click();
+            await b.page.locator(".h4:not([data-home4=first])").waitFor();
+            await b.page.waitForTimeout(800);
+            await b.page.reload({ waitUntil: "domcontentloaded" });
+            await b.page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
+            check(`${at}: put away, it stays away after a reload`, (await b.page.locator(".h4").getAttribute("data-home4")) === "best");
+          }
+          await b.ctx.close();
+        }
     } finally {
       await stop();
     }

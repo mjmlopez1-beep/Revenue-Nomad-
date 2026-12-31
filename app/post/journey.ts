@@ -187,7 +187,8 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const sent = live.sent ?? 0;
   const opened = (me.holdersUnlocked ?? 0) + (me.companiesUnlocked ?? 0);
   // The note's order on Home (RN_LOOK_HOME; owner, Dec 29, 2026): the email, the note, the send. One they have, or a note already out, needs no unlock.
-  const bought = !me.asks && (me.contactsUnlocked ?? 0) > 0;
+  // The new Home: an email they opened stays done, whichever company comes next.
+  const bought = (!me.asks || !!me.home4) && (me.contactsUnlocked ?? 0) > 0;
   const hasMail = !!me.asks && (!!live.mail || !!st.sent || sent > 0);
   // Set-up is done once "Looks right" saved it; Not now (Me.setupLater) leaves it open. A draft on the server means the
   // member picked a way in and answered something before Not now (step 1 done, mockup A3: "1 of 3 done").

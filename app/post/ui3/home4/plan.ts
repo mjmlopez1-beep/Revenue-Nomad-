@@ -30,6 +30,9 @@ export type Lead =
 const NOW: ReadonlySet<DayFollow["kind"]> = new Set(["sign", "replied", "intro", "late", "due", "meet"]);
 const can = (p: DayPick) => p.can !== "capped";
 
+/** Someone answered, a follow-up is late or a call is today: it leads above anything Merlin teaches. */
+export const isNow = (l: Lead): boolean => l.k === "follow" && NOW.has(l.f.kind);
+
 /** `sentDay`: the member's own day a deal's note went out. */
 export function leadOf(d: HomeDay, entries: readonly Sent[], sentDay: (e: Sent) => string | null): Lead {
   const now = d.follow.find((f) => NOW.has(f.kind));
@@ -118,12 +121,15 @@ export function stepsHead(done: number, of: number): string {
   return left <= 3 ? `Only ${left} ${left === 1 ? "step" : "steps"} left.` : done ? `You've done ${done} of ${of} steps.` : "Your path to your first client.";
 }
 
-/** The card that says the trial ended is up for its first two weeks, then their Home is the one the owner drew for Free. */
-export const TRIAL_CARD_DAYS = 14;
-export const trialCardUp = (endsAt: string | null, nowMs: number) => !endsAt || nowMs - Date.parse(endsAt) < TRIAL_CARD_DAYS * 86_400_000;
-
-/** Every step left was put away: the path gives way to their pipeline. */
-export const stepsAway = (j: Pick<Journey, "steps">, off: readonly string[]): boolean => ((left) => left.length > 0 && left.every((s) => off.includes(askOf(s.key))))(j.steps.filter((s) => !s.done));
+/** The path without the steps they put away: it counts only what is left. `next` is null once every step is done or put away. */
+export function stepsLeft(j: Pick<Journey, "steps" | "next">, off: readonly string[]): Journey {
+  const steps = j.steps.filter((s) => s.done || !off.includes(askOf(s.key))).map((s, k) => ({ ...s, n: k + 1 }));
+  const open = steps.filter((s) => !s.done);
+  return { steps, done: steps.length - open.length, of: steps.length, next: open.find((s) => s.key === j.next?.key) ?? open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras: [] };
+}
+/** From this many open deals on, the way up is their own pipeline and the steps are one small link. */
+export const OWN_DEALS = 3;
+export const stepsLink = (n: number) => `${n} ${n === 1 ? "step" : "steps"} left`;
 /** Their network was put away, on a step's card or in the guided session: the example map doesn't ask for it again. */
 export const networkAway = (off: readonly string[], session: Pick<SessionMe, "stops"> | undefined): boolean => off.includes("network") || !!session?.stops.some((t) => t.k === "people" && t.s === "later");
 

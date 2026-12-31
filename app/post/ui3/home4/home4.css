@@ -96,6 +96,7 @@
 .h4-mt text.l { fill: #fff; font-weight: 600; }
 .ui3 .h4-t h2 { position: relative; max-width: 330px; text-wrap: balance; }
 .ui3 .h4-all { display: block; position: relative; z-index: 1; min-height: 44px; margin: 4px 0 0; padding: 0; border: 0; background: none; color: #0b1d18; font: 700 var(--m-fs-16)/1.2 var(--m-f-text); text-decoration: underline; text-underline-offset: 6px; cursor: pointer; }
+.ui3 .h4-left { z-index: 2; margin: 0; font-size: var(--m-fs-14); font-weight: 600; }
 .ui3 .h4-t.trail:has(.h4-all:focus-visible) { outline: 3px solid #0b1d18; outline-offset: 2px; }
 .ui3 .h4-hit { position: absolute; inset: 0; z-index: 1; border-radius: inherit; cursor: pointer; }
 .ui3 .h4-t.map h2 { max-width: 46%; color: #fff; }
@@ -106,7 +107,9 @@
 .ui3 .n1 { left: 86%; top: 78%; }
 .ui3 .n2 { left: 60%; top: 18%; }
 .h4-me { position: absolute; left: 68%; top: 56%; transform: translate(-50%, -50%); line-height: 0; border-radius: 50%; box-shadow: 0 0 0 5px #c9f24d; }
-.h4-eg { position: relative; display: block; margin-top: 10px; color: #fff; font: 600 var(--m-fs-12)/1.2 var(--m-f-text); }
+.ui3 .h4-mnot { position: relative; z-index: 2; display: block; margin: 4px 0 0; color: #fff; text-align: left; }
+.h4-sheet .jr-not { padding: 0 4px; }
+.h4-eg { position: absolute; left: 68%; top: calc(56% + 46px); transform: translateX(-50%); color: #fff; font: 600 var(--m-fs-12)/1.2 var(--m-f-text); }
 .ui3 .h4-net { position: absolute; z-index: 2; left: 20px; bottom: 6px; min-height: 44px; max-width: 52%; padding: 0 8px; border: 0; background: none; color: #fff; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); text-align: left; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .ui3 .h4-lone:empty { display: none; }
 .ui3 .h4-lone .h4-net { position: static; max-width: none; color: #0b1d18; }
@@ -144,5 +147,6 @@
   .ui3 .n1 { top: calc(100% - 59px); }
   .ui3 .n2 { top: calc(100% - 221px); }
   .h4-me { top: calc(100% - 119px); }
+  .h4-eg { top: calc(100% - 73px); }
   .ui3 .h4-net { max-width: 46%; }
 }

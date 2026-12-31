@@ -11121,8 +11121,8 @@ async function fullView(
       setupLater: !!prof.setupLater,
       // The shorter set-up (RN_SETUP3, lib/setup3.ts): theirs to do, or finished by it. Left out while it is off.
       ...((x) => (x ? { setup3: x } : {}))(setup3Of(setup3For(seed, s, me), prof)),
-      // The first day (RN_FIRSTDAY, lib/firstday.ts). Left out while it is off, and from their second day on.
-      ...((x) => (x ? { firstday: x } : {}))(firstdayOf(firstdayFor(seed, s, me), prof, nowMs, (ms) => localDay(ms, zoneOf(s, me.id)))),
+      // The first day (RN_FIRSTDAY, lib/firstday.ts). Left out while it is off, and from their second day on (the new Home: once its first card is used or put away).
+      ...((x) => (x ? { firstday: x } : {}))(firstdayOf(firstdayFor(seed, s, me), prof, nowMs, (ms) => localDay(ms, zoneOf(s, me.id)), home4For(seed, s, me))),
       // The guided first session (RN_SESSION, lib/session.ts). Left out while it is off, and for everyone who never had it.
       ...((x) => (x ? { session: x } : {}))(prof.session ? sessionMeOf(seed, s, me, startedOf(s, me.id, me.email), nowMs) : undefined),
       // Their own writing voice (lib/voice.ts), when they saved one.
@@ -11153,7 +11153,7 @@ async function fullView(
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
       ...(home4For(seed, s, me) ? { home4: true as const } : {}),
-      ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
+      ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs, home4For(seed, s, me)), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
@@ -14414,6 +14414,12 @@ export async function perform(
           // The step is over (or there was nothing to do in it): the trial starts, and Home opens. Said twice, it changes nothing.
           const f = s.profiles[me.id]?.firstday;
           if (!f) return { message: "" };
+          // The new Home's first card: used or put away, and its Undo.
+          if (a.op === "used" || a.op === "back") {
+            if (a.op === "back") delete f.used;
+            else if (home4For(seed, s, me)) f.used ??= now;
+            return { message: "" };
+          }
           f.done ??= now;
           startTrialIn(s, me.id, nowMs);
           return { message: "" };
@@ -18127,16 +18133,16 @@ function ownRate(s: State, memberId: string): { kind: "monthly" | "hourly"; amou
   }
   return null;
 }
-/** Home's Pro welcome shows for this long after Pro was first paid for (a member who was on Pro long before the card existed never gets it). */
-export const PRO_WELCOME_DAYS = 30;
+/** Home's Pro welcome is for members who first paid from this day on. One who paid earlier never had it, or saw it leave after its 30 days. */
+export const PRO_WELCOME_FROM = "2026-12-01";
 /**
  * Home's one-time Pro welcome is due: the member is on paid Pro (bought now, or bought in the trial
- * and waiting for its first charge), it started in the last PRO_WELCOME_DAYS, and they haven't
- * closed the card (PlanRecord.notices.proWelcomeSeen).
+ * and waiting for its first charge), and they haven't closed it: time alone never takes it away
+ * (owner, Dec 31, 2026) (PlanRecord.notices.proWelcomeSeen).
  */
-const proWelcomeDue = (rec: PlanRecord | undefined, name: PlanView["name"], nowMs: number): boolean => {
+const proWelcomeDue = (rec: PlanRecord | undefined, name: PlanView["name"]): boolean => {
   if (name !== "pro" || !rec || rec.notices?.proWelcomeSeen) return false;
-  if (rec.paidSince) return nowMs - Date.parse(rec.paidSince) < PRO_WELCOME_DAYS * DAY_MS;
+  if (rec.paidSince) return rec.paidSince >= PRO_WELCOME_FROM;
   return !!rec.proStartsAt;
 };
 /** Home's one-time trial card shows for this long after the trial started (a member mid-trial when the card came gets none). */
@@ -18233,7 +18239,7 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     ...(free && rec?.trialStartedAt && !rec.paidSince && !rec.notices?.trialEndedSeen ? { trialEnded: true } : {}), // [ux ws1] Today's one-time trial-ended card
     // The trial ended into Free: the lane Home's journey card follows (lib/afterTrial.ts), with the trial's own counts.
     ...((lane) => (lane ? { afterTrial: { lane, numbers: trialNumbers(s, memberId) } } : {}))(free ? afterTrialLane(s, memberId, nowMs) : null),
-    ...(proWelcomeDue(rec, name, nowMs) ? { proWelcome: true } : {}),
+    ...(proWelcomeDue(rec, name) ? { proWelcome: true } : {}),
     ...(trialCardDue(rec, name, nowMs) ? { trialStarted: true } : {}),
     // New proposals left (15 a month on Close, 3 in the trial, then packs): Plan and billing, Credits and the proposals page.
     ...(canClose(rec, nowMs) ? { ai: aiMeter(s, memberId, nowMs) } : {}),

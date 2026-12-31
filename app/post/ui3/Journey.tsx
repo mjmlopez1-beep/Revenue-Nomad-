@@ -67,9 +67,9 @@ function useJustDone(memberId: string, j: Journey): ReadonlySet<string> {
   return just;
 }
 
-export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's one row (PathRow): every step, even with one left. */ all?: boolean; why?: Partial<Record<JourneyKey, string>> } = {}) {
+export function JourneyPanel({ why = {}, all = false, j: shown, onNotNow }: { /** The new Home: the steps they still have, and each one's Not now. */ j?: Journey; onNotNow?: (k: JourneyKey) => void; /** Opened from Home's one row (PathRow): every step, even with one left. */ all?: boolean; why?: Partial<Record<JourneyKey, string>> } = {}) {
   const c = useApp();
-  const j = c.start.journey;
+  const j = shown ?? c.start.journey;
   const just = useJustDone(c.me.id, j);
   if (!j.next && !just.size) return null;
   // All but one step done: the list folds into Home's strip (JourneyStrip).
@@ -91,10 +91,10 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
           </h2>
         </div>
       </div>
-      <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={false} of={setup.length ? undefined : j.of} />
+      <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={false} of={setup.length && !shown ? undefined : j.of} />
       <ol className="jr-steps">
         {finish ? (
-          <StepRow key="setup" s={finish} now={setupNow} just={false} />
+          <StepRow key="setup" s={finish} now={setupNow} just={false} onNotNow={onNotNow} />
         ) : !setup.length ? null : (
           <li className="jr-step quiet done jr-setup" data-step="setup" data-done="1">
             <span className="jr-mark" aria-hidden>
@@ -110,7 +110,7 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
         )}
         {rest.map((s) => {
           const shown = why[s.key] ? { ...s, why: why[s.key]! } : s;
-          return <StepRow key={s.key} s={shown} now={s === j.next} just={just.has(s.key)} />;
+          return <StepRow key={s.key} s={shown} now={s === j.next} just={just.has(s.key)} onNotNow={onNotNow} />;
         })}
       </ol>
       {/* Beside the path (journey.ts JOURNEY_EXTRAS): share a seat you held earns credits, never counted on the path. */}
@@ -125,7 +125,7 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
   );
 }
 
-function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean }) {
+function StepRow({ s, now, just, onNotNow }: { onNotNow?: (k: JourneyKey) => void; s: JourneyStep; now: boolean; just: boolean }) {
   const c = useApp();
   const [busy, setBusy] = useState(false);
   // The same "I asked for it" as Settings, Connections (the linkedinRequested action, Me.linkedinRequestedAt); the view is read
@@ -199,6 +199,11 @@ function StepRow({ s, now, just }: { s: JourneyStep; now: boolean; just: boolean
             )}
           </>
         )}
+        {onNotNow && !s.done ? (
+          <button type="button" className="h4-link jr-not" onClick={() => onNotNow(s.key)} aria-label={`Not now: ${s.label}`} data-step-notnow={s.key}>
+            Not now
+          </button>
+        ) : null}
       </div>
     </li>
   );

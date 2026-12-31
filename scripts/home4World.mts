@@ -13,7 +13,7 @@ const NAMES: [string, string][] = [
   ["Halcyon Freight", "Alderbrook Labs"], ["Ashgrove Works", "Norwood Dental"], ["Tidewater Apps", "Millbrook AI"], ["Porthaven Soft", "Juniper Field"], ["Ana Reyesmade", "Renee Oduya"], ["Tom Marshmade", "Dana Whitfield"], ["Dana Whitmade", "Iris Calmade"],
 ];
 const PLACE: Record<string, [string, string, string]> = { c_lpnorthwind: ["SaaS", "51-200", "Denver, CO"], c_lpbrightline: ["Healthcare", "51-200", "Austin, TX"], c_lpcobaltrob: ["Biotech", "11-50", "Columbus, OH"], c_lpfernhill: ["SaaS", "51-200", "Atlanta, GA"], c_lpmapleton: ["SaaS", "51-200", "Provo, UT"] };
-export const STATES = ["target", "note", "way", "nobody", "asked", "sent", "reply", "late", "done", "steps", "alone", "empty", "week4", "away", "ended", "endedaha"] as const;
+export const STATES = ["target", "note", "way", "nobody", "asked", "sent", "reply", "late", "done", "steps", "alone", "empty", "week4", "away", "stop", "first", "ended", "endedaha"] as const;
 export type State4 = (typeof STATES)[number];
 export type Plan4 = "pro" | "free";
 /** Companies only the member four weeks in has on Pipeline: nobody's pick. */
@@ -95,9 +95,22 @@ export function writeHome4(dir: string, t0 = Date.now()): void {
         s.profiles[id].session = { at: iso(t0 - 20 * DAY), done: iso(t0 - 20 * DAY), later: ["people", "alerts", "invite"] };
         s.profiles[id].linkedinRequestedAt = iso(t0 - 3 * DAY);
         break;
+      case "stop":
+        // The guided session is half done (Slack is next), and someone wrote back.
+        pipe([e(1, CO.marcus, "replied", { ago: 0, due: 0, to: mb, out: 5 })]);
+        delete j.slackEmail, delete j.invite;
+        s.profiles[id].firstday = { at: iso(t0 - 6 * DAY), done: iso(t0 - 6 * DAY) };
+        s.profiles[id].session = { at: iso(t0 - 6 * DAY) };
+        break;
+      case "first":
+        // Set up five days ago, and the first company is still waiting for them.
+        s.profiles[id].firstday = { at: iso(t0 - 5 * DAY), done: iso(t0 - 5 * DAY), company: CO.renee, picks: [CO.renee, ...PICKABLE.map((x) => x[0])].slice(0, 5) };
+        break;
       case "ended":
       case "endedaha":
         s.billing.members[id] = { trialStartedAt: iso(t0 - 16 * DAY), trialEndsAt: iso(t0 - 2 * DAY), notices: { trialEndedSeen: iso(t0 - DAY) } };
+        // This one's trial ended six weeks ago, and they have closed nothing.
+        if (st === "ended") s.billing.members[id] = { trialStartedAt: iso(t0 - 56 * DAY), trialEndsAt: iso(t0 - 42 * DAY) };
         if (st === "ended") delete s.paths[id], delete s.network[id];
         else pipe([e(1, CO.marcus, "sent", { ago: 6, due: -2, to: mb }), e(2, CO.renee, "reach", { ago: 3 })]);
         break;

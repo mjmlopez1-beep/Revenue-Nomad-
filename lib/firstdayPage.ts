@@ -190,7 +190,7 @@ function asksFor(x: Ctx, f: Firstday): { asks: FirstdayAsk[]; clients: number } 
 
 export async function firstdayHome(token: string | null, zone: string | null = null, nowMs = Date.now()): Promise<FirstdayHome | null> {
   const at = await ctxOf(token, zone, nowMs);
-  if (!at || !at.f.done) return null;
+  if (!at || !at.f.done || at.f.used) return null;
   const { x, f } = at;
   const { ids: five, rows } = await picksOf(x, f);
   // The one they opened leads.
