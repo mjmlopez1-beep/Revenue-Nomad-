@@ -85,7 +85,7 @@ export function followWords(f: DayFollow): { h: string; p: string } {
   const plain = f.kind === "late" || f.kind === "due";
   // Its company stands above the headline.
   const title = f.co?.name ? f.title.replace(` at ${f.co.name}`, "") : f.title;
-  return { h: dot(plain && f.act === "note" ? `Follow up with ${title}` : title), p: /^Replied /.test(f.why) ? f.why : dot(f.why.replace(/^Late by (\d+ days?)/, "$1 late")) };
+  return { h: dot(plain && f.act === "note" ? `Follow up with ${title}` : title), p: /^Replied /.test(f.why) ? f.why : dot(f.why) };
 }
 /** "Mon, Jan 4" in the member's words: "Monday" within a week, else "January 12". */
 export function dayName(day: string, today: string): string {

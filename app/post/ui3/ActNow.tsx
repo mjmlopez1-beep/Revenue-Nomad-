@@ -284,7 +284,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
               ...(pastTarget(deal) ? [] : [{ icon: "send" as const, label: busy === "draft" ? "Drafting your note" : CO_ACT_WORDS.draft, sub: r.locked ? "Open the company first" : "In your voice, sent only by you", disabled: !!busy, onClick: () => void write() }]),
               { icon: "team" as const, label: "Refer it to a fractional", sub: "Not your fit?", onClick: () => setRefer(true) },
               { icon: "building", label: "Open the company", onClick: open },
-              { icon: "cal", label: "Not now", sub: "Back when something new happens there, or once its signals go stale", disabled: !!busy, onClick: () => void hide("notnow") },
+              { icon: "cal", label: "Not now", sub: "Off your list until you bring it back", disabled: !!busy, onClick: () => void hide("notnow") },
               { icon: "x", label: "Not a fit", sub: "Off your Act now list until you bring it back", disabled: !!busy, onClick: () => void hide("nofit") },
             ]}
           />
@@ -484,7 +484,7 @@ export function MySignalsSheet({ onClose }: { onClose: () => void }) {
               </ul>
               {notFit > 0 && (
                 <p className="m-small">
-                  {plural(notFit, "company", "companies")} marked Not a fit.{" "}
+                  {plural(notFit, "company", "companies")} removed.{" "}
                   <button type="button" className="u3-link" disabled={busy} onClick={() => void back()}>
                     Bring them back
                   </button>

@@ -59,6 +59,7 @@
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
 import { FORMER_NAME, firstOrFormer } from "./formerName";
+import { fnWord } from "./read/leaderStatus";
 import { stateWriter } from "./stateWrite";
 import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
@@ -651,7 +652,7 @@ interface Profile {
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS) and "Are you looking for a new client?". */
   clientCount?: string;
   looking?: boolean;
-  /** When they said Not now to Home's card for Who's looking (RN_LOOK2): away for LOOK_LATER_DAYS. */
+  /** An older Not now to Home's first card for Visitors: away for LOOK_LATER_DAYS, as it said. A new one is in lookOffers, for good. */
   lookLater?: string;
   /** Not now on each of Home's Who's looking cards, and when (lib/visitors/home.ts OFFERS). */
   lookOffers?: Record<string, string>;
@@ -11231,7 +11232,7 @@ async function fullView(
       ...(home4For(seed, s, me) ? { home4: true as const } : {}),
       ...(pipeStartFor(seed, s, me) && biFor(me) ? { pipeStart: true as const } : {}),
       ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs, home4For(seed, s, me)), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
-      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookOffers?.site || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -14322,7 +14323,7 @@ export async function perform(
           const role = String(a.role ?? "");
           if (!memberRoles(fn).includes(role)) throw new ActionError(`Pick their title: ${memberRoles(fn).join(", ")}.`);
           const site = s.leaders?.[c.id]?.functions[fn];
-          if (site?.kind === "full-time") return { message: `Their website already shows a full-time ${fn} leader. Nothing to add.` };
+          if (site?.kind === "full-time") return { message: `Their website already shows a full-time ${fnWord(fn)} leader. Nothing to add.` };
           const byCo = ((s.leaderReports ??= {})[c.id] ??= {});
           const list = (byCo[fn] ??= []);
           const had = list.find((r) => r.by === me.id);
@@ -14505,6 +14506,9 @@ export async function perform(
           // The new Home's first card: used, put away ("Not now": the guided session doesn't ask for that note either), and its Undo.
           if (a.op === "used" || a.op === "away" || a.op === "back") {
             const x = s.profiles[me.id].session;
+            // The card's company, from the page: a card without a note keeps none here. Put away for good, as on every other company card.
+            const co = "id" in a && a.id ? g.companies.get(fromPub.get(String(a.id)) ?? "")?.id : undefined;
+            if (co && (a.op === "back" ? s.moves?.[me.id]?.snoozed[co] : a.op === "away" && home4For(seed, s, me))) logMove(((s.moves ??= {})[me.id] ??= emptyMoveLog()), co, a.op === "back" ? "undo" : "snooze", nowMs, true);
             if (a.op === "back") {
               delete f.used;
               if (x?.never) x.never = x.never.filter((k) => k !== "note");
@@ -15826,9 +15830,11 @@ export async function perform(
           // Home's card for Who's looking: Not now, and its Undo.
           if (typeof a.lookLater === "boolean") {
             const p = (s.profiles[me.id] ??= {});
-            if (a.lookLater) p.lookLater = now;
-            else delete p.lookLater;
-            return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+            // Not now is for good. One said before (lookLater) keeps the 30 days it was promised.
+            const { site: _was, ...rest } = p.lookOffers ?? {};
+            p.lookOffers = a.lookLater ? { ...rest, site: now } : rest;
+            if (!a.lookLater) delete p.lookLater;
+            return { message: a.lookLater ? "Removed from Home." : "It's back." };
           }
           if ((lookHomeOn() || newHomeFor(seed, s, me)) && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
@@ -15836,7 +15842,7 @@ export async function perform(
             const { [id]: was, ...rest } = p.lookOffers ?? {};
             p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
             if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
-            return { message: on === true ? "That card is off Home." : "It's back." };
+            return { message: on === true ? "Removed from Home." : "It's back." };
           }
           if ((lookHomeOn() || newHomeFor(seed, s, me)) && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);
@@ -15901,7 +15907,7 @@ export async function perform(
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
           if (!known && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
-          logMove(log, co.id, op === "sent" ? "done" : op, nowMs, op === "snooze" && a.op === "snooze" && !!a.gone && home4For(seed, s, me));
+          logMove(log, co.id, op === "sent" ? "done" : op, nowMs, op === "snooze" && a.op === "snooze" && !!a.gone);
           const n = movesThisMonth(log, nowMs);
           const pl = ((s.pipeline ??= {})[me.id] ??= emptyPipeline());
           if (op === "sent" && a.op === "sent") {
@@ -15930,7 +15936,9 @@ export async function perform(
                 ? // The member says they made it (in Merlin or outside it): the words say it was marked, not that Merlin saw it done.
                   `Marked as done. ${n === 1 ? "That's your first move this month." : `That's ${n} moves this month.`}`
                 : op === "snooze"
-                  ? `Snoozed for ${SNOOZE_DAYS} days.`
+                  ? Date.parse(log.snoozed[co.id]) > nowMs + SNOOZE_DAYS * 86_400_000
+                    ? "Removed from Home."
+                    : `Snoozed for ${SNOOZE_DAYS} days.`
                   : "Back in your moves.",
           };
         }

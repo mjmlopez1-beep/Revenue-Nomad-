@@ -79,7 +79,7 @@ export interface TopCard {
   head: string;
   act: TopAct;
   button: string;
-  /** Not now: closes a target ("close"), or moves the next step a few days on ("later"). Null: nothing to put off. */
+  /** Not now: closes a target ("close"), or "Later", which moves the next step to the next day ("later"). Null: nothing to put off. */
   notNow: "close" | "later" | null;
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

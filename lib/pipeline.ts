@@ -1131,7 +1131,7 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   else if (o.do === "notnow" || o.do === "no") closeEntry(e, o.do === "no" ? "lost" : "notnow", nowMs);
   else if (o.do === "notReply") done = correctEntry(e, o.sig, nowMs);
   else if (o.do === "later") {
-    if ((done = isOpen(e.stage))) snoozeFollowUp(e, SNOOZE_FOLLOW_UP_DAYS, nowMs, today);
+    if ((done = isOpen(e.stage))) snoozeFollowUp(e, 1, nowMs, today);
   } else if (!intro) done = false;
   else {
     markIntro(intro, o.do === "made" ? "made" : "declined", "asker", nowMs);
@@ -2059,9 +2059,9 @@ export const CHANGED = "Nothing was saved because this deal changed on another d
 /** The ones only the new Pipeline has: refused while it is off. */
 export const PIPE2_ACTIONS: readonly string[] = ["pipeline.terms", "pipeline.signed", "pipeline.call", "pipeline.remind", "pipeline.meet", "pipeline.person", "pipeline.noteSet", "pipeline.callSet", "pipeline.lose", "pipeline.clear", "pipeline.wrote", "pipeline.keep", "pipeline.did", "pipeline.company"];
 
-/** "$71,500 a month in play" for Home's funnel and the board's line, or null with no value typed on an open deal. */
+/** "$71,500 a month in your pipeline" for Home's funnel and the board's line, or null with no value typed on an open deal. */
 export function openValueWords(v: Pick<PipelineView, "openMonthly">): string | null {
-  return v.openMonthly > 0 ? `${monthWords(v.openMonthly)} in play` : null;
+  return v.openMonthly > 0 ? `${monthWords(v.openMonthly)} in your pipeline` : null;
 }
 
 /* ---------- what Merlin sees, and moving entries by it ---------- */

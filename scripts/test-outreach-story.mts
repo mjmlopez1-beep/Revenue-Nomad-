@@ -163,7 +163,7 @@ for (const { label, i } of ins) {
   check("warm, mutual: never 'suggested' before an intro", /We both know Sam Ortiz/.test(mt) && !/suggested/.test(mt), mt);
   const ia = storyNote(ins[6].i);
   const it = ia.ok ? allText(ia.stories[0].lines) : "";
-  check("intro ask: asks for an introduction", /introducing me/.test(it) && ia.ok && /An introduction at/.test(ia.stories[0].subject), it);
+  check("intro ask: asks for an introduction", /introducing me/.test(it) && ia.ok && /An introduction to/.test(ia.stories[0].subject), it);
   const mn = storyNote(ins[7].i);
   const mtt = mn.ok ? allText(mn.stories[0].lines) : "";
   check("many triggers: one trigger only, the strongest", /hiring a VP Sales/.test(mtt) && !/raise|80|140/.test(mtt), mtt);

@@ -29,7 +29,7 @@ export function useAsks(): Asks | null {
 export function useNotNow(): (id: Offer, said?: string) => void {
   const c = useApp();
   const toast = useToast();
-  return (id, said = "That card is off Home.") => {
+  return (id, said = "Removed from Home.") => {
     const say = (on: boolean) => (setPut(id, on), c.act({ type: "settings", lookOffer: { id, on } }, { quiet: true }));
     void say(true).then((r) => (r.ok ? toast(said, false, { action: { label: "Undo", onClick: () => void say(false) } }) : setPut(id, false)));
   };

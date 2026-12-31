@@ -696,7 +696,9 @@ if (RECORD) {
 
 /* ---------- the release beside this code ---------- */
 const old = JSON.parse(readFileSync(FILE, "utf8")) as Said;
-const wordOf = (n: string | undefined) => (n === undefined ? "(not asked)" : old.words[parseInt(n, 36)]);
+/** The release's words with two plainer lines every page says now: "3 days overdue", and an intro "to Acme" (Dec 31, 2026). */
+const plainer = (t: string) => t.replace(/\b(\d+ days?) late\b/g, "$1 overdue").replace(/\bLate by (\d+ days?)\b/g, "$1 overdue").replace(/\banswered your intro ask at\b/g, "answered your ask for an intro to").replace(/\babout your intro at\b/g, "about your intro to");
+const wordOf = (n: string | undefined) => (n === undefined ? "(not asked)" : plainer(old.words[parseInt(n, 36)]));
 const quote = (t: string) => `"${(t || "nothing").replace(/~/g, ". ").slice(0, 220)}"`;
 const both = (was: string, now: string) => `Release ${old.release} says ${quote(was)}. This code says ${quote(now)}.`;
 const PAPER: Record<string, string> = { draft: "drafted", live: "out", opened: "opened by the client", you: "signed by the client, not yet by the member", done: "signed by both" };

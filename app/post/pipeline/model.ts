@@ -56,13 +56,13 @@ const dayMs = (d: string) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`);
 export const dayWords = (d: string) => `${DOW[new Date(dayMs(d)).getUTCDay()]} ${shortDay(d)}`;
 const first = (s: string | null | undefined) => String(s ?? "").trim().split(/\s+/)[0] ?? "";
 
-/** When a deal's next move is due: "Due today", "Due Fri Nov 20, 3 days late", "Due Wed Nov 25". `hot`: due today or late. */
+/** When a deal's next move is due: "Due today", "Due Fri Nov 20, 3 days overdue", "Due Wed Nov 25". `hot`: due today or late. */
 export function dueWords(due: string | null, today: string): { text: string; hot: boolean; late: number } {
   if (!due) return { text: "", hot: false, late: 0 };
   if (due === today) return { text: "Due today", hot: true, late: 0 };
   if (due < today) {
     const n = Math.round((dayMs(today) - dayMs(due)) / 86_400_000);
-    return { text: `Due ${dayWords(due)}, ${n === 1 ? "1 day" : `${n} days`} late`, hot: true, late: n };
+    return { text: `Due ${dayWords(due)}, ${n === 1 ? "1 day" : `${n} days`} overdue`, hot: true, late: n };
   }
   return { text: `Due ${dayWords(due)}`, hot: false, late: 0 };
 }
@@ -98,7 +98,7 @@ export function lateFirst(deals: readonly PipelineRec[], today: string): Pipelin
 }
 
 /**
- * The one test for "late" (QA retest, Dec 17, 2026): an open deal whose next move's card says "N days late". Hidden from
+ * The one test for "late" (QA retest, Dec 17, 2026): an open deal whose next move's card says "N days overdue". Hidden from
  * Home's Late card (pipeline.hideLate) or not, the card still says late, so it still counts (owner retest, Dec 21, 2026:
  * Home and Pipeline said 1 late while four cards said late). Home's Late card count, Pipeline's summary and Pipeline's
  * Late filter all read this, so every late count equals the cards that say late. Home's card leaves a hidden one out of its
@@ -120,7 +120,7 @@ export function lateShown(deals: readonly PipelineRec[], today: string): Pipelin
 
 /**
  * Today's moves, counted from the very words the cards say (nextOf): due today, and late (isLate). The summary above the
- * board reads these, so it can never say "due today" of a card that says "1 day late".
+ * board reads these, so it can never say "due today" of a card that says "1 day overdue".
  */
 export function dueCounts(deals: readonly PipelineRec[], today: string): { today: number; late: number } {
   let t = 0;
@@ -259,14 +259,14 @@ export function colTotal(k: ColKey, list: readonly PipelineRec[]): ColTotal {
   return { n: mine.length, monthly, words };
 }
 
-/** The toolbar's line: "8 open · $71,500 a month in play · 3 next moves due". Examples never count. */
+/** The toolbar's line: "8 open · $71,500 a month in your pipeline · 3 next moves due". Examples never count. */
 export function summaryWords(v: Pick<PipelineView, "entries" | "openMonthly" | "today">, routes?: Map<string, RouteHint>, day?: string): string {
   const open = v.entries.filter((r) => LINE.includes(r.stage) && r.stage !== "won");
   if (!v.entries.length) return "No deals yet. The 2 cards marked Example show how one works.";
   // The member's own day, as every card reads it (memberToday), never the server's UTC day.
   const today = day ?? memberToday();
   const due = open.filter((r) => passes("due", r, today, routes?.get(r.company))).length;
-  return `${open.length} open · ${v.openMonthly > 0 ? `${money(v.openMonthly)} a month in play` : "no values yet"} · ${due} ${due === 1 ? "next move due" : "next moves due"}`;
+  return `${open.length} open · ${v.openMonthly > 0 ? `${money(v.openMonthly)} a month in your pipeline` : "no values yet"} · ${due} ${due === 1 ? "next move due" : "next moves due"}`;
 }
 
 /* ---------- the first visit's examples ---------- */
