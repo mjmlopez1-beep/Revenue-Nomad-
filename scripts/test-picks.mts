@@ -249,26 +249,43 @@ check("  off: the same companies, in the order they had", off.length === targets
 process.env.RN_NEED = "1";
 
 console.log("\n8. What came of a pick");
-const file = path.join(dir, "pick-learn.json");
-const { existsSync, readFileSync } = await import("node:fs");
-await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
-LEARN.noteShown("m_marcus", ["SA04"], NOW + 1);
-check("off by default", !LEARN.learnOn());
+const { RULE_IDS } = await import("../lib/picks/ids");
+const { STEPS, cleanStep, weekWord } = await import("../lib/steps/spec");
+same("a step can name every rule, and nothing else", [...RULE_IDS].sort(), ROWS.PICK_ROWS.map((r) => r.id.toLowerCase()).sort());
+check("  its fields are the rule and what came of it: none a company could be put in", Object.keys(STEPS.suggestion.must).join() === "rule,result" && !("may" in STEPS.suggestion) && !cleanStep({ name: "suggestion", data: { rule: "sa04", result: "note", company: pub("c_whole") } }, "server") && !cleanStep({ name: "suggestion", data: { rule: pub("c_whole"), result: "note" } }, "server") && !cleanStep({ name: "suggestion", data: { rule: "sa04", result: "note" } }, "page"));
+check("  and its weekly total says no more", weekWord({ name: "suggestion", data: { rule: "sa04", result: "reply" } }) === "sa04:reply");
+const waiting = () => ((globalThis as Any).__merlinSteps.queue as Any[]).filter((r) => r.name === "suggestion");
+LEARN.noteDid("m_marcus", { type: "pipeline.sent", companyId: pub("c_whole") }, NOW);
+check("off by default", !LEARN.learnOn() && waiting().length === 0);
 process.env.RN_PICK_LEARN = "1";
+check("  and off while steps are not recorded at all", !LEARN.learnOn());
+Object.assign(process.env, { RN_EVENTS: "1", DATABASE_URL: "postgres://nobody@127.0.0.1:9/none" });
+check("on with the switch, the steps and RN_NEED", LEARN.learnOn());
 await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
 await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
 await LEARN.did("m_marcus", { what: "won", deal: "pl1" }, NOW);
 await LEARN.did("m_marcus", { what: "note", pub: pub("c_quiet1") }, NOW);
-const kept = existsSync(file) ? readFileSync(file, "utf8") : "";
-const lines = (JSON.parse(kept || "{}") as Any).m_marcus ?? [];
-check("a rule, a day and what they did, once", lines.length === 2 && lines.every((x: Any) => x.length === 3 && /^[A-Z]{2}\d\d$/.test(x[0]) && x[1] === dago(0) && (LEARN.OUTCOMES as readonly string[]).includes(x[2])), lines);
-check("never the company", !companies.some((c) => kept.includes(c.id) || kept.includes(pub(c.id)) || kept.includes(c.fields.name)), kept);
+same("a rule and what they did, once each, and nothing where no rule held", waiting().map((r) => `${r.member} ${JSON.stringify(Object.keys(r.data))} ${r.data.result}`), ['m_marcus ["rule","result"] note', 'm_marcus ["rule","result"] won']);
+check("never the company", !companies.some((c) => JSON.stringify(waiting()).includes(c.id) || JSON.stringify(waiting()).includes(pub(c.id)) || JSON.stringify(waiting()).includes(c.fields.name)), waiting());
 check("what each action says", LEARN.outcomeOf({ type: "move", op: "snooze", id: "x" })?.what === "notnow" && LEARN.outcomeOf({ type: "pipeline.move", id: "d", stage: "meeting" })?.what === "meeting" && LEARN.outcomeOf({ type: "pipeline.won", id: "d" })?.what === "won" && LEARN.outcomeOf({ type: "unlock", id: "d" }) === null);
-check("an admin's count that fewer than 20 people make is not shown", (await LEARN.learned(NOW)).length === 0);
+{
+  const { countsSuggestions } = await import("../lib/steps/store");
+  const { POLICY } = await import("../lib/policy/core");
+  const start = Date.parse(`${POLICY.starts}T12:00:00Z`);
+  const w = (v: string) => ({ grow: { agreed: { x: { v, how: "join" } } } }) as Any;
+  check("joined with 1.18: from joining", countsSuggestions(w("1.18"), "x", start - 9 * DAY));
+  check("joined before it: only once its days are over", !countsSuggestions(w("1.17"), "x", start - 1000) && countsSuggestions(w("1.17"), "x", start) && !countsSuggestions({} as Any, "x", start - 1000));
+  await T.tableInternals.mutate((d: Any) => void (d.grow.agreed.m_vera.v = "1.17"));
+  const n = waiting().length;
+  await LEARN.did("m_vera", { what: "note", pub: pub("c_whole") }, start - DAY);
+  check("  and until then nothing even waits", waiting().length === n);
+}
+// The switch goes off without a Postgres to answer: what waits goes at once.
 await T.perform(TOK.marcus, { type: "settings", steps: false } as Any, "https://merlin.example");
-check("\"Let Merlin record what I do\" off: it is deleted", !("m_marcus" in JSON.parse(readFileSync(file, "utf8"))));
+check("\"Let Merlin record what I do\" off: what waited is gone", waiting().length === 0);
 await LEARN.did("m_marcus", { what: "note", pub: pub("c_whole") }, NOW);
-check("  and nothing more is kept", !("m_marcus" in JSON.parse(readFileSync(file, "utf8"))));
+check("  and nothing more is counted", waiting().length === 0);
+for (const k of ["RN_EVENTS", "DATABASE_URL", "RN_PICK_LEARN"]) delete process.env[k];
 
 console.log("\n9. The admin's count");
 const { dryPicks } = await import("../lib/picks/dry");

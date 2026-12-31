@@ -18,6 +18,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Pool } from "pg";
 import { DATA_DIR, loadSeed, loadState, memberForToken, testAccountIds, type State } from "../table";
+import { inForceFor } from "../policy/core";
 import { recordsNow, stepsKeptFrom } from "../policy/steps";
 import { inWorker } from "../worker/role";
 import { APPS, VISIT_QUIET_MS, VISIT_RE, cleanStep, weekWord, type Step } from "./spec";
@@ -121,6 +122,8 @@ export function noteStep(member: string | null | undefined, raw: unknown, o: { f
     } else if (v && at - v.at > VISIT_QUIET_MS) v = undefined;
     const app = appOf(o.app) ?? v?.app ?? "";
     if (st.queue.length >= STEPS_WAITING_MAX) return void st.counts.dropped++;
+    // One that counts once and waits already is that one.
+    if (o.once !== undefined && st.queue.some((r) => r.once === o.once && r.member === member && r.name === step.name && JSON.stringify(r.data) === JSON.stringify(step.data))) return;
     st.queue.push({ ...step, at, member, visit: app === "connector" ? "" : (v?.id ?? ""), app, ...(o.once === undefined ? {} : { once: o.once }) });
     flushIn(st.queue.length >= STEPS_FLUSH_AT ? 0 : STEPS_FLUSH_MS);
   } catch {
@@ -150,6 +153,13 @@ function flushIn(ms: number): void {
 const mayKeep = (s: State, { members, tests }: { members: ReadonlySet<string>; tests: ReadonlySet<string> }, id: string, at: number): boolean =>
   // Someone on file: everyone is recorded from January 1, 2027, so a deleted account's id has to be refused by name.
   members.has(id) && !s.closures?.[id] && !tests.has(id) && recordsNow(s, id, at) && at >= stepsKeptFrom(s, id);
+/** The version whose words say suggestions are counted. */
+export const SUGGESTIONS_SINCE = "1.18";
+/** And for a suggestion, only once that version holds for them. */
+export const countsSuggestions = (s: Pick<State, "grow">, id: string, at: number): boolean => {
+  const a = s.grow?.agreed?.[id];
+  return inForceFor(SUGGESTIONS_SINCE, a?.how === "join" ? a.v : undefined, at);
+};
 const stateNow = async () => {
   const [s, seed] = await Promise.all([loadState(), loadSeed()]);
   return { s, who: { members: new Set([...seed.members, ...s.members].map((m) => m.id)), tests: testAccountIds(seed.members, s) } };
@@ -175,7 +185,7 @@ export function flushSteps(): Promise<void> {
         const p = await pool();
         // Asked last, right before the write: nothing from before their day, and nothing after the switch went off.
         const { s, who } = await stateNow();
-        const rows = took.filter((r) => mayKeep(s, who, r.member, r.at));
+        const rows = took.filter((r) => mayKeep(s, who, r.member, r.at) && (r.name !== "suggestion" || countsSuggestions(s, r.member, r.at)));
         st.counts.notAllowed += took.length - rows.length;
         n = rows.length;
         if (!n) continue;
@@ -204,8 +214,6 @@ export function flushSteps(): Promise<void> {
 export async function wipeSteps(member: string): Promise<boolean> {
   st.queue = st.queue.filter((r) => r.member !== member);
   st.visits.delete(member);
-  // What came of Merlin's picks goes with it (lib/picks/learn.ts).
-  await import("../picks/learn").then((m) => m.forgetLearned(member)).catch((e) => console.error("what came of a member's picks is still to go", e));
   if (!everOn()) return true;
   return inLane(async () => {
     try {

@@ -140,7 +140,6 @@ const REGISTERED: [string, string, string][] = [
   ["PICKS_WAYS_MAX", "lib/picks/engine.ts", "Companies one member's own network is asked about for Merlin's picks, the best first."],
   ["NEAR_MEMBERS_MAX", "lib/picks/near.ts", "Members whose picks set the night's reading order, the ones seen last first (test-picks)."],
   ["NEAR_EACH_MAX", "lib/picks/near.ts", "Companies one member puts first for one kind of read a night."],
-  ["LEARN_LINES_MAX", "lib/picks/learn.ts", "Lines kept of what came of one member's picks, the newest (test-picks)."],
   ["PAST_LIST_MAX", "lib/past/lists.ts", "Companies one of Monday's frozen lists names, the best first."],
   ["NEWS_DAILY", "lib/news/types.ts", "Companies whose own news page is read a day."],
   ["NEWS_OPEN_MAX", "lib/news/types.ts", "Releases opened at one company on one read (test-news)."],

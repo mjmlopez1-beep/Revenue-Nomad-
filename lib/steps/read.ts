@@ -37,8 +37,8 @@ const now0 = async () => {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   return { seed, s };
 };
-/** The rows of these people from `since` on (each from their own day at the earliest), as `r`. $1 ids, $2 from when, in ms. */
-const MINE = `r AS (SELECT s.* FROM steps s JOIN unnest($1::text[], $2::float8[]) AS k(m, f) ON s.member = k.m AND s.at >= to_timestamp(k.f / 1000.0))`;
+/** The rows of these people from `since` on (each from their own day at the earliest), as `r`. Suggestions are never read by person: suggestionCounts alone. $1 ids, $2 from when, in ms. */
+const MINE = `r AS (SELECT s.* FROM steps s JOIN unnest($1::text[], $2::float8[]) AS k(m, f) ON s.member = k.m AND s.at >= to_timestamp(k.f / 1000.0) WHERE s.name <> 'suggestion')`;
 const args = (who: Map<string, number>, since: number): [string[], number[]] => [[...who.keys()], [...who.values()].map((f) => Math.max(f, since))];
 /** problemOf (words.ts), in SQL. scripts/test-admin-steps.mts holds the two together. */
 export const problemSql = (r = "r") => `CASE
@@ -163,7 +163,7 @@ export async function visitsFor(pub: string, nowMs = Date.now()): Promise<Visit[
   const id = [...who.keys()].find((x) => T.pubId(x) === pub);
   if (!id) return [];
   const r = await (await stepsPool()).query(
-    "SELECT at, visit, name, place, app, data FROM steps WHERE member = $1 AND at >= to_timestamp($2 / 1000.0) ORDER BY at DESC, id DESC LIMIT $3",
+    "SELECT at, visit, name, place, app, data FROM steps WHERE member = $1 AND name <> 'suggestion' AND at >= to_timestamp($2 / 1000.0) ORDER BY at DESC, id DESC LIMIT $3",
     [id, who.get(id)!, ROWS_MAX],
   );
   const v = visitsFrom(r.rows.reverse().map((x) => ({ at: iso(x.at), visit: x.visit, name: x.name, place: x.place, app: x.app, data: x.data })));
@@ -347,4 +347,23 @@ export async function setFixed(key: unknown, fixed: boolean, nowMs = Date.now())
       if (!Object.keys(s.stepFixes).length) delete s.stepFixes;
     }
   });
+}
+
+/* ---------- what came of suggestions ---------- */
+
+/** A count fewer people than this make is not shown. */
+export const SUGGESTION_PEOPLE = 20;
+/** By rule and what came of it ("sa01", "reply"), rows and weekly totals together: counts, never whose. */
+export async function suggestionCounts(nowMs = Date.now()): Promise<{ rule: string; result: string; n: number }[]> {
+  if (!stepsOn()) return [];
+  const { seed, s } = await now0();
+  const who = whoNow(seed, s, nowMs);
+  const r = await (await stepsPool()).query(
+    `WITH k AS (SELECT m, to_timestamp(f / 1000.0) AS f FROM unnest($1::text[], $2::float8[]) AS t(m, f)),
+     x AS (SELECT s.member, s.word, 1 AS n FROM steps s JOIN k ON k.m = s.member AND s.at >= k.f WHERE s.name = 'suggestion'
+       UNION ALL SELECT w.member, w.word, w.n FROM step_weeks w JOIN k ON k.m = w.member AND w.week >= k.f WHERE w.name = 'suggestion')
+     SELECT word, sum(n)::int AS n FROM x GROUP BY word HAVING count(DISTINCT member) >= $3 ORDER BY 2 DESC, 1`,
+    [...args(who, 0), SUGGESTION_PEOPLE],
+  );
+  return r.rows.map((x) => { const [rule, result] = String(x.word).split(":"); return { rule, result, n: Number(x.n) }; });
 }

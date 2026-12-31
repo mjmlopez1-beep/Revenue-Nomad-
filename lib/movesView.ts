@@ -27,7 +27,6 @@ import type { CompanyRec, Me } from "./tableTypes";
 import type { RadarRow, RadarView } from "./radar/types";
 import { MOVE_CANDIDATES, MOVES_LIVE_MAX, MOVES_MAX, buildMove, crystalList, freeFirst, hiringFirst, knowFrom, pickMoves, type KnowPerson, type Move, type MoveCandidate, type MoveWire, type MovesWire } from "./moves";
 import { picksFor } from "./picks/engine";
-import { noteShown } from "./picks/learn";
 import { pickSign } from "./picks/say";
 import { opportunity, wayOfMove } from "./opportunity";
 import { rankFirstThree, type F3In } from "./firstThree";
@@ -87,7 +86,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   // A pick the member added to their targets today is still ranked, so Home can show it in its place; it is never a move.
   const seen = (r: { id: string }) => !st.hidden.has(r.id) || st.picked.has(r.id);
   // Merlin's whole picks lead them all (RN_NEED, lib/picks/engine.ts). On Free they only order what is there already.
-  const { pick, extra, rowOf, self } = await picksHere(token, nowMs);
+  const { pick, extra } = await picksHere(token, nowMs);
   const leadFirst = <R extends { id: string }>(xs: R[]): R[] => (pick.size ? [...xs].sort((a, b) => (pick.get(b.id) ?? 0) - (pick.get(a.id) ?? 0)) : xs);
   const open = leadFirst(hiringFirst(rv.rows.filter(seen)));
   let rows = open.filter((r) => !r.live).slice(0, MOVE_CANDIDATES);
@@ -203,8 +202,6 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
     const k = picks.findIndex((x) => (place.get(x.wire.id) ?? Infinity) > at);
     picks.splice(k < 0 ? picks.length : k, 0, { wire: w, added: true });
   }
-  // Which rules were shown today, never at which company (RN_PICK_LEARN).
-  if (self && !cut) noteShown(self, all.flatMap((x) => rowOf.get(x.wire.id) ?? []), nowMs);
   return {
     picks,
     ...(after ? { after } : {}),
@@ -231,19 +228,17 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
 }
 
 /** Merlin's best whole picks for the member, by public id, and a row for each as Crystal Ball would have it: the ones whose change is older than its range. Nothing while RN_NEED is off. */
-async function picksHere(token: string | null, nowMs: number): Promise<{ pick: Map<string, number>; extra: RadarRow[]; rowOf: Map<string, string>; self: string | null }> {
+async function picksHere(token: string | null, nowMs: number): Promise<{ pick: Map<string, number>; extra: RadarRow[] }> {
   const pick = new Map<string, number>();
   const extra: RadarRow[] = [];
-  const rowOf = new Map<string, string>();
   const got = await picksFor(token, nowMs).catch((e) => (console.error("picks not read for today", e), null));
   got?.picks.whole.slice(0, MOVE_CANDIDATES).forEach((r, k, all) => {
     const id = T.pubId(r.companyId);
     pick.set(id, all.length - k);
-    rowOf.set(id, r.moment!.row.id);
     const g = pickSign(r.moment!, nowMs);
     if (g) extra.push({ id, kinds: [g.kind], lines: [g.line], sigs: [g] });
   });
-  return { pick, extra, rowOf, self: got?.m.id ?? null };
+  return { pick, extra };
 }
 
 /** The companies among these (public ids) with a warm path in (lib/paths/ways.ts warmPathAt). None when it can't be read: the picks then rank by fit and signal. */
