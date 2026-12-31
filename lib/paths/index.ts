@@ -706,7 +706,7 @@ const isAway = (c: Contact, away: Set<string>) => away.has(c.key) || (c.aliases 
 /** Members whose ways in are kept for a state, at most. */
 const FOUND_KEPT = 60;
 export interface Found {
-  byCompany: Map<string, { paths: PathView[]; n: number; first: number }>;
+  byCompany: Map<string, { paths: PathView[]; n: number; first: number; at?: number }>;
   /** Contact key -> the companies they are a way into, best first (the specific ask, introPlansOf). */
   byContact: Map<string, ContactTarget[]>;
   /** The people and leader records on Merlin the member knows themself: a route never goes through one of them to another. */
@@ -1202,11 +1202,11 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
       /* no Crystal Ball yet */
     }
   const views = (s.connector?.alerts?.[m.id] ?? []) as SavedSearch[];
-  const counts: Record<string, { n: number; first: number }> = {};
+  const counts: Record<string, { n: number; first: number; at?: number }> = {};
   const targets: (TargetView & { r: number })[] = [];
   for (const [id, x] of f.byCompany) {
     const pub = T.pubId(id);
-    counts[pub] = { n: x.n, first: x.first };
+    counts[pub] = { n: x.n, first: x.first, ...(x.at ? { at: x.at } : {}) };
     const inBall = ball.has(id);
     const view = inBall ? null : viewsMatching(seed, s, views, id);
     if (!inBall && !view) continue;

@@ -23,6 +23,7 @@
 .h4-paper header span { display: grid; gap: 3px; min-width: 0; }
 .h4-paper b { font: 700 var(--m-fs-16)/1.2 var(--m-f-text); }
 .h4-paper small { color: #4b5a54; font: 500 var(--m-fs-14)/1.25 var(--m-f-text); }
+.h4-paper > div { overflow: hidden; }
 .ui3 .h4-paper p { margin: 0 0 10px; color: #0b1d18; font: 500 var(--m-fs-16)/1.5 var(--m-f-text); overflow-wrap: anywhere; }
 .h4-poster { position: relative; display: grid; justify-items: center; gap: 12px; width: min(330px, calc(100% - 48px)); padding: 28px 26px; border-radius: 22px; background: #fff; transform: rotate(-2deg); box-shadow: 0 30px 50px -22px rgb(0 0 0 / 60%); text-align: center; }
 .h4-poster ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
@@ -114,9 +115,8 @@
 .ui3 .h4-mnot { position: relative; z-index: 2; display: block; margin: 4px 0 0; color: #fff; text-align: left; }
 .h4-sheet .jr-not { padding: 0 4px; }
 .h4-eg { position: absolute; left: 68%; top: calc(56% + 46px); transform: translateX(-50%); color: #fff; font: 600 var(--m-fs-12)/1.2 var(--m-f-text); }
-.ui3 .h4-net { position: absolute; z-index: 2; left: 20px; bottom: 6px; min-height: 44px; max-width: 52%; padding: 0 8px; border: 0; background: none; color: #fff; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); text-align: left; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.ui3 .h4-lone:empty { display: none; }
-.ui3 .h4-lone .h4-net { position: static; max-width: none; color: #0b1d18; }
+.ui3 .h4-net { position: absolute; z-index: 2; left: 20px; bottom: 10px; min-height: 44px; max-width: 60%; padding: 0 8px; border: 0; background: none; color: #fff; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); text-align: left; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.ui3 .trail .h4-net { position: relative; left: auto; bottom: auto; display: block; padding: 0; color: #0b1d18; }
 .h4 :is(button, a):focus-visible { outline: 3px solid #0b1d18; outline-offset: 2px; }
 
 /* On its way: the same shapes. */
@@ -140,7 +140,7 @@
   .h4-art { min-height: 260px; }
   .h4-paper { left: 20px; right: 24px; top: 26px; padding: 18px 20px; }
   .ui3 .h4-head h2, .ui3 .h4-t h2 { font-size: var(--m-fs-20); }
-  .ui3 .h4-pro { width: 100%; }
+  .ui3 .h4-pro { width: 100%; text-align: center; }
   .h4-n b { max-width: 88px; }
   .h4-mt text { font-size: 20px; }
   /* The words first, then the map under them: 270 px of it at the card's foot. */
@@ -153,5 +153,31 @@
   .h4-me { top: calc(100% - 119px); }
   .h4-eg { top: calc(100% - 73px); }
   .h4-was { grid-column: 2; }
-  .ui3 .h4-net { max-width: 46%; }
+  .ui3 .h4-net { max-width: 64%; }
 }
+/* The panels Home opens: the panel is the frame, so what it holds has none of its own. */
+.h4-sheet .ui3 :is(.jr, .dl-net) { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.h4-sheet .ui3 .jr.m-tabbed { margin-top: 0 !important; padding-top: 0; }
+.h4-sheet .ui3 .jr.jr-day1 .jr-step.quiet.done .jr-l { color: #0b1d18; }
+.h4-sheet .dl-net .dl-tab { display: none; }
+.h4-sheet .pb-bar { grid-template-columns: minmax(0, 1fr); }
+.h4-sheet .pb-g.d { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.h4-sheet .pb { margin: 0; }
+.h4-sheet .jr .jr-steps { display: grid; gap: 8px; }
+.h4-sheet .ui3 .jr.jr-day1 .jr-step { grid-template-columns: 36px minmax(0, 1fr) auto; }
+/* The step that is next: its words across the panel, its buttons under them. */
+.h4-sheet .ui3 .jr.jr-day1 .jr-step.now { align-items: start; }
+.h4-sheet .jr-step.now .jr-act { grid-column: 2 / -1; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; margin-top: 12px; }
+.h4-sheet .jr-step.now .jr-act > * { width: auto; }
+.h4-sheet .jr-step.now .how-this-b { color: #fffdf7; }
+.h4-sheet .ui3 .jr.jr-day1 .jr-step.now .jr-not { color: #fffdf7; }
+.h4-sheet .dl-rows { display: grid; gap: 8px; }
+.h4-sheet .ui3 .dl-rows > .dl-f { padding: 12px 16px; border: 0; border-radius: 16px; background: #f9dca0; }
+.h4-sheet .ui3 .dl-rows > .dl-f:nth-child(4n + 2) { background: #bfe0e4; }
+.h4-sheet .ui3 .dl-rows > .dl-f:nth-child(4n + 3) { background: #d9ecc0; }
+.h4-sheet .ui3 .dl-rows > .dl-f:nth-child(4n) { background: #f6c9a4; }
+.h4-sheet .ui3 .dl-rows > .dl-f .m-btn { order: 1; border: 1px solid #0b1d18; background: #fff; color: #0b1d18; }
+.h4-sheet .ui3 .dl-rows > .dl-f :is(.dl-why, .dl-link) { color: #0b1d18; }
+.h4-sheet .dl-rows + .dl-cards { margin-top: 16px; }
+.h4-sheet .ui3 .dl-people { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+@media (max-width: 760px) { .h4-sheet .jr-step.now .jr-act { grid-column: 1 / -1; } }

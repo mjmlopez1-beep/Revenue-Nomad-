@@ -64,6 +64,7 @@ import { withCommas } from "../withCommas";
 import { dayWords, memberInvestors, shortFirm, warmWords, whoBuysWords, type InvestorRel } from "../investors/types";
 import { historyWords, investorHistoryEnabled } from "../investors/graph";
 import { isInvestorKind } from "./types";
+import { changeDay, firstTeamDoubted, firstTeamOf, helpOf, wantsHelp, workChange, type Help, type HelpKind, type HelpWhy } from "../helpKind";
 
 export interface RadarProfile {
   memberId: string;
@@ -98,6 +99,10 @@ export interface RadarProfile {
    * seat company it backed (internal id and name). Derived for this member alone, never their typed list.
    */
   history?: ReadonlyMap<string, { companyId: string; name: string }>;
+  /** Work beside a leader counts (RN_NEED, lib/need.ts): project and advisory work, not the seat alone. */
+  work?: true;
+  /** The kinds of work the member takes, when they said so. No setting asks yet. */
+  wants?: readonly HelpKind[];
 }
 
 /** [ux ws3] The profile reads as any company: asked for (`any`) and nothing in it. */
@@ -233,8 +238,30 @@ export const outsideOk = (sig: Pick<RawSignal, "kind" | "inv">, p: Pick<RadarPro
 /** No fact on file says no to the ideal client (an unknown fact never does): how a followed firm's new company is read. */
 const noConflict = (icp: Icp | null | undefined, co: CompanyFacts) => !icp || icpParts(icp, co).every((x) => x !== false);
 
+/** The month a fractional last took the seat in this function ("" when it was longer ago and they are still in it), or null: nobody holds it. */
+const heldSince = (sig: Pick<RawSignal, "filled" | "activeFns" | "hiredFns">, fn: string): string | null =>
+  (sig.filled ?? []).filter((f) => f.fn === fn).map((f) => f.ym).sort().pop() ?? ((sig.activeFns ?? sig.hiredFns).includes(fn) ? "" : null);
+/** "Its first hire" at a company too big for it, with nothing on its team page to say so (lib/helpKind.ts). */
+const doubted = (sig: RawSignal): boolean => ((of) => !!of && firstTeamDoubted(sig, sig.co.employees, knowOf(sig, of)))(firstTeamOf(sig));
+/**
+ * The seat is taken (a full-time leader, or a fractional), and a dated change there makes work in the member's function anyway
+ * (RN_NEED): project or advisory work, beside whoever leads it. Null: no such change, and the seat reads as it always did. A change
+ * from before a fractional took the seat is what filled it, never a new one.
+ */
+export function workBeside(sig: RawSignal, p: Pick<RadarProfile, "fn" | "work">, nowMs = Date.now()): HelpWhy | null {
+  if (!p.work || !p.fn) return null;
+  const held = heldSince(sig, p.fn);
+  const led = knowOf(sig, p.fn).s === "full-time";
+  if (!led && held === null) return null;
+  const why = workChange(sig, p.fn, nowMs);
+  if (!why || doubted(sig)) return null;
+  // Their own function's new leader is news only of a full-time one: a held seat's may be the fractional themselves.
+  if (sig.kind === "arrival" && sig.fn === p.fn && (!led || held !== null)) return null;
+  return held && changeDay(sig).slice(0, 7) <= held ? null : why;
+}
+
 /** Why a signal is for this member, or null when it isn't (the hard filters). */
-export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
+export function matchWhy(sig: RawSignal, p: RadarProfile, nowMs = Date.now()): string | null {
   const any = anyCompany(p);
   // A firm the member works with bought it: a company Merlin just met has few facts yet, so only a fact that says no rules it out.
   const follows = isInvestorKind(sig.kind) ? followsOf(sig, p) : null;
@@ -252,9 +279,10 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
   if (p.clients?.has(sig.companyId)) return null;
   // A fractional seat in their function there was filled recently (signals.ts FILLED_MONTHS): no opening for them, whatever
   // else happened there. A tenure mark is that seat's own news, and an open role is a seat still to fill: both stay.
-  if (sig.kind !== "tenure" && sig.kind !== "role" && (sig.filled ?? []).some((f) => f.fn === p.fn)) return null;
+  const beside = workBeside(sig, p, nowMs);
+  if (!beside && sig.kind !== "tenure" && sig.kind !== "role" && (sig.filled ?? []).some((f) => f.fn === p.fn)) return null;
   // A fractional in their function there now: nothing for them in a signal that reads "no fractional in your function".
-  const activeHere = (sig.activeFns ?? sig.hiredFns).includes(p.fn);
+  const activeHere = !beside && (sig.activeFns ?? sig.hiredFns).includes(p.fn);
   // Any company (no profile yet): the reason says what happened, never "in your profile".
   // The facts of how it sells that matched are named (owner beta, 2026-12-03): "... fits your ideal client (B2B, PLG and sales)".
   const where = any || (outsideOk_ && !inIcp(p.icp, sig.co)) ? "" : `, at a company that fits your ideal client${sellsFitNote(p.icp, factsOf(sig.co))}`;
@@ -271,7 +299,7 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
       return `${comes}. ${leaderLine(sig, p.fn)}`;
     }
     case "sales-build":
-      return sig.hiredFns.includes(p.fn) ? null : `A sales team being built. ${leaderLine(sig, p.fn)}`;
+      return sig.hiredFns.includes(p.fn) && !beside ? null : `A sales team being built. ${leaderLine(sig, p.fn)}`;
     case "funding":
       return `Money in usually means hiring${where}`;
     case "tenure":
@@ -280,7 +308,7 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
       if (!sig.fn || activeHere) return null;
       return sig.fn === p.fn ? `They hired a fractional ${p.fn} before${where}` : `They hired a fractional ${sig.fn} before. ${leaderLine(sig, p.fn)}`;
     case "arrival":
-      return sig.fn && ARRIVAL_PRIORS[sig.fn]?.[p.fn] && !activeHere ? `A new ${sig.fn} leader there. ${leaderLine(sig, p.fn)}` : null;
+      return sig.fn && (ARRIVAL_PRIORS[sig.fn]?.[p.fn] || (beside && sig.fn === p.fn)) && !activeHere ? `A new ${sig.fn} leader there. ${leaderLine(sig, p.fn)}` : null;
     case "team-build":
       return sig.fn === p.fn && TEAM_PRIORS[p.fn] && !activeHere ? `A ${p.fn} team being hired. ${leaderLine(sig, p.fn)}` : null;
     case "headcount":
@@ -295,13 +323,14 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
       // A firm behind one of the member's own seat companies: the history, named (theirs alone).
       if (hist) return `${historyWords(shortFirm(sig.inv.firm), hist.name)} ${whoBuysWords(sig.inv.firm)}`;
       // Anyone else: the firm is not named.
-      return sig.kind === "investor-add-on" ? `Two companies coming together under one owner${where}` : `New owners usually bring in operators${where}`;
+      return sig.kind === "investor-add-on" ? `Two companies coming together under one owner${where}` : `${ownsIt(sig.inv) ? "New owners usually bring in operators" : NEW_MONEY}${where}`;
     case "people-move":
       // Someone the member worked with at a seat is there now: a warm way in for any function, the member's alone.
       return sig.w ? `${WAVE_WHY["people-move"]}${where}` : null;
     default: {
       // The first wave (lib/radar/wave1.ts): only for a function it names, never where a fractional in it is active now.
       if (!sig.w || !(sig.w.per[p.fn] ?? sig.w.per["*"]) || activeHere) return null;
+      if (sig.kind === "stale-seat" && sig.fn !== "Sales") return p.work ? `Still hiring ${/^[AEIOU]/.test(sig.fn ?? "") ? "an" : "a"} ${sig.fn} leader${where}` : null;
       return `${WAVE_WHY[sig.kind as WaveKind]}${where}`;
     }
   }
@@ -326,6 +355,7 @@ const WAVE_WHY: Record<WaveKind, string> = {
   "seat-need": "A leader seat taking shape",
   "stale-seat": "A sales leader search still open",
   "people-move": "Someone you worked with is there now",
+  news: "News on its own site",
 };
 
 /** A followed firm's new company outranks every ordinary signal: an open role scores at most ROLE_P x 1 (x 1.6 for a Hot path). */
@@ -335,9 +365,14 @@ export const INVESTOR_HISTORY_P = 2;
 /** Anyone else: a light prior by function (the matrix's pe-portfolio-add), never High (capped under it). */
 export const INVESTOR_PRIORS: Record<string, number> = { Finance: 0.2, Operations: 0.15, RevOps: 0.15, Sales: 0.12, Marketing: 0.1, People: 0.1 };
 
+/** The source says the investor took control: a platform or an add-on, or a control stake (radar/index.ts `whole`). */
+const ownsIt = (x: NonNullable<RawSignal["inv"]>) => !!x.deal || x.stake === "control";
+/** A stake, or no word on how much: the company has a new investor, never a new owner. */
+const NEW_MONEY = "New investors often want faster growth";
+
 /**
  * An investor signal's why-now, never naming the company (the row and the card name it when the member may see it):
- * "Joined Northfield Capital's portfolio on Dec 12 · new owners usually bring in operators fast". For RevOps, the
+ * "Joined Northfield Capital's portfolio on Dec 12 · new owners usually bring in operators fast", or "new investors often want faster growth" where control is not stated. For RevOps, the
  * private equity paths say so: a new platform with a Sales leader search open or one that ended, or two brands merging.
  */
 export function investorWhyNow(sig: Pick<RawSignal, "kind" | "inv">, fn: string, followed: boolean): string {
@@ -354,6 +389,7 @@ export function investorWhyNow(sig: Pick<RawSignal, "kind" | "inv">, fn: string,
   }
   const head = `Joined ${firm}'s portfolio${platform ? " as a platform" : ""}${on}`;
   if (fn === "RevOps" && platform && sales) return `${head}, ${sales} · a new platform usually hires its VP RevOps next`;
+  if (!ownsIt(x)) return `${head} · ${NEW_MONEY[0].toLowerCase()}${NEW_MONEY.slice(1)}`;
   if (fn === "RevOps") return `${head} · new owners usually rebuild the revenue engine`;
   return `${head} · new owners usually bring in operators fast`;
 }
@@ -369,6 +405,12 @@ export interface Scored extends RawSignal {
   horizon: [number, number];
   /** A full-time leader of the member's function is known there now, so the score is held under Medium (FT_CAP). */
   held?: true;
+  /** The seat is taken, and this change makes work there anyway (workBeside). Only with RN_NEED. */
+  beside?: true;
+  /** "Its first hire" that is hard to believe there (doubted): no opening, and held under Medium. Only with RN_NEED. */
+  doubt?: true;
+  /** The kind of help it points to, shown nowhere (lib/helpKind.ts). Only with RN_NEED. */
+  help?: Help;
   /** An investor signal at a firm the member works with: how they know it (the card names the firm then). */
   follows?: InvestorRel;
   /** An investor signal at a firm behind one of the member's own seat companies (RN_INVESTOR_HISTORY=1): the firm and that seat company. Theirs alone. */
@@ -409,11 +451,18 @@ const TEAM_WORD: Record<string, string> = { Marketing: "marketing", Technology: 
 const teamWord = (fn: string) => TEAM_WORD[fn] ?? fn.toLowerCase();
 const sinceMonths = (atMs: number, nowMs: number) => Math.max(0, Math.floor((nowMs - atMs) / MONTH_MS));
 
+/** A new leader of the member's own function, in place full-time: the least the rules give a new leader (ARRIVAL_PRIORS). No reason is said. */
+const OWN_ARRIVAL = { p: 0.15, gap: [0, 6] as [number, number], why: "" };
+
 /** The score, band and why-now of one signal for one member, or null when it isn't theirs. */
 export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): Scored | null {
-  const why = matchWhy(sig, p);
-  if (!why || !p.fn) return null;
   const nowMs = ctx.nowMs ?? Date.now();
+  const why = matchWhy(sig, p, nowMs);
+  if (!why || !p.fn) return null;
+  const beside = !!workBeside(sig, p, nowMs);
+  const doubt = !!p.work && doubted(sig);
+  const help = p.work && !doubt ? helpOf(sig, p.fn, knowOf(sig, p.fn), beside, nowMs) : null;
+  if (!wantsHelp(help, p.wants)) return null;
   // Outside the ideal client but shown anyway (a history firm, someone they worked with): read at the base fit, and tagged.
   const outside = !anyCompany(p) && outsideOk(sig, p) && !inIcp(p.icp, sig.co);
   const fit = anyCompany(p) || outside ? FIT_BASE : fitOf(p.icp!, sig.co);
@@ -452,7 +501,8 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       score = pr.p * timing(sinceMonths(sig.atMs, nowMs), pr.gap) * fit;
       ahead = aheadOf(pr.gap, sinceMonths(sig.atMs, nowMs));
       // The leader who left may already be replaced: a full-time leader of the function there now says the seat looks filled.
-      whyNow = ftLed ? `${leadWord(p.fn)} gone from its website · ${inPlaceWords(p.fn, know)}, so the seat looks filled` : `${leadWord(p.fn)} gone from its website · ${pr.why}`;
+      const who = p.fn === "Executive" ? "CEO" : leadWord(p.fn);
+      whyNow = ftLed ? `${who} gone from its website · ${inPlaceWords(p.fn, know)}, so the seat looks filled` : `${who} gone from its website · ${pr.why}`;
       break;
     }
     case "sales-build": {
@@ -461,7 +511,7 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       const t = sinceMonths(sig.atMs, nowMs);
       const p0 = pr ? pr.p : 0.02;
       const gap = pr ? pr.gap : ([3, 12] as const);
-      score = p0 * timing(t, gap) * fit * (ftLed ? FT_PENALTY : 1);
+      score = p0 * timing(t, gap) * fit * (ftLed && !beside ? FT_PENALTY : 1);
       ahead = aheadOf(gap, t);
       const posted = jump || sig.build?.first === false ? (sig.build!.to === 1 ? "A full-time sales role posted" : `${sig.build!.to} full-time sales roles posted`) : "First full-time sales roles posted";
       whyNow = pr ? `${posted} · ${pr.why}` : `${posted} · a sales build sometimes brings other seats`;
@@ -533,12 +583,12 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       break;
     }
     case "arrival": {
-      const pr = sig.fn ? ARRIVAL_PRIORS[sig.fn]?.[p.fn] : undefined;
+      const pr = sig.fn ? ARRIVAL_PRIORS[sig.fn]?.[p.fn] ?? (beside && sig.fn === p.fn ? OWN_ARRIVAL : undefined) : undefined;
       if (!pr || !sig.fn) return null;
       score = pr.p * timing(sinceMonths(sig.atMs, nowMs), pr.gap) * fit;
       ahead = aheadOf(pr.gap, sinceMonths(sig.atMs, nowMs));
       const role = sig.arrived ? roleLabel(sig.fn, (LEADER_LEVELS as readonly string[]).includes(sig.arrived.level) ? (sig.arrived.level as LeaderLevel) : "Head") : leadWord(sig.fn);
-      whyNow = `New ${sig.arrived?.kind === "full-time" ? "full-time " : ""}${role} on their team page (${monthWords(sig.at.slice(0, 7))}) · ${pr.why}`;
+      whyNow = `New ${sig.arrived?.kind === "full-time" ? "full-time " : ""}${role} on their team page (${monthWords(sig.at.slice(0, 7))})${pr.why ? ` · ${pr.why}` : ""}`;
       break;
     }
     case "team-build": {
@@ -595,6 +645,8 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       break;
     }
   }
+  // Somebody leads the team already: the dated fact alone, never what a first hire usually needs.
+  if (p.work && (ftLed || beside) && firstTeamOf(sig) === p.fn) whyNow = whyNow.split(" · ")[0];
   // A standing state says what it is: still true, nothing new today.
   // An open role is no standing state: it is open now, whenever the scan first saw it.
   if (sig.standing && sig.kind !== "role") whyNow = `${STILL} ${whyNow}`;
@@ -608,20 +660,21 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
   // the seat looks filled, so never more than Low (the panel says why; a direct open role keeps its score).
   if ((sig.kind === "departure" || sig.kind === "seat") && ftLed) (score = Math.min(score * FT_PENALTY, FT_CAP)), (cap = FT_CAP);
   if (sig.kind === "tenure" || sig.kind === "rehire" || sig.kind === "arrival" || sig.kind === "team-build" || sig.kind === "headcount") {
-    if (ftLed) (score = Math.min(score * FT_PENALTY, FT_CAP)), (cap = FT_CAP);
+    if (ftLed && !beside) (score = Math.min(score * FT_PENALTY, FT_CAP)), (cap = FT_CAP);
     else if (know.s === "unknown") (score = Math.min(score, UNKNOWN_CAP)), (cap = UNKNOWN_CAP);
   }
   if (sig.kind === "adjacent" || sig.kind === "sales-build") {
-    if (ftLed) (score = Math.min(score * (sig.kind === "adjacent" ? FT_PENALTY : 1), FT_CAP)), (cap = FT_CAP);
+    if (ftLed && !beside) (score = Math.min(score * (sig.kind === "adjacent" ? FT_PENALTY : 1), FT_CAP)), (cap = FT_CAP);
     else if (know.s === "unknown") (score = Math.min(score, UNKNOWN_CAP)), (cap = UNKNOWN_CAP);
   }
   // The first wave: a full-time leader of the member's function known there holds it under Medium (unless the finding read
   // the leaders itself, or a member said so); below the doc's High threshold, it is held under High.
   if (isWaveKind(sig.kind)) {
     const pr = sig.w?.per[p.fn] ?? sig.w?.per["*"];
-    if (ftLed && !pr?.keep) (score = Math.min(score * FT_PENALTY, FT_CAP)), (cap = FT_CAP);
+    if (ftLed && !pr?.keep && !beside) (score = Math.min(score * FT_PENALTY, FT_CAP)), (cap = FT_CAP);
     else if (!pr?.high) (score = Math.min(score, UNKNOWN_CAP)), (cap = UNKNOWN_CAP);
   }
+  if (doubt) (score = Math.min(score, FT_CAP)), (cap = Math.min(cap, FT_CAP));
   // A thin-prior function's adjacent hires keep a floor lowered by the same lift, so its members get them at all (Low, on the page).
   if (!(score >= SCORE_FLOOR / floorLift)) return null;
   // A re-surfaced hire goes out only when it now reads Medium or High (Low never goes by email), on its untuned score.
@@ -631,10 +684,11 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
   if (mult !== 1) score = Math.min(score * mult, cap);
   const band = bandOf(score);
   const horizon = ahead;
-  const held = cap === FT_CAP ? ({ held: true } as const) : {};
+  const held = doubt ? ({ doubt: true } as const) : cap === FT_CAP ? ({ held: true } as const) : {};
+  const more = { ...held, ...(beside ? { beside: true as const } : {}), ...(help ? { help } : {}) };
   const fol = { ...(followed ? { follows: followed } : {}), ...(hist && sig.inv ? { seatBacker: { firmId: sig.inv.firmId, via: hist.companyId } } : {}), ...(outside ? { outside: true as const } : {}) };
-  if (openedMs !== null) return { ...sig, at: new Date(openedMs).toISOString(), atMs: openedMs, why, score, band, whyNow, horizon, ...held, ...fol };
-  return { ...sig, why, score, band, whyNow, horizon, ...held, ...fol };
+  if (openedMs !== null) return { ...sig, at: new Date(openedMs).toISOString(), atMs: openedMs, why, score, band, whyNow, horizon, ...more, ...fol };
+  return { ...sig, why, score, band, whyNow, horizon, ...more, ...fol };
 }
 
 /** The months-ago words, for lines that are not a hire's ("this month", "2 months ago"). */
@@ -644,7 +698,7 @@ const KIND_RANK: Record<RawSignal["kind"], number> = {
   "investor-new-company": -2, "investor-add-on": -1,
   role: 0, seat: 1, departure: 2, adjacent: 3, arrival: 4, "sales-build": 5, "team-build": 6, funding: 7, rehire: 8, tenure: 9, headcount: 10, gap: 11,
   "member-need": 12, "connection-moved": 13, "seat-need": 14, "leader-seat": 15, "first-seats": 16, "leader-change": 17, "stale-seat": 18, "rapid-hiring": 19, "second-raise": 20, migration: 21,
-  "gtm-ai": 22, "first-managers": 23, trust: 24, "partner-program": 25, plg: 26, regulated: 27, "people-move": 13,
+  "gtm-ai": 22, "first-managers": 23, trust: 24, "partner-program": 25, plg: 26, regulated: 27, "people-move": 13, news: 21,
 };
 
 /**
@@ -809,6 +863,7 @@ export function profileOf(seed: Seed, s: State, memberId: string, fn: string | n
     ...((xs) => (xs.length ? { investors: new Map(xs.map((x) => [x.firmId, x.rel] as const)) } : {}))(memberInvestors(prof.investors)),
     // The investor graph's history (RN_INVESTOR_HISTORY=1): the firms behind the member's own seat companies, derived for them alone.
     ...(investorHistoryEnabled() ? historyProfile(seed, s, memberId) : {}),
+    ...(T.needForId(seed, s, memberId) ? { work: true as const } : {}),
     ...((t) => (Object.keys(t).length ? { tune: t } : {}))(cleanTune((prof as { radarTune?: unknown }).radarTune)),
   };
 }

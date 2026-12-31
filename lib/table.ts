@@ -59,6 +59,7 @@
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
 import { FORMER_NAME, firstOrFormer } from "./formerName";
+import { fnWord } from "./read/leaderStatus";
 import { stateWriter } from "./stateWrite";
 import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
@@ -111,7 +112,7 @@ import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type Postin
 import { DISCOVER_PER_RUN_WIDE, GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
-  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, securityLead, functionOf, openFunction, roleByFunction, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
+  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, clinicalLead, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, securityLead, functionOf, openFunction, roleByFunction, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, EMPTY_OPENS_DAILY, emptyOpensOver, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
@@ -185,6 +186,7 @@ import { neverWhy } from "./clay/rules";
 import type { JobRunRecord, SpendState } from "./worker/runTypes";
 import { viaWeb } from "./worker/remote";
 import { sells2On, sells2TestOn } from "./sells2/config";
+import type { NewsJob, NewsRec } from "./news/types";
 import { sellsMoreOf, type Answer, type Sells2Job, type Sells2Rec } from "./sells2/types";
 import { like2On } from "./like";
 import { inWorker } from "./worker/role";
@@ -192,10 +194,11 @@ import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } fr
 import {
   REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, leadersReader, READER_VERSION, byWideReader, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
-  LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, type LeaderFn, type LeaderHow, type LeaderTop,
+  LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, type LeaderFn, type LeaderHow, type LeaderTop, LEADERS_MORE_MAX,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
 import { notItsSeat, partSeat, wrongPeopleSeat } from "./leaders/extract";
+import { lateGone, lateLed } from "./leaders/late";
 import { companyFactsOn, partOn, siteFactsOn, type FactReader, type KeptFacts, type PostingFacts, type PostingOutcome, type PostingSaid, type PostingTarget, type SiteFactKey, type SiteFacts, type SiteRead } from "./facts/types";
 import { bandOf } from "./facts/page";
 import { noAbout } from "./facts/noAbout";
@@ -304,6 +307,7 @@ import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened }
 import { home3Env, home3On } from "./home3";
 import { home4Env, home4On } from "./home4";
 import { pipeStartEnv, pipeStartOn } from "./pipeStart";
+import { needEnv, needOn } from "./need";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -445,6 +449,8 @@ export interface FieldValue {
   person?: true;
   /** Members whose report an admin turned down by keeping the fact. They can't report this value again. */
   kept?: string[];
+  /** A seat's function Merlin refiled at start (remapScanFunctions): the one it had. For putting it back, never shown. */
+  was?: string;
   /** Seat holder only: the member this name was linked to when it was added. */
   memberId?: string;
   /** Company HQ only: the country and region it was read as when it was added (lib/geo.ts). The value stays as typed. */
@@ -653,7 +659,7 @@ interface Profile {
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS) and "Are you looking for a new client?". */
   clientCount?: string;
   looking?: boolean;
-  /** When they said Not now to Home's card for Who's looking (RN_LOOK2): away for LOOK_LATER_DAYS. */
+  /** An older Not now to Home's first card for Visitors: away for LOOK_LATER_DAYS, as it said. A new one is in lookOffers, for good. */
   lookLater?: string;
   /** Not now on each of Home's Who's looking cards, and when (lib/visitors/home.ts OFFERS). */
   lookOffers?: Record<string, string>;
@@ -1037,6 +1043,10 @@ export interface State extends MessagingState {
   sells2?: Record<string, Sells2Rec>;
   /** That reader's own notes: the batches still out, the run and the test. Admins only. */
   sells2Job?: Sells2Job;
+  /** What each company said happened to it on its own news page, by internal company id (lib/news, RN_NEWS=1): dated events only, never a word or a name. */
+  news?: Record<string, NewsRec>;
+  /** The last read of news pages, counts only, and a dry run's list, which only an admin reads. */
+  newsJob?: NewsJob;
   /** Record ids of whoever's name a review or an admin took off: found again at every start (markBefore), so no table build walks every fact. */
   namesOffIds?: string[];
   /**
@@ -4416,14 +4426,14 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
  */
 const QUIET: ReadonlySet<string> = new Set([
   "rev", "follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits", "seatAsk",
-  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "workflowAi", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
+  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "workflowAi", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
   "money",
 ]);
 export const quietParts = (): string[] => [...QUIET].sort();
 /** Per commit: the members whose own entry of a quiet part it changed; null when it touched any other part. */
 const quietWho = new Map<number, ReadonlySet<string> | null>();
 /** Quiet parts that no member's page reads whatever is in them: when jobs ran, what a sweep noted. Every other one is keyed by member. */
-const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob"]);
+const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob"]);
 /**
  * A visit by somebody who has been here before (touch): when they were last seen, their networks and days here. Whether a member
  * has ever signed in is all the graph, the indexes and any table read of `seen` and `ips` (signedIn, signedInSet), and nothing
@@ -4605,9 +4615,9 @@ const FRESH_QUIET = new Set([
   "pipeline", "money", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
   "memberSignatures", "evidence", "caseShare", "proof", "wins", "pulse", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
-  "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
+  "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "gdrive", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
-  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "sells2", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "sells2", "news", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
   "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink", "peopleSeen", "jobRuns", "spend",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
@@ -4721,7 +4731,7 @@ export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null
  * were (lib/fresh.ts noteCommit). They land every few seconds all day, and each used to make every member's table and pages
  * old. A subset of QUIET, checked by scripts/test-fresh.mts.
  */
-const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "zones", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "signins", "signinWaits", "emailGrants"]);
+const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "zones", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob", "signins", "signinWaits", "emailGrants"]);
 export const silentParts = (): string[] => [...SILENT].sort();
 /** The members whose own entry of a silent part changed: theirs is never late, whoever wrote it for them (their Claude, a workflow). */
 function silentWho(a: State, b: State): string[] {
@@ -6976,6 +6986,10 @@ export const usedMoney = (s: State, memberId: string): boolean => !!s.money?.[me
 /** Either of them: both ask for the path's steps one at a time and keep what the member put away. */
 const newHomeFor = (seed: Seed, s: State, m: Member | null): boolean => home3For(seed, s, m) || home4For(seed, s, m);
 
+/** Every company they could help, past hire or not (RN_NEED, lib/need.ts), the same way. */
+export const needFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!needEnv() && needOn(ownersOwn(seed, s, m));
+const needForId = (seed: Seed, s: State, id: string): boolean => !!needEnv() && needFor(seed, s, seed.members.find((x) => x.id === id) ?? s.members.find((x) => x.id === id) ?? null);
+
 /* ---------- joining ---------- */
 
 /** A first and last name: two or more words of letters (' - . allowed), no digits, emoji or email. PERSON_NAME_RE without its 60-character cap. */
@@ -8731,7 +8745,7 @@ const NOBODY_BLIND = new Set([
   // What the server keeps for its own running, which no record reads: when each automatic job last ran (lib/schedule.ts),
   // the last run of the leaders and own-sites jobs, the website finder's notes, sign-in links and codes waiting, email
   // grants. Not the tokens that work now: the members' index holds them (MEMBER_READS), and one changes rarely.
-  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants",
+  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "newsJob", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants",
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
@@ -11098,6 +11112,7 @@ async function fullView(
       yesesAgain: yesesAgain(s, me.id),
       workflowsAsk: aiConfigured() ? workflowsAsk(s, me.id) : null,
       ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
+      ...(needFor(seed, s, me) ? { coTabs: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,
@@ -11247,7 +11262,7 @@ async function fullView(
       ...(home4For(seed, s, me) ? { home4: true as const } : {}),
       ...(pipeStartFor(seed, s, me) && biFor(seed, s, me) ? { pipeStart: true as const } : {}),
       ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs, home4For(seed, s, me)), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
-      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookOffers?.site || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -14341,7 +14356,7 @@ export async function perform(
           const role = String(a.role ?? "");
           if (!memberRoles(fn).includes(role)) throw new ActionError(`Pick their title: ${memberRoles(fn).join(", ")}.`);
           const site = s.leaders?.[c.id]?.functions[fn];
-          if (site?.kind === "full-time") return { message: `Their website already shows a full-time ${fn} leader. Nothing to add.` };
+          if (site?.kind === "full-time") return { message: `Their website already shows a full-time ${fnWord(fn)} leader. Nothing to add.` };
           const byCo = ((s.leaderReports ??= {})[c.id] ??= {});
           const list = (byCo[fn] ??= []);
           const had = list.find((r) => r.by === me.id);
@@ -14524,6 +14539,9 @@ export async function perform(
           // The new Home's first card: used, put away ("Not now": the guided session doesn't ask for that note either), and its Undo.
           if (a.op === "used" || a.op === "away" || a.op === "back") {
             const x = s.profiles[me.id].session;
+            // The card's company, from the page: a card without a note keeps none here. Put away for good, as on every other company card.
+            const co = "id" in a && a.id ? g.companies.get(fromPub.get(String(a.id)) ?? "")?.id : undefined;
+            if (co && (a.op === "back" ? s.moves?.[me.id]?.snoozed[co] : a.op === "away" && home4For(seed, s, me))) logMove(((s.moves ??= {})[me.id] ??= emptyMoveLog()), co, a.op === "back" ? "undo" : "snooze", nowMs, true);
             if (a.op === "back") {
               delete f.used;
               if (x?.never) x.never = x.never.filter((k) => k !== "note");
@@ -15845,9 +15863,11 @@ export async function perform(
           // Home's card for Who's looking: Not now, and its Undo.
           if (typeof a.lookLater === "boolean") {
             const p = (s.profiles[me.id] ??= {});
-            if (a.lookLater) p.lookLater = now;
-            else delete p.lookLater;
-            return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+            // Not now is for good. One said before (lookLater) keeps the 30 days it was promised.
+            const { site: _was, ...rest } = p.lookOffers ?? {};
+            p.lookOffers = a.lookLater ? { ...rest, site: now } : rest;
+            if (!a.lookLater) delete p.lookLater;
+            return { message: a.lookLater ? "Removed from Home." : "It's back." };
           }
           if ((lookHomeOn() || newHomeFor(seed, s, me)) && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
@@ -15855,7 +15875,7 @@ export async function perform(
             const { [id]: was, ...rest } = p.lookOffers ?? {};
             p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
             if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
-            return { message: on === true ? "That card is off Home." : "It's back." };
+            return { message: on === true ? "Removed from Home." : "It's back." };
           }
           if ((lookHomeOn() || newHomeFor(seed, s, me)) && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);
@@ -15918,9 +15938,10 @@ export async function perform(
           const had = all[me.id];
           // Only a company in their own Crystal Ball has a move (never what the client says), or one already in their log (to take it back).
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
-          if (!known && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
+          // Not now on Companies (RN_NEED) is to any company its lists have, in Crystal Ball or not: it only leaves it out of theirs.
+          if (!known && !(op === "snooze" && needFor(seed, s, me)) && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
-          logMove(log, co.id, op === "sent" ? "done" : op, nowMs, op === "snooze" && a.op === "snooze" && !!a.gone && home4For(seed, s, me));
+          logMove(log, co.id, op === "sent" ? "done" : op, nowMs, op === "snooze" && a.op === "snooze" && !!a.gone);
           const n = movesThisMonth(log, nowMs);
           const pl = ((s.pipeline ??= {})[me.id] ??= emptyPipeline());
           if (op === "sent" && a.op === "sent") {
@@ -15949,7 +15970,9 @@ export async function perform(
                 ? // The member says they made it (in Merlin or outside it): the words say it was marked, not that Merlin saw it done.
                   `Marked as done. ${n === 1 ? "That's your first move this month." : `That's ${n} moves this month.`}`
                 : op === "snooze"
-                  ? `Snoozed for ${SNOOZE_DAYS} days.`
+                  ? Date.parse(log.snoozed[co.id]) > nowMs + SNOOZE_DAYS * 86_400_000
+                    ? "Removed from Home."
+                    : `Snoozed for ${SNOOZE_DAYS} days.`
                   : "Back in your moves.",
           };
         }
@@ -17054,7 +17077,8 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
           return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : k.clientLabel, industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: hide(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
         })
     : [];
-  return { cases, seats, ...(firstReplyOn() ? { newer: true as const } : {}) };
+  const strict = cases.length > 0 && !!needEnv() && needFor(seed, s, memberIndex(seed, s).byId.get(memberId) ?? null);
+  return { cases: strict ? cases.map((c) => ({ ...c, strict: true as const })) : cases, seats, ...(firstReplyOn() ? { newer: true as const } : {}) };
 }
 /**
  * The company's side of an outreach story on the server (lib/paths, workflows): the same facts the member's own record
@@ -17137,7 +17161,7 @@ export function storyCompanyFor(
         // What the one rule reads (lib/openNow.ts): the kind, and the day its board last listed it.
         ...(open && t ? { lastSeen: t.lastSeen } : {}),
         ...(open ? { kind: oppOf(g, e, s, tracks).kind } : {}),
-        cells: { function: cell(fnOf(e, s)), role: cell(live(e, s, "role")), hours: cell(live(e, s, "hours")), start: cell(live(e, s, "start")), end: cell(live(e, s, "end")), status: cell(open ? "Open role" : live(e, s, "status")) },
+        cells: { function: cell(fnOf(e, s)), role: cell(live(e, s, "role")), hours: cell(live(e, s, "hours")), start: cell(live(e, s, "start")), end: cell(live(e, s, "end")), status: cell(open ? "Open role" : live(e, s, "status")), ...(needEnv() ? { reason: cell(live(e, s, "reason")), whyNow: cell(live(e, s, "whyNow")) } : {}) },
         people: contacts.filter((p) => p.engagementId === e.id).map(personRec),
       };
     });
@@ -17272,6 +17296,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 }
 
 export const tableInternals = {
+  needForId,
   hasNoLink,
   companyOrder,
   removalsKept,
@@ -18768,7 +18793,7 @@ const urlKey = (u: string) => u.toLowerCase().replace(/^https?:\/\//, "").replac
 /** A title that is not a GTM seat whatever word it holds: security, fundraising, billing, recruiting, teaching, or "Talent Acquisition" (its "acquisition" is no growth). */
 const notGtmTitle = (title: string | null | undefined): boolean => {
   const t = ` ${pastRecruiting(title).toLowerCase()} `;
-  return /\btalent acquisition\b/.test(t) || securityLead(title) || NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(t));
+  return /\btalent acquisition\b/.test(t) || clinicalLead(title) || securityLead(title) || NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(t));
 };
 /**
  * The function of a role the scan stores: the board's own label when it is one of the table's
@@ -18782,9 +18807,13 @@ function scanFunction(title: string, boardFn: unknown): string {
   // A board that files marketing work under Sales gives way to the title (data audit 2026-12-12: an SEO Specialist as Sales).
   if (board === "Sales" && fromTitle === "Marketing" && MARKETING_WORK.test(` ${title.toLowerCase()} `)) return fromTitle;
   if (board && fromTitle && GTM_FUNCTIONS.includes(board) && notGtmTitle(title)) return fromTitle;
+  if (board && GTM_FUNCTIONS.includes(board) && clinicalLead(title)) return openFunction(title);
   if (board && !((board === "Executive" || board === "Other") && fromTitle && fromTitle !== board)) return board;
   return openFunction(title);
 }
+
+/** A seat's function changed at start: its id, the old function and the new one, before it is written, so it can be put back. Never a name or a title. */
+const moved = (id: string, was: string | null, now: string) => console.log(`Function refiled: ${id} ${was ?? "none"} > ${now}`);
 
 /**
  * Open roles the scan filed before it knew the functions outside GTM: a Fractional CFO under
@@ -18822,10 +18851,11 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     const marketing = !!cur && isSystem(cur.by) && cur.value === "Sales" && MARKETING_WORK.test(` ${String(role?.value ?? "").toLowerCase()} `) && functionOf(role?.value) === "Marketing";
     if (cur && !misfiled && !marketing && (cur.value !== "Executive" || !isSystem(cur.by))) continue;
     // One the scan added with no function takes one, "Other" when the table has none for the work, so a filter finds it.
-    const fn = !cur && role?.value && scanned.has(t.engagementId) ? openFunction(role.value) : functionOf(role?.value);
+    const fn = role?.value && ((!cur && scanned.has(t.engagementId)) || (misfiled && clinicalLead(role.value))) ? openFunction(role.value) : functionOf(role?.value);
     // A GTM title already read as its function (the view fills an empty one from the title): only the functions outside GTM were missing.
     if (!fn || fn === "Executive" || (GTM_FUNCTIONS.includes(fn) && !marketing)) continue;
-    s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live" };
+    moved(t.engagementId, cur?.value ?? null, fn);
+    s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live", ...(cur ? { was: cur.value } : {}) };
     delete s.verifications[k];
     changed++;
   }
@@ -18838,9 +18868,10 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     const cur = read(id, "function");
     if (!cur || !isSystem(cur.by) || !GTM_FUNCTIONS.includes(cur.value)) continue;
     const role = read(id, "role");
-    const fn = notGtmTitle(role?.value) ? functionOf(role?.value) : null;
+    const fn = !role?.value || !notGtmTitle(role.value) ? null : clinicalLead(role.value) ? openFunction(role.value) : functionOf(role.value);
     if (!fn || fn === cur.value || GTM_FUNCTIONS.includes(fn)) continue;
-    s.values[k] = { value: fn, by: "scan", at: role?.at || cur.at || seed.builtAt, status: "live" };
+    moved(id, cur.value, fn);
+    s.values[k] = { value: fn, by: "scan", at: role?.at || cur.at || seed.builtAt, status: "live", was: cur.value };
     delete s.verifications[k];
     changed++;
   }
@@ -18867,7 +18898,8 @@ export function refileRecruiting(s: State, seed: Seed): number | null {
     if (!role || pastRecruiting(role) === role) continue;
     const fn = functionOf(role);
     if (!fn || fn === "People") continue;
-    s.values[k] = { value: fn, by: "scan", at: rv?.at || v?.at || seed.builtAt, status: "live" };
+    moved(id, "People", fn);
+    s.values[k] = { value: fn, by: "scan", at: rv?.at || v?.at || seed.builtAt, status: "live", was: "People" };
     changed++;
   }
   return changed;
@@ -21422,7 +21454,7 @@ function holdMembersLeaders(s: State, seed: Seed, nameOf: (companyId: string) =>
   return n;
 }
 /** What no member wrote or keeps, or is looked up by its own keys below. */
-const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "peopleSeen", "siteFacts", "sells2", "sells2Job", "namesOffIds", "about", "scan", "ledger", "funding", "radar", "investors", "values", "unlocks", "verifications"]);
+const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "peopleSeen", "siteFacts", "sells2", "sells2Job", "news", "newsJob", "namesOffIds", "about", "scan", "ledger", "funding", "radar", "investors", "values", "unlocks", "verifications"]);
 /**
  * Whether a member has this person from a company's website: something of theirs unlocked, added or confirmed, or their
  * record named in what members keep (a pipeline, a list, a note), or a person a member added there under the same name.
@@ -22377,6 +22409,15 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           for (const [fn, l] of Object.entries(prev.functions))
             if (!functions[fn] && FUNCTIONS.includes(fn) && fn !== "Other" && l.how === "team page" && l.seenAt && l.seenAt < now && samePage(l))
               s.leaderDepartures.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, at: now, seenAt: l.seenAt });
+        // Those whose title the reader files under no function, the CEO first (RN_NEED). Told once.
+        if (needEnv() && prev && sameReader && leadersReadOk(prev) && o.team) {
+          const there = everyLeader({ functions: o.functions, top: o.top, more: o.more });
+          for (const x of lateGone(everyLeader(prev), there, Object.keys(functions), (o.more?.length ?? 0) >= LEADERS_MORE_MAX, samePage, sameName))
+            if (x.seenAt < now && !s.leaderDepartures.some((d) => d.companyId === o.companyId && d.fn === x.fn)) s.leaderDepartures.push({ companyId: o.companyId, ...x, at: now });
+          // Somebody has the job again: the news that nobody does goes.
+          const led = lateLed(there);
+          if (led.length) s.leaderDepartures = s.leaderDepartures.filter((d) => d.companyId !== o.companyId || !led.includes(d.fn));
+        }
         // People moves (RN_PEOPLE_MOVES=1, lib/people/moves.ts): a named leader the team page listed before and no longer
         // does, remembered so a move to another company can be matched by name and prior company. Names already on file only.
         if (prev && sameReader && leadersReadOk(prev) && o.team && peopleMovesEnabled()) {

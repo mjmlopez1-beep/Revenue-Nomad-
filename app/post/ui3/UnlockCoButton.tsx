@@ -25,6 +25,7 @@ import { crystalButton } from "../todayModel";
 import { Coin } from "../session/art";
 import { Ic } from "./icons";
 import { openSay } from "./head";
+import "./coCards.css";
 
 /** The button's words at the usual price. */
 export const UNLOCK_BTN = `Unlock · ${COMPANY_PRICE} credits`;
@@ -49,6 +50,8 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
   // The trial never pays credits for a company: its button says what is left of today's free opens, 0 included (the tap then says when more open).
   // The trial names its companies already: the button says what opening adds (TRIAL_OPEN), never as if it showed the name.
   const label = bare ? OPEN_EMPTY : fromBall && me.crystal === "one" ? ball.label : me.proOpens ? TRIAL_OPEN : free ? `Unlock free · ${left} left today` : UNLOCK_BTN;
+  // Beside the coin (the new Home, and the pages with it): "Unlock free", or "Unlock" with the coin and the price.
+  const freeNow = coin && !(me.proOpens && !bare) && (bare || free);
   const go = async () => {
     if (busy) return;
     if (later) return toast(UNLOCK_LIMIT_SAY, false);
@@ -63,9 +66,11 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
   return (
     <>
       <button ref={ref} type="button" className={className} data-co-unlock aria-describedby={me.proOpens && !bare ? "co-open-left" : undefined} aria-busy={busy || undefined} onClick={() => void go()}>
-        {coin && label === UNLOCK_BTN ? null : <Ic n="lock" />}
+        {freeNow || (coin && label === UNLOCK_BTN) ? null : <Ic n="lock" />}
         {/* The ui3 glossary (head.ts openSay): Open the verb, never Unlock (button audit #14). */}
-        {coin && label === UNLOCK_BTN ? (
+        {freeNow ? (
+          busy ? "Unlocking" : "Unlock free"
+        ) : coin && label === UNLOCK_BTN ? (
           <>
             {busy ? "Unlocking" : "Unlock"}
             <span className="h4-coin" aria-label={COMPANY_SAY}>

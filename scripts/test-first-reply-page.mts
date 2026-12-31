@@ -512,7 +512,7 @@ const taps: Record<string, () => Promise<void>> = {
       await x.p.click("[data-other-ways]");
       await x.p.waitForTimeout(700);
       const m = (await sheet(x.p))!;
-      fault(11, `${w}: who it goes to, its subject and every other way to them wait behind Other ways`, /^To/.test(m.to ?? "") && /Subject/.test(m.text) && ["Find Marisol on LinkedIn", "Not now", "They replied", "Mark as sent"].every((q) => m.buttons.some((y: string) => y.startsWith(q))) && m.lime.join() === "Copy note" && !m.dark.length && m.wide <= 0, [m.to, m.buttons, m.lime, m.dark, m.wide]);
+      fault(11, `${w}: who it goes to, its subject and every other way to them wait behind Other ways`, /^To/.test(m.to ?? "") && /Subject/.test(m.text) && ["Find Marisol on LinkedIn", "Later", "They replied", "Mark as sent"].every((q) => m.buttons.some((y: string) => y.startsWith(q))) && m.lime.join() === "Copy note" && !m.dark.length && m.wide <= 0, [m.to, m.buttons, m.lime, m.dark, m.wide]);
       await shot(x.p, "5c-other-ways", false);
       await x.p.fill("#fu-to", "marisol@madeup.example");
       const typed = (await sheet(x.p))!;

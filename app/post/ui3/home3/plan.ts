@@ -76,7 +76,7 @@ export function pipeWords(day: Pick<HomeDay, "follow" | "targets" | "pipeline">,
   const wait = day.targets.length - own;
   if (wait > 0) return `${n0Words(wait, own ? "more target is" : "target is", own ? "more targets are" : "targets are")} waiting for a note.`;
   const play = inPlay(day.pipeline);
-  return play > own ? `${n0Words(play, "company is", "companies are")} in play.` : null;
+  return play > own ? `${n0Words(play, "company is", "companies are")} in your pipeline.` : null;
 }
 /** The network's tile: the fractionals the map shows to meet, else the companies the member has a way into. `meet`: how the map opens. */
 export function netWords(meet: number, go: number): { say: string; meet: boolean } | null {

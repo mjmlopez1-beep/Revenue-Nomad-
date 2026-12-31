@@ -382,10 +382,9 @@ export function usePick(p: DayPick, deals = false) {
   const notNow = () =>
     run(async () => {
       await tapDay({ t: "notNow", id }, async () => {
-        // The new Home: Not now is for good.
-        const gone = !!c.me.home4;
-        const r = await ui.act({ type: "move", id, op: "snooze", ...(gone ? { gone: true } : {}) }, { quiet: true, silentError: true });
-        toast(r.ok ? (gone ? `${name} is off Home.` : "Merlin can show it again in 7 days.") : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
+        // Not now is for good, on every Home.
+        const r = await ui.act({ type: "move", id, op: "snooze", gone: true }, { quiet: true, silentError: true });
+        toast(r.ok ? "Removed from Home." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
         return r.ok;
       });
     });
@@ -450,7 +449,7 @@ function PickRow({ p }: { p: DayPick }) {
         ) : p.state === "moved" ? (
           <span className="dl-in" role="status">
             <Ic n="check" />
-            {p.asked ? "Intro asked" : "Note sent"}
+            {p.asked ? "Intro requested" : "Note sent"}
           </span>
         ) : (
           <>
@@ -520,7 +519,7 @@ function Targets({ day, n }: { day: HomeDay; n: number }) {
 }
 
 /** `first`: the first target, the card that is the page: why now is its title, and the next step says "Next". `again`: the page's headline asks for that step already. */
-export function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?: boolean; again?: boolean }) {
+export function TargetCard({ t, first = false, again = false, row = false }: { t: DayTarget; first?: boolean; again?: boolean; /** One row among the follow-ups (the new Home's More for today): its name, when it was added, its buttons. */ row?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const ui = useUi();
@@ -534,6 +533,41 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
     if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
     setAsk(true);
   };
+  const go1 = !w ? (
+      <button type="button" className="m-btn m-btn-secondary" onClick={see}>
+        Open the company
+      </button>
+    ) : w.route || w.record ? (
+      <button type="button" className="m-btn m-btn-primary" data-target-go onClick={go}>
+        {w.button}
+      </button>
+    ) : w.href ? (
+      <>
+        <a className="m-btn m-btn-primary" data-target-go href={w.href} target="_blank" rel="noopener noreferrer" aria-label={`Find who decides at ${name} on LinkedIn`}>
+          {w.button}
+        </a>
+        <button type="button" className="dl-link" onClick={() => ui.openAdd({ companyId: t.co.id, mode: "person" })}>
+          Add a contact
+        </button>
+      </>
+    ) : (
+      <button type="button" className="m-btn m-btn-primary" data-target-go onClick={see}>
+        {w.button}
+      </button>
+    );
+  if (row)
+    return (
+      <li className="dl-f" data-target={t.co.id} data-target-way={w?.kind ?? "wait"}>
+        <button type="button" className="dl-f-t" onClick={see}>
+          {name}
+        </button>
+        <div className="dl-f-b">
+          <span className="dl-why">{t.added}</span>
+          {go1}
+        </div>
+        {ask ? <NextStepSheet id={t.co.id} rec={null} onClose={() => setAsk(false)} /> : null}
+      </li>
+    );
   return (
     <li className="m-panel dl-card" data-target={t.co.id} data-target-way={w?.kind ?? "wait"}>
       <div className="dl-card-h">
@@ -558,7 +592,7 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
           ))}
         </ol>
       ) : null}
-      <h3 className="dl-h3 sm">{!w ? "Finding who you know." : first && !again ? nextWords(w) : w.head}</h3>
+      <h3 className="dl-h3 sm">{!w ? "Checking who you know there." : first && !again ? nextWords(w) : w.head}</h3>
       {moves && !first ? (
         <p className="dl-moves">
           <b>
@@ -569,28 +603,7 @@ export function TargetCard({ t, first = false, again = false }: { t: DayTarget; 
         </p>
       ) : null}
       <div className="dl-card-go">
-        {!w ? (
-          <button type="button" className="m-btn m-btn-secondary" onClick={see}>
-            Open the company
-          </button>
-        ) : w.route || w.record ? (
-          <button type="button" className="m-btn m-btn-primary" data-target-go onClick={go}>
-            {w.button}
-          </button>
-        ) : w.href ? (
-          <>
-            <a className="m-btn m-btn-primary" data-target-go href={w.href} target="_blank" rel="noopener noreferrer" aria-label={`Find who decides at ${name} on LinkedIn`}>
-              {w.button}
-            </a>
-            <button type="button" className="dl-link" onClick={() => ui.openAdd({ companyId: t.co.id, mode: "person" })}>
-              Add who you find
-            </button>
-          </>
-        ) : (
-          <button type="button" className="m-btn m-btn-primary" data-target-go onClick={see}>
-            {w.button}
-          </button>
-        )}
+        {go1}
       </div>
       {/* The one next step every page opens (NextStepSheet.tsx): the same person, note and "Did you send the note to Dana?". */}
       {ask ? <NextStepSheet id={t.co.id} rec={null} onClose={() => setAsk(false)} /> : null}
@@ -637,7 +650,7 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
     if (busy || !f.entry) return;
     setNote(false);
     setBusy(true);
-    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry!, ...(c.me.home4 ? { tomorrow: true } : {}) })));
+    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry!, tomorrow: true })));
     setBusy(false);
   };
   const rec = f.entry ? (pipe?.entries.find((e) => e.id === f.entry) ?? null) : null;
@@ -680,14 +693,13 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
       }
     }
   };
-  // The new Home puts it off until tomorrow, and says so.
-  const laterWord = c.me.home4 ? "Later" : "Not now";
+  // Back tomorrow, on every Home.
+  const laterWord = "Later";
   const away = () => void (f.hide === "later" ? later() : hide());
   const sheet =
     note && rec ? (
         <FollowUpSheet
           onLater={f.hide === "later" ? () => void later() : undefined}
-          laterWord={laterWord}
           f={pipe?.due.find((x) => x.id === rec.id) ?? null}
           rec={rec}
           me={c.me}

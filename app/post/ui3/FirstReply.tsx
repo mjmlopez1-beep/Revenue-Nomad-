@@ -170,7 +170,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const again = () => void loadDay();
 
   /* ----- answers ----- */
-  /** The follow-up day a card had: "Not now" said twice puts it off once. */
+  /** The follow-up day a card had: "Later" said twice puts it off once. */
   const due = (entry: string) => pipe?.entries.find((e) => e.id === entry)?.due ?? null;
   const tap = (r: { entry: string | null; seen: string; first: string; co: DayCo; key?: string }, what: PlanDo) =>
     once(async () => next(await planTap(toast, { id: r.entry!, do: what, seen: r.seen, ...(r.key ? { key: r.key } : {}), ...(what === "later" && due(r.entry!) ? { due: due(r.entry!) } : {}) }, (day) => planSaid(what, r.first, r.co.name, day), again)));

@@ -276,7 +276,7 @@ export function PersonPage({ r, who, back, onBack }: Ask & { r: PipelineRec; who
     if (await run({ type: "pipeline.person", id: r.id, ...(seen ?? { tap }), name: name.trim(), role: role.trim() || null, decides })) h.step();
   };
   return (
-    <Page back={back} onBack={onBack} title={p ? `Change ${p.name ?? p.role}.` : faces.length ? `Who else is at ${nameOf(r)}?` : `Who decides at ${nameOf(r)}?`}>
+    <Page back={back} onBack={onBack} title={p ? `Change ${p.name ?? p.role}.` : faces.length ? `Who else is at ${nameOf(r)}?` : `Who makes the call at ${nameOf(r)}?`}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -426,7 +426,7 @@ function IntroCard({ x }: { x: IntroRec }) {
   const h = useHost();
   const mine = x.side === "asked";
   const first = x.who.split(/\s+/)[0];
-  const at = x.company ? ` at ${x.name ?? "a company you haven't opened"}` : null;
+  const to = x.company ? ` to ${x.name ?? "a company you haven't opened"}` : null;
   const ago = (iso: string) => ((n) => (n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`))(daysFrom(h.x.day(iso), h.x.today));
   const mark = (status: "made" | "declined") => void h.act({ type: "pipeline.introMark", id: x.id, status }, { key: x.id });
   const talk = x.conversation ? () => openConversation(h.c.openPage, x.conversation!) : null;
@@ -445,10 +445,10 @@ function IntroCard({ x }: { x: IntroRec }) {
           { t: "I can't help", go: () => mark("declined") },
         ];
   const title =
-    waits && mine ? (at ? `Did ${x.who} introduce you to ${x.name ?? "a company you haven't opened"}?` : `Did ${x.who} introduce you to anyone?`)
-    : waits ? `${x.who} asked you for an intro${at ?? ""}.`
-    : x.status === "made" ? (mine ? `${x.who} introduced you${at ?? ""}.` : `You introduced ${x.who}${at ?? ""}.`)
-    : mine ? `${x.who} said no to an intro${at ?? ""}.` : `You said no to an intro for ${x.who}.`;
+    waits && mine ? (to ? `Did ${x.who} introduce you to ${x.name ?? "a company you haven't opened"}?` : `Did ${x.who} introduce you to anyone?`)
+    : waits ? `${x.who} asked you for an intro${to ?? ""}.`
+    : x.status === "made" ? (mine ? `${x.who} introduced you${to ?? ""}.` : `You introduced ${x.who}${to ?? ""}.`)
+    : mine ? `${x.who} said no to an intro${to ?? ""}.` : `You said no to an intro for ${x.who}.`;
   return (
     <CardBox
       id={`intro:${x.id}`}

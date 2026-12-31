@@ -33,7 +33,7 @@ import { movedSince } from "@/lib/earlier";
 import { CONTACT_EARN, CONTACT_PRICE, LOW_CREDITS, isContactDetail, priceOf } from "@/lib/priceWords";
 import { POD_KEYS } from "./pods/live";
 import { chipCount, hiringScoped } from "@/lib/countRules";
-import { setTargetsMode } from "./ui3/targetsMode";
+import { askCoView, setTargetsMode } from "./ui3/targetsMode";
 import { SKIN_ATTR } from "@/lib/skin";
 import { ArtVariantFlag, SKIN_NEW_ART, SkinArtCtx } from "./ui3/skinArt";
 import { okToLeave } from "./leaveGuard";
@@ -2830,6 +2830,22 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     });
   }, [openedView, openedKey]);
   const openView = (v: SavedViewRec) => {
+    // One saved on the new Companies page opens there, as it was saved.
+    const co = me.coTabs ? new URLSearchParams(v.place ?? "").get("co") : null;
+    if (co) {
+      askCoView(co);
+      setTargetsMode("list");
+      setPage("table");
+      setDrawer(null);
+      setPop(null);
+      setSideOverlay(false);
+      setRecordType("companies");
+      setSearchTab(null);
+      setTabPicked("all");
+      setFilters(EMPTY_FILTERS);
+      setQuery("");
+      return;
+    }
     // A search saved in Claude has no place: open its open roles from what it looks for (place.ts savedViewPlace).
     const x = savedViewPlace(me, v, presetsOff(me));
     // A list of companies opens as the list itself, in the full table: never Companies' overview with no trace of it.

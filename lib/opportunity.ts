@@ -30,7 +30,8 @@ import type { RadarKind, RadarRow } from "./radar/types";
 import { KNOWN_DAYS, checkedWords, isFullTimeLead, leadsReadAt, websiteSourceWords, type LeadLine } from "./leaders/types";
 import type { MemberProof } from "./outreachStory";
 import { closestCase, proofFitLine } from "./evidence/closest";
-import { leaderStatus, rolesInFn } from "./read/leaderStatus";
+import { workOn } from "./evidence/onRecord";
+import { fnWord, leaderStatus, rolesInFn } from "./read/leaderStatus";
 import { isLeadOpening, roleClass, roleGeoOk } from "./roleLevel";
 import type { CompanyCareers } from "./read/careers";
 import { isRecruiterTitle } from "./oppKind";
@@ -277,6 +278,7 @@ export function overCeiling(icp: Icp | null | undefined, facts: FitFacts): boole
 
 export const SKIP_TAB = "Merlin says skip";
 export const SKIP_WATCH = "Watch instead";
+const besideOf = (x: Pick<OppIn, "row">) => (x.row?.sigs ?? []).find((g) => g.beside) ?? null;
 export function skipOf(x: OppIn, s: SeatState = seatState(x)): OppSkip | null {
   const fn = oppFn(x.me.function);
   const who = x.name ?? "This company";
@@ -289,10 +291,12 @@ export function skipOf(x: OppIn, s: SeatState = seatState(x)): OppSkip | null {
   if (s.open) return null;
   // So is a leader building the team: full-time roles posted under them (lib/read/theRead.ts, matrix rows leader-*).
   if (fn && teamRoles(x, fn).length) return null;
+  // Nor is a taken seat the end of it when a dated change makes work beside whoever holds it (lib/radar/match.ts workBeside, RN_NEED).
+  if (besideOf(x)) return null;
   if (s.lead && fn) {
     const since = dayMs(s.lead.since);
     const just = since !== null && x.now - since <= 120 * DAY && (s.lead.since ?? "").length >= 7;
-    const what = s.lead.how === "members" && s.lead.role ? `a full-time ${s.lead.role}` : `a full-time ${fn} leader`;
+    const what = s.lead.how === "members" && s.lead.role ? `a full-time ${s.lead.role}` : `a full-time ${fnWord(fn)} leader`;
     return { why: "filled", head: `${who} ${just ? "just hired" : "has"} ${what}. Skip for now.`, line: "Merlin will tell you if the seat opens again." };
   }
   if (s.held && fn) return { why: "held", head: `${whose} fractional ${fn} seat is still held. Skip for now.`, line: "Merlin will tell you if the seat opens again." };
@@ -334,7 +338,7 @@ function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
   const fn = oppFn(x.me.function);
   const part = (level: OppLevel, reason: string): OppPart => ({ key: "need", label: OPP_LABEL.need, level, reason });
   const kinds = x.row?.kinds ?? [];
-  if (skip?.why === "filled") return part("None", `A full-time ${fn} leader holds the seat.`);
+  if (skip?.why === "filled") return part("None", `They have a full-time ${fnWord(fn!)} leader.`);
   if (skip?.why === "held") return part("None", `A fractional still holds the ${fn} seat.`);
   if (s.open) {
     const role = cellV(s.open.cells.role);
@@ -357,7 +361,7 @@ function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
   }
   if (!filled && kinds.includes("gap")) return part("Strong", `No ${fn ? `${fn} ` : ""}leader is on the team page.`);
   if (!filled && kinds.includes("departure")) return part("Strong", `The ${fn ? `${fn} ` : ""}leader is no longer on the team page. No new one is on file.`);
-  const soft = (x.row?.sigs ?? []).find((g) => !NEED_STRONG.includes(g.kind)) ?? (x.row?.sigs ?? [])[0];
+  const soft = besideOf(x) ?? (x.row?.sigs ?? []).find((g) => !NEED_STRONG.includes(g.kind)) ?? (x.row?.sigs ?? [])[0];
   if (soft) return part("Some", `${upper(soft.line.split(" · ")[0].replace(/\.$/, ""))}.`);
   const other = [...new Set((x.c.engagements ?? []).filter((e) => !openRoleSeat(e) && !e.yours).map((e) => cellV(e.cells.function)).filter((f): f is string => !!f && f !== fn))];
   if (other.length) return part("None", `Only a past fractional ${other[0]} hire is on file.`);
@@ -430,7 +434,7 @@ function whyPart(x: OppIn): OppPart {
   if (!past.length) return part("None", "No past seat is on file for you.");
   // The member's closest proof (lib/evidence/closest.ts): a ready case with its result that reads Same or Close here.
   // Same counts as Strong, Close as Some, and the line says the result in the member's own numbers.
-  const top = closestCase(x.me.proof?.cases, { industry: ind, size, revenue: x.facts.revenue?.[0] ?? null, motion: x.facts.motion?.[0] ?? null });
+  const top = closestCase(x.me.proof?.cases, { industry: ind, size, revenue: x.facts.revenue?.[0] ?? null, motion: x.facts.motion?.[0] ?? null, work: () => workOn(x.c, x.now) });
   if (top?.label === "Same") return part("Strong", `${proofFitLine(top)}.`);
   let best = 0;
   let bi = false;
@@ -468,7 +472,7 @@ function factsOf(x: OppIn, s: SeatState, parts: OppPart[]): { confirmed: OppFact
   }
   if (!s.open && s.need) confirmed.push({ text: `${s.need.lines[0]}.`, source: dated("From the job postings", s.need.newest) });
   const leads = x.c.leads ?? null;
-  if (s.lead && fn) confirmed.push({ text: `A full-time ${fn} leader is on the team.`, source: s.lead.how === "members" ? "From members who know the company" : websiteSourceWords(leads ? leadsReadAt(leads) : null, new Date(x.now)) });
+  if (s.lead && fn) confirmed.push({ text: `A full-time ${fnWord(fn)} leader is on the team.`, source: s.lead.how === "members" ? "From members who know the company" : websiteSourceWords(leads ? leadsReadAt(leads) : null, new Date(x.now)) });
   else if (fn && (x.row?.kinds ?? []).includes("gap") && s.teamRead) confirmed.push({ text: `No ${fn} leader is on the team page.`, source: websiteSourceWords(leads?.teamAt, new Date(x.now)) });
   if (s.held && fn) confirmed.push({ text: `A fractional holds the ${fn} seat now.`, source: "From seats on file" });
   else if (s.ended && fn) {
@@ -484,12 +488,12 @@ function factsOf(x: OppIn, s: SeatState, parts: OppPart[]): { confirmed: OppFact
   if (!s.open && need.level !== "None" && x.row) {
     likely.push({ text: band === "High" ? `${who} is likely to bring in ${fn ? `${fn} ` : ""}help soon.` : `${who} likely needs ${fn ? `${fn} ` : ""}help in the coming months.` });
   }
-  if (s.open && !s.lead && fn) likely.push({ text: `${who} likely has no full-time ${fn} leader.` });
-  if (s.leadStale && fn) likely.push({ text: `${who} likely still has a full-time ${fn} leader.` });
+  if (s.open && !s.lead && fn) likely.push({ text: `${who} likely has no full-time ${fnWord(fn)} leader.` });
+  if (s.leadStale && fn) likely.push({ text: `${who} likely still has a full-time ${fnWord(fn)} leader.` });
 
   if (x.way.kind === "none" || x.way.kind === "role" || x.way.kind === "holder") unknown.push({ text: `Who decides at ${whoMid}.`, step: fn ? `Search LinkedIn for their ${fn} leader` : "Search LinkedIn for who decides" });
   if (x.way.kind === "know" && !x.way.decides) unknown.push({ text: `Whether ${first(x.way.name)} knows who decides.`, step: `Ask ${first(x.way.name)}` });
-  if (fn && !s.lead && !s.teamRead) unknown.push({ text: `Whether ${whoMid} has a full-time ${fn} leader.`, step: "Check their team page" });
+  if (fn && !s.lead && !s.teamRead) unknown.push({ text: `Whether ${whoMid} has a full-time ${fnWord(fn)} leader.`, step: "Check their team page" });
   const p = practiceFit(x.me.icp, x.facts);
   if (p.asked && p.unknown.length) unknown.push({ text: `${upper(p.unknown.map((k) => ICP_WORDS[k].say).join(", "))}: not on file.`, step: "Add it if you know it" });
   if (!(x.me.proof?.seats ?? []).length && !(x.me.proof?.cases ?? []).length) unknown.push({ text: "Your own past seats.", step: "Add a seat you held" });

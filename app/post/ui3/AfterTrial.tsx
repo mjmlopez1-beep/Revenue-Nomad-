@@ -32,7 +32,7 @@ export function trialTiles(n: After["numbers"]): { n: number; t: string }[] {
   return [
     { n: n.opened, t: n.opened === 1 ? "company opened free" : "companies opened free" },
     { n: n.notes, t: n.notes === 1 ? "note sent" : "notes sent" },
-    { n: n.conversations, t: n.conversations === 1 ? "conversation opened" : "conversations opened" },
+    { n: n.conversations, t: n.conversations === 1 ? "conversation started" : "conversations started" },
   ].filter((x) => x.n > 0);
 }
 
@@ -70,7 +70,7 @@ function ProBlock({ after, primary, not }: { after: After; primary: boolean; not
   const tiles = trialTiles(after.numbers);
   return (
     <div className="at-step" data-at="pro">
-      <h2>{tiles.length ? "Here is what your trial gave you" : "Pro keeps every company open"}</h2>
+      <h2>{tiles.length ? "What you got from your trial" : "Pro keeps every company open"}</h2>
       {tiles.length ? (
         <ul className="at-nums" aria-label="Your trial">
           {tiles.map((x) => (

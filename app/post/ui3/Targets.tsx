@@ -75,6 +75,7 @@ const Workbench = onDemand((loading) => dynamic(() => import("../shell/workbench
 import { countedFn, hiringLine } from "@/lib/countRules";
 import { QF_WORDS, hasWayIn, idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
 import { SendRetry } from "../send/SendRetry";
+import { CompaniesPage } from "./companies/Page";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   // The same fit as the page's headline count ("54 companies match most of your ideal client"): one definition
@@ -123,6 +124,7 @@ export function Ui3Targets() {
       </>
     );
   if (pick) return <MarketList c={c} pick={pick} onClear={() => setPick(null)} />;
+  if (c.me.coTabs) return <CompaniesPage onTable={() => setView("table")} />;
   // Lookalikes is Crystal Ball's (owner, 2026-12-15): "Find clients like my past clients" opens it there.
   return <List onTable={() => (openHere(), setOver(true), setView("table"))} onLike={() => openLookalikes(c)} c={c} />;
 }

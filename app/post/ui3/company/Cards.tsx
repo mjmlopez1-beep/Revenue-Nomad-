@@ -14,6 +14,7 @@ import { useMemo, useRef, useState } from "react";
 import { dayAt } from "@/lib/localDay";
 import { withName, type CompanyRecord } from "@/lib/company/record";
 import { closestCase, resultWords } from "@/lib/evidence/closest";
+import { workOn } from "@/lib/evidence/onRecord";
 import type { PipelineRec } from "@/lib/pipeline";
 import { checkedWords } from "@/lib/provenance";
 import type { RadarRow } from "@/lib/radar/types";
@@ -51,10 +52,10 @@ import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead
 
 /* ---------- why now ---------- */
 
-/** "Posted Dec 18, Sales, Director, $9,000 a month": what is known of an open role past its title, the rate only where the plan shows it. */
+/** "Posted Dec 18 · Sales · Director · $9,000 a month": what is known of an open role past its title, the rate only where the plan shows it. */
 const roleSub = (i: CoInfo, r: RoleLine, alone: boolean): string | null => {
   const { rate, type } = openRolesOf(i).find((o) => o.title === r.title) ?? {};
-  return [workBeside(r.title, r.work), roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title, type), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
+  return [workBeside(r.title, r.work), roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title, type), rate ? rateWords(rate) : null].filter(Boolean).join(" · ") || null;
 };
 const roleDay = (r: RoleLine): string | null => (r.day ? `${r.dayKind === "posted" ? "Posted" : "Seen"} ${/^\d{4}-\d{2}-\d{2}/.test(r.day) ? shortDay(r.day.slice(0, 10)) : r.day}` : null);
 
@@ -109,7 +110,7 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
         {head}
       </h2>
       <p className="cop-sub" data-co-signal>
-        {[reason?.signal, single || !reason ? roleSub(i, roles[0], true) : null].filter(Boolean).join(". ")}
+        {[reason?.signal, single || !reason ? roleSub(i, roles[0], true) : null].filter(Boolean).join(" · ")}
       </p>
       {single ? (
         see(roles[0])
@@ -154,7 +155,7 @@ export function IdealClient({ i, fit, name, like }: { i: CoInfo; fit: Fit; name:
   const proof = useMemo(
     () =>
       (!c.me.plan || c.me.plan.canClose) && !evidenceSoonNow()
-        ? closestCase(c.me.proof?.cases, { industry: shown(i.c.cells.industry) ?? null, size: shown(i.c.cells.employees) ?? null, revenue: shown(i.c.cells.revenue) ?? null, motion: shown(i.c.cells.motion) ?? null })
+        ? closestCase(c.me.proof?.cases, { industry: shown(i.c.cells.industry) ?? null, size: shown(i.c.cells.employees) ?? null, revenue: shown(i.c.cells.revenue) ?? null, motion: shown(i.c.cells.motion) ?? null, work: () => workOn(i.c) })
         : null,
     [c.me.plan, c.me.proof, i],
   );

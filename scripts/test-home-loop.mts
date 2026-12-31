@@ -144,11 +144,11 @@ async function inProcess() {
   await act("NEW", { type: "pipeline.remove", id: added.entry! });
   const d2 = await day("NEW");
   check("Undo: the pick is open again in its place, out of the targets and the pipeline", same(d2.picks.map((p) => [p.co.id, p.state]), d0.picks.map((p) => [p.co.id, p.state])) && same(names(d2.targets), names(d0.targets)) && same(at(d2, "reach"), at(d0, "reach")));
-  await act("NEW", { type: "move", id: p2.co.id, op: "snooze" });
+  await act("NEW", { type: "move", id: p2.co.id, op: "snooze", gone: true });
   const d3 = await day("NEW");
   check("Not now: the next ranked company takes its place, and nothing joins the pipeline", d3.picks.length === 3 && !d3.picks.some((p) => p.co.id === p2.co.id) && d3.picks.some((p) => !d0.picks.some((q) => q.co.id === p.co.id)) && same(at(d3, "reach"), at(d0, "reach")), names(d3.picks));
   check("Not now is the snooze, never the pipeline's Not now", (await PA.pipelineViewFor(TOK.NEW))!.counts.notnow === 0);
-  await act("NEW", { type: "move", id: p1.co.id, op: "snooze" });
+  await act("NEW", { type: "move", id: p1.co.id, op: "snooze", gone: true });
   const d3b = await day("NEW");
   check("Not now on the day's freshest company too: the list fills again from what Crystal Ball holds", d3b.picks.length === 3 && !d3b.picks.some((p) => p.co.id === p1.co.id), names(d3b.picks));
   await act("NEW", { type: "move", id: p1.co.id, op: "undo" });
@@ -198,7 +198,7 @@ async function inProcess() {
   const kinds = l0.follow.map((f) => f.kind);
   check("a reply first, then late, the most days first, then today, then the rest", kinds[0] === "replied" && same(l0.follow.slice(1, 4).map((f) => f.late), [18, 5, 4]) && l0.follow[4]?.why === "Due today" && kinds.at(-1) === "intro", l0.follow.map((f) => [f.kind, f.title, f.why]));
   check("the headline counts the whole list, and nothing else", D.followHead(l0.follow) === `${l0.follow.length} things need you.` && l0.follow.length === 7 && D.followHead(l0.follow.slice(1)) === "6 things need you.", D.followHead(l0.follow));
-  check("an ask that was sent says who was asked and when, and offers Not now", l0.follow.some((f) => f.why === "Asked Sam, 8 days ago" && f.button === "Nudge Sam" && f.hide === "later"), l0.follow.filter((f) => f.kind === "intro"));
+  check("an ask that was sent says who was asked and when, and offers Later", l0.follow.some((f) => f.why === "Asked Sam, 8 days ago" && f.button === "Nudge Sam" && f.hide === "later"), l0.follow.filter((f) => f.kind === "intro"));
   check("the late rows are Pipeline's late deals, one test for late", same(l0.follow.filter((f) => f.late).map((f) => f.entry).sort(), M.lateShown((await PA.pipelineViewFor(TOK.LONG))!.entries, l0.day).map((r) => r.id).sort()));
   check("a reply waits with the way to answer it", l0.follow.some((f) => f.title === "Rhea Stone at Quarry Analytics replied" && f.why === "Replied yesterday" && f.button === "Reply to Rhea"));
   check("an intro ask nobody answered shows after 3 business days, on its deal or alone, once", l0.follow.filter((f) => f.kind === "intro").length === 2 && !l0.follow.some((f) => /Cal Reed/.test(f.title)), l0.follow.filter((f) => f.kind === "intro").map((f) => f.title));
@@ -213,17 +213,17 @@ async function inProcess() {
 
   console.log("\nMoney is only what the member typed");
   const deals = l0.pipeline.flatMap((s) => (s.key === "won" ? [] : s.deals));
-  check("the total is the sum of what they typed, said as so far while some have none", D.worth(deals) === 6000 + 8000 + 5000 + 9000 + 7000 + 12000 && D.pipelineHead(l0.pipeline) === "$47K a month in play so far.", D.pipelineHead(l0.pipeline));
+  check("the total is the sum of what they typed", D.worth(deals) === 6000 + 8000 + 5000 + 9000 + 7000 + 12000 && D.pipelineHead(l0.pipeline) === "$47K a month in your pipeline.", D.pipelineHead(l0.pipeline));
   check("a deal with no value has none, and Add value lists every one of them", D.unvalued(l0.pipeline).length === deals.filter((x) => x.value === null).length && D.unvalued(l0.pipeline).length === 7, D.unvalued(l0.pipeline).map((x) => x.name));
   check("Won counts real terms only, and says when there are none", D.wonWords(l0.pipeline) === "$9K a month won" && D.stageMoney(l0.pipeline[5]) === "$9K a month, 1 without terms", D.stageMoney(l0.pipeline[5]));
   const none = l0.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: null })) }));
-  check("nothing typed: the headline drops the money and no $0 is ever printed", D.pipelineHead(none) === "13 companies in play." && D.wonWords(none) === null && !none.some((s) => /\$0/.test(D.stageMoney(s) ?? "")) && D.stageMoney(l0.pipeline.find((s) => s.key === "proposal")!) === "$12K a month" && D.stageMoney({ key: "won", deals: [] }) === null);
+  check("nothing typed: the headline drops the money and no $0 is ever printed", D.pipelineHead(none) === "13 companies in your pipeline." && D.wonWords(none) === null && !none.some((s) => /\$0/.test(D.stageMoney(s) ?? "")) && D.stageMoney(l0.pipeline.find((s) => s.key === "proposal")!) === "$12K a month" && D.stageMoney({ key: "won", deals: [] }) === null);
   const v0 = D.unvalued(l0.pipeline)[0];
   await act("LONG", { type: "pipeline.value", id: v0.entry, value: 4000 });
   const l1 = await day("LONG");
   check("Add value: the total moves by exactly that, on the page and on the server", D.worth(l1.pipeline.flatMap((s) => (s.key === "won" ? [] : s.deals))) === 51000 && same(D.after(l0, { t: "value", id: v0.entry, amount: 4000 }).pipeline, l1.pipeline), D.pipelineHead(l1.pipeline));
   check("the closest deal lands in the next stage", same(D.landsNext(l1.pipeline), { stage: "won", name: "Birchwood Tech" }));
-  check("all with a value: the total, with no so far", D.pipelineHead(l1.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: 1000 })) }))) === "$13K a month in play.");
+  check("all with a value: the same words", D.pipelineHead(l1.pipeline.map((s) => ({ ...s, deals: s.deals.map((x) => ({ ...x, value: 1000 })) }))) === "$13K a month in your pipeline.");
 
   console.log("\nAct and hide");
   const top = l1.follow[1];
@@ -273,10 +273,12 @@ async function inProcess() {
   const nudged = F({ nudge: true });
   check("a late follow-up always has a draft, short and claiming nothing new", !nudged.gate && nudged.body.startsWith("Hi Marisol,") && /following up on my note about Alder Systems/.test(nudged.body) && nudged.body.length < 260 && !/[\u2014\u2013]/.test(nudged.body) && !!F({}).gate, nudged.body);
   check("and one for an ask", /following up on my ask about Alder Systems/.test(F({ nudge: true, channel: "intro" }).body));
-  check("Home's sheet asks for it, with Not now beside it", /<FollowUpSheet/.test(way) && /nudge = true/.test(src("app/post/FollowUpSheet.tsx")) && /onLater=\{f\.hide === "later"/.test(way) && /Not now/.test(src("app/post/FollowUpSheet.tsx")));
+  check("Home's sheet asks for it, with Later beside it", /<FollowUpSheet/.test(way) && /nudge = true/.test(src("app/post/FollowUpSheet.tsx")) && /onLater=\{f\.hide === "later"/.test(way) && />\s+Later\s+</.test(src("app/post/FollowUpSheet.tsx")));
   const late2 = (await day("CAL")).follow.find((f) => f.kind === "late")!;
-  await act("CAL", { type: "pipeline.snooze", id: late2.entry! });
-  check("Not now: the row goes until its new day, on Pipeline too", !(await day("CAL")).follow.some((f) => f.entry === late2.entry) && !M.lateShown((await PA.pipelineViewFor(TOK.CAL))!.entries, l0.day).some((r) => r.id === late2.entry));
+  await act("CAL", { type: "pipeline.snooze", id: late2.entry!, tomorrow: true });
+  check("Later: due again tomorrow", (await PA.pipelineViewFor(TOK.CAL))!.entries.find((e) => e.id === late2.entry)?.due === new Date(Date.parse(l0.day) + 86_400_000).toISOString().slice(0, 10), [l0.day, late2]);
+  check("every Home sends tomorrow, and a Not now for good", !/me\.home4 \? \{ (tomorrow|gone)/.test(src("app/post/ui3/HomeLoop.tsx")) && /tomorrow: true/.test(src("app/post/ui3/HomeLoop.tsx")) && /op: "snooze", gone: true/.test(src("app/post/ui3/HomeLoop.tsx")));
+  check("Later: the row goes until its new day, on Pipeline too", !(await day("CAL")).follow.some((f) => f.entry === late2.entry) && !M.lateShown((await PA.pipelineViewFor(TOK.CAL))!.entries, l0.day).some((r) => r.id === late2.entry));
   const pv2 = structuredClone((await PA.pipelineViewFor(TOK.AWAY))!);
   const sam = pv2.intros.find((i) => i.who === "Sam Whitlow")!;
   const ans = (waiting: boolean) => followOf(pv2, new Map(), today, Date.now(), { off: new Set(), cases: [], answers: new Map([[sam.id, { at: new Date(Date.now() - 86_400_000).toISOString(), conversation: "cv9", waiting }]]) });
@@ -676,7 +678,7 @@ async function inBrowser() {
       const gone = await p.waitForFunction((x: string) => !document.querySelector(`[data-target="${x}"]`) && document.querySelector(`[data-pick="${x}"]`)?.getAttribute("data-pick-state") === "moved", id, { timeout: 10_000 }).then(() => true, () => false);
       await p.waitForTimeout(1500);
       const c3 = await read(p);
-      check(`${tag}: an ask marked sent leaves Your targets, says Intro asked, and moves to Sent`, gone && c3.stages.sent === c1.stages.sent + 1 && c3.stages.reach === c1.stages.reach - 1 && c3.targets === c1.targets - 1 && /Intro asked/.test(c3.text), [c3.cards, c3.stages, c3.picks]);
+      check(`${tag}: an ask marked sent leaves Your targets, says Intro requested, and moves to Sent`, gone && c3.stages.sent === c1.stages.sent + 1 && c3.stages.reach === c1.stages.reach - 1 && c3.targets === c1.targets - 1 && /Intro requested/.test(c3.text), [c3.cards, c3.stages, c3.picks]);
       await ctx.close();
     };
     await loop("NEW", 1280, "desktop");
@@ -698,11 +700,11 @@ async function inBrowser() {
       const lateKey = await p.getAttribute('[data-follow="late"]', "data-follow-key");
       await p.click('[data-follow="late"] [data-follow-go]');
       const draft = await p.waitForSelector("#fu-body", { timeout: 15_000 }).then((x: any) => x.inputValue(), () => "");
-      check("Follow up on a late deal opens a usable draft, with Not now beside it", /^Hi \w+,/.test(draft) && (await p.locator("[data-follow-later]").count()) === 1 && !/Nothing new to add/.test(await p.innerText("body")), draft);
+      check("Follow up on a late deal opens a usable draft, with Later beside it", /^Hi \w+,/.test(draft) && (await p.locator("[data-follow-later]").count()) === 1 && !/Nothing new to add/.test(await p.innerText("body")), draft);
       await shot(p, "6-late-follow-up-desktop");
       await p.click("[data-follow-later]");
       const waits = await p.waitForFunction((k: string) => !document.querySelector(`[data-follow-key="${k}"]`), lateKey, { timeout: 6_000 }).then(() => true, () => false);
-      check("Not now: the row waits for its new day", waits);
+      check("Later: the row waits for its new day", waits);
       a.follow = (await read(p)).follow + 1;
       check("Hide: the row goes, the next moves up, the count follows", hid, await read(p).then((x: any) => [x.follow, x.followRows, x.followHead]));
       // A save the server refuses.

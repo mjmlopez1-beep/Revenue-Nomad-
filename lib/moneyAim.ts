@@ -19,6 +19,7 @@ import { moneyPage } from "./moneyPage";
 import type { ClientView, Face, MoneyPage, MoveView, SourceClient } from "./moneyTypes";
 import type { PipelineRec } from "./pipeline";
 import { shortDay } from "./pipeline";
+import { opens } from "./moneyWords";
 import { monthLong } from "./dealNext";
 
 /** Months it takes to win a client: 1, 3 or 6, or 0 for "Not sure". */
@@ -356,10 +357,10 @@ export function standOf(c: ClientView, today: string): { text: string; hot: bool
 }
 /** A client's own headline in the panel, and the tab over it. */
 export function clientHead(c: ClientView, today: string): { tag: string | null; title: string } {
-  if (c.leaving) return { tag: null, title: `${c.face.short}'s last day is ${c.leaving.words}.` };
+  if (c.leaving) return { tag: null, title: `${opens(c.face.short)}'s last day is ${c.leaving.words}.` };
   if (c.over || !c.pay) return { tag: null, title: c.title };
-  if (c.optOut && (soon(c.optOut.day, today) || !c.committedTo)) return { tag: soon(c.optOut.day, today) ? leftWords(c.optOut.day, today) : null, title: `${c.face.short} can opt out until ${c.optOut.words}.` };
-  if (c.committedTo && c.type !== "Project") return { tag: null, title: /^Contract ends/.test(c.line) ? `${c.face.short}'s contract ends ${c.committedTo.words}.` : `${c.face.short} is committed through ${c.committedTo.words}.` };
+  if (c.optOut && (soon(c.optOut.day, today) || !c.committedTo)) return { tag: soon(c.optOut.day, today) ? leftWords(c.optOut.day, today) : null, title: `${opens(c.face.short)} can opt out until ${c.optOut.words}.` };
+  if (c.committedTo && c.type !== "Project") return { tag: null, title: /^Contract ends/.test(c.line) ? `${opens(c.face.short)}'s contract ends ${c.committedTo.words}.` : `${opens(c.face.short)} is committed through ${c.committedTo.words}.` };
   return { tag: null, title: c.title };
 }
 

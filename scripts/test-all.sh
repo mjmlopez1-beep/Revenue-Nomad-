@@ -543,6 +543,9 @@ run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 run sells env SELLS_PORT="$PORT" npx tsx scripts/test-sells.mts
 # The second reader of how a company sells (lib/sells2, RN_SELLS2): what leaves the server (no person, member or record id), the sentence behind each value found on the page, every way an answer fails, pages that try to steer it, a member's own fact, the cap, the month's brake, stops and lost sends, and the test mode, which writes to no company. A made-up reader on localhost.
 run sells2 env SELLS2_PORT="$PORT" npx tsx scripts/test-sells2.mts
+# Companies' own news pages (lib/news, RN_NEWS): made-up releases in eight layouts, half of them traps; robots.txt; the second sign each
+# function needs; a dry run that stops at 100 and changes nothing; the list only an admin opens, gone after 14 days.
+run news env NEWS_PORT="$PORT" npx tsx scripts/test-news.mts
 # Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
 run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 # Every company the nightly readers read is kept (scripts/test-reads-kept.mts): 90 made-up sites answer after different waits, twelve at a time, so every save of 20 has reads still on their way. About and leaders both: none lost, none left uncounted. In process.
@@ -719,6 +722,12 @@ run warmfix npx tsx scripts/test-warmfix.mts
 # Companies' lists from the index (scripts/test-list-index.mts, lib/list/targets.ts): the same companies, order and counts as the rules worked
 # out from every row, over random members, asks and changes; every field of a member and a company from the types, one at a time; the page byte for byte.
 run list-index npx tsx scripts/test-list-index.mts
+# Every company a member could help, past hire or not (RN_NEED, scripts/test-need.mts): a dated Crystal Ball sign counts in Opportunities, its
+# number and find_clients; Free's ten alone, never named; what a confirmed fractional hire is; "Same" takes two facts, one about the work.
+run need npx tsx scripts/test-need.mts
+# The Companies page (RN_NEED, scripts/test-companies-page.mts) in a browser: chips add up, filters and order hold, Not now and Undo, columns,
+# a saved view opened again, All with no number, Free's names hidden, a phone.
+run companies-page npx tsx scripts/test-companies-page.mts
 # What a kept pass can hold (scripts/test-pack.mts, lib/radar/pack.ts): every field of every type in it, generated from the types themselves,
 # written and read back exactly; a field added later of a type the packer can't hold fails here; what can't be held is said by field names, never a value.
 run pack npx tsx scripts/test-pack.mts

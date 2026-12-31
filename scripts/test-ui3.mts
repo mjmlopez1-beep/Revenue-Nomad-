@@ -305,7 +305,7 @@ async function main() {
     // Changed (owner, 2026-12-11): the lanes are gone; the top rows and the cards still describe a locked company by its facts.
     check("F8: Crystal Ball's top rows and cards say a locked company's facts", /const name = row\.name \?\? coTitle\(i\)/.test(cb) && /coFacts\(i\)/.test(cb));
     // F9, F23, F5 on Crystal Ball.
-    check("F9: Explore on Free's first move says it opens free (Open it free)", /crystalButton\(c\.me, undefined, row\.id\)/.test(cb) && /c\.me\.crystal === "one" \? cb\.label : CO_ACT_WORDS\.open/.test(cb));
+    check("F9: Explore on Free's first move says it opens free (Open it free; Unlock free with the new Home)", /crystalButton\(c\.me, undefined, row\.id\)/.test(cb) && /c\.me\.crystal === "one" \? \(c\.me\.home4 \? "Unlock free" : cb\.label\) : CO_ACT_WORDS\.open/.test(cb));
     check("F23: no 'by how likely' anywhere in the new design", !/how likely/i.test(["Crystal.tsx", "Home.tsx", "Network.tsx", "Warm.tsx", "Targets.tsx", "Company.tsx"].map((f) => read(`app/post/ui3/${f}`)).join("\n")));
     check("F5: New this week is when a signal happened (its own day), never the day Merlin listed it", /fresh: \(row\.sigs \?\? \[\]\)\.some\(\(g\) => sigIsNew\(g, today\)\)/.test(cb) && !/fresh: !!row\.day/.test(cb) && !/whenLong/.test(cb));
     const co = read("app/post/ui3/Company.tsx");
@@ -358,7 +358,7 @@ async function main() {
     check("P2.1 Plan and billing is listed only while billing is live", /if \(key === "billing" && !billing\) return null/.test(shell) && /useUi3Groups\(p\.nav2 \?\? \[\], p\.current \?\? null, hrefOf, !!c\.me\.plan, !!c\.me\.cases\)/.test(read("app/post/ui3/Frame.tsx")));
     const tp = read("app/post/TradingPost.tsx");
     check("P2.1 the tab and breadcrumb say Workflows at ?p=alerts, Plan and billing at ?p=billing (the URLs unchanged)", /UI3_TITLE: Partial<Record<Page, string>> = \{ alerts: "Workflows"/.test(tp) && /billing: "Plan and billing", pipeline: "Pipeline"/.test(tp) && /onScreen !== "billing"/.test(tp));
-    check("P2.1 one name for saving a view with its alert: Save as alert (the box and the buttons)", /title=\{existing \? "Your alert" : "Save as alert"\}/.test(read("app/post/Hunt.tsx")) && !/"Save this view"/.test(read("app/post/Hunt.tsx") + tp) && /\{currentView \? "Your alert" : "Save as alert"\}/.test(tp));
+    check("P2.1 one name for saving a view with its alert: Save as alert (the box and the buttons), and Save view for one no email can follow", /title=\{plain \? "Save view" : existing \? "Your alert" : "Save as alert"\}/.test(read("app/post/Hunt.tsx")) && !/"Save this view"/.test(read("app/post/Hunt.tsx") + tp) && /\{currentView \? "Your alert" : "Save as alert"\}/.test(tp));
     // 2. Plan and billing is its own page; Credits and usage stays separate; Settings › Plan links to it.
     const cu = read("app/post/credits/CreditsUsage.tsx");
     check("P2.2 ?p=billing draws Plan and billing (the plans, not the credits tabs)", /const billingPage = page === "billing" && !!plan/.test(cu) && /if \(billingPage\)\s*return \(\s*<div className="cnu-page cnu-billing" data-page="billing">[\s\S]{0,400}\{plansPanel\}/.test(cu));

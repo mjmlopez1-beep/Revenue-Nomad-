@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "They have a full-time Sales leader": a member corrects Crystal Ball (on its page and on the
+ * "They have a full-time sales leader": a member corrects Crystal Ball (on its page and on the
  * record). A link opens a small form: the function (the member's own first) and the title from a
  * pick list (lib/leaders/types.ts memberRoles). Saving is a fact like any other (1 credit, the daily
  * limits, action "leaderReport"), and Crystal Ball stops pointing at that function there for
@@ -9,6 +9,7 @@
  * shows a full-time leader in that function.
  */
 import { useState } from "react";
+import { fnWord } from "@/lib/read/leaderStatus";
 import { FUNCTIONS } from "@/lib/tableFields";
 import { memberRoles, type CompanyLeads } from "@/lib/leaders/types";
 import { useUi } from "./ui";
@@ -41,7 +42,7 @@ export function LeaderReport({ companyId, fn, leads, from, onDone }: { companyId
   if (!open)
     return (
       <button type="button" className="lr-open" onClick={() => setOpen(true)}>
-        {said ? `You said: full-time ${said.role ?? pick} leader. Change` : `They have a full-time ${pick} leader`}
+        {said ? `You said: full-time ${said.role ?? fnWord(pick)} leader. Change` : `They have a full-time ${fnWord(pick)} leader`}
       </button>
     );
   return (

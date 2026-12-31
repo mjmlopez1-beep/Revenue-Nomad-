@@ -80,6 +80,8 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
       return "Search still open";
     case "people-move":
       return "Someone you worked with";
+    case "news":
+      return "Company news";
     case "investor-new-company":
       return "New investor";
     case "investor-add-on":
@@ -92,7 +94,7 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
  * The investor is named to a member who works with it alone (lib/radar/present.ts investorLine).
  */
 export const investorIn = (row: Partial<Pick<RadarRow, "lines" | "whole">>): string =>
-  row.whole ? `Just acquired by ${row.lines?.map((l) => /^Added to (.+?)'s portfolio/.exec(l)?.[1]).find(Boolean) ?? "an investor"}` : "An investor just acquired a stake";
+  row.whole ? `Just acquired by ${row.lines?.map((l) => /^Added to (.+?)'s portfolio/.exec(l)?.[1]).find(Boolean) ?? "an investor"}` : "An investor just took a stake";
 
 /** A signal's line as the page shows it: a leadership gap says what the read knows unless it checked and found nobody. */
 export function sigShown(g: Pick<RadarSigView, "kind" | "line">, fn: string | null, lead?: LeaderStatus | null): string {
@@ -143,6 +145,7 @@ export const SOURCE_OF: Record<RadarKind, string> = {
   "partner-program": "their website",
   "connection-moved": "your own connections file",
   "people-move": "people at your own past seats",
+  news: "their news page",
   "member-need": "a fellow member",
   "seat-need": "their careers, team and home pages",
   "investor-new-company": "the investor's portfolio page",

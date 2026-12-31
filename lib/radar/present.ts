@@ -14,10 +14,11 @@
  */
 import { isNewRole } from "../roleDates";
 import { roleLabel, untitledRole, type RoleWork } from "../roleWork";
-import { STRENGTH_WORD, type RadarBand, type RadarCard, type RadarDay, type RadarKind, type RadarSigView } from "./types";
+import { STRENGTH_WORD, type RadarBand, type RadarCard, type RadarDay, type RadarKind, type RadarSigView, type SigFacts } from "./types";
 import type { RawSignal } from "./signals";
 import { monthWords } from "./predict";
 import { waveWhat } from "./wave1";
+import { LEADER_LEVELS, roleLabel as leaderJob, type LeaderLevel } from "../leaders/types";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "Oct 3" from "2026-10-03". Empty with no day. */
@@ -168,7 +169,7 @@ export function cardOf(sig: MemberSignal, ctx: CardContext): RadarCard {
       headline = `${cap(who)} posted ${salesRoles(sig)}`;
       break;
     case "departure":
-      headline = `${cap(who)} no longer lists a ${fn} leader`;
+      headline = `${cap(who)} no longer lists ${sig.fn === "Executive" ? "its CEO" : `a ${fn} leader`}`;
       break;
     case "tenure":
       headline = `${cap(who)}'s fractional ${fn} seat is ${sig.tenure?.months ?? 12} months in`;
@@ -253,6 +254,7 @@ function waveTitle(sig: MemberSignal, seen: boolean): string | null {
 
 export function signalWords(sig: MemberSignal, title: string): string {
   const fn = sig.fn ?? "";
+  const gone = `${fn} leader`;
   switch (sig.kind) {
     case "adjacent":
       return cap(hiredWords(sig));
@@ -265,7 +267,7 @@ export function signalWords(sig: MemberSignal, title: string): string {
     case "sales-build":
       return `Posted ${salesRoles(sig)}`;
     case "departure":
-      return sig.gone?.seenAt ? `No longer lists the ${fn} leader${listedOn(sig)}` : `No longer lists a ${fn} leader`;
+      return sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`;
     case "tenure":
       return `Its fractional ${fn} seat is ${sig.tenure?.months ?? 12} months in`;
     case "rehire":
@@ -307,6 +309,7 @@ const lowerFirst = (v: string) => (/^[A-Z](?![A-Z])/.test(v) ? v.charAt(0).toLow
  */
 export function viewLine(sig: MemberSignal): string {
   const fn = sig.fn ?? "";
+  const gone = `${fn} leader`;
   switch (sig.kind) {
     case "adjacent": {
       const h = hiredWords(sig);
@@ -321,7 +324,7 @@ export function viewLine(sig: MemberSignal): string {
     case "sales-build":
       return `Posted ${salesRoles(sig)} · ${sig.why}`;
     case "departure":
-      return `${sig.gone?.seenAt ? `No longer lists the ${fn} leader${listedOn(sig)}` : `No longer lists a ${fn} leader`} on its website · A seat like yours may need cover`;
+      return `${sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`} on its website · A seat like yours may need cover`;
     case "tenure":
     case "rehire":
     case "arrival":
@@ -334,6 +337,41 @@ export function viewLine(sig: MemberSignal): string {
       return `${investorLine(sig)} · ${sig.why}`;
     default:
       return `${sig.standing ? "Still a good time · " : ""}${cap(waveWhat(sig.w ?? { what: "changed", alt: "" }, waveTitle(sig, false)))} · ${sig.w?.src ?? sig.why}`;
+  }
+}
+
+/** A leader's job as the team page had it: "CRO", "VP of Sales". */
+const leaderSays = (fn: string | null, level: string | undefined): string | undefined => fn === "Executive" ? "CEO" : ((l) => (fn && l ? leaderJob(fn, l).replace(/^VP /, "VP of ").replace(/^C-level .*/, `${fn} leader`) : undefined))(LEADER_LEVELS.find((x) => x === level) as LeaderLevel | undefined);
+/** What viewLine says, as facts (types.ts SigFacts). Undefined for a kind whose line is all there is. */
+export function factsSaid(sig: MemberSignal): SigFacts | undefined {
+  const fn = sig.fn ? { fn: sig.fn } : {};
+  const posted = waveTitle(sig, false);
+  const job = posted ? { job: posted } : {};
+  switch (sig.kind) {
+    case "adjacent":
+    case "seat":
+    case "rehire":
+    case "tenure":
+    case "gap":
+    case "member-need":
+      return fn;
+    case "departure":
+      return { ...fn, ...((j) => (j ? { job: j } : {}))(leaderSays(sig.fn, sig.gone?.level)) };
+    case "arrival":
+      return { ...fn, ...((j) => (j ? { job: j } : {}))(leaderSays(sig.fn, sig.arrived?.level)) };
+    case "sales-build":
+      return { fn: "Sales", n: sig.build?.to, ...(!sig.build || (sig.build.from === 0 && sig.build.first !== false) ? { first: 1 as const } : {}) };
+    case "team-build":
+      return { ...fn, n: sig.team?.to };
+    case "headcount":
+      return sig.size ? { size: sig.size.to } : undefined;
+    case "funding":
+    case "role":
+    case "investor-add-on":
+    case "investor-new-company":
+      return undefined;
+    default:
+      return { ...fn, ...job, ...(sig.w?.say ?? {}) };
   }
 }
 
@@ -353,7 +391,7 @@ const BAND_RANK: Record<RadarBand, number> = { High: 0, Medium: 1, Low: 2 };
  * likely first), its lines in order, each with its note (band and why-now), and the company's best band.
  */
 export function rowsOf(
-  sent: { c: string; kind: RadarKind; l: string; b?: RadarBand; w?: string; a?: string; o?: 1; h?: [number, number]; seen?: string; chk?: string; i?: 1; q?: 1 }[],
+  sent: { c: string; kind: RadarKind; l: string; f?: SigFacts; b?: RadarBand; w?: string; a?: string; o?: 1; h?: [number, number]; seen?: string; chk?: string; i?: 1; q?: 1; sd?: 1; bs?: 1 }[],
   pub: (companyId: string) => string,
 ): { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number]; live?: true; whole?: true }[] {
   const by = new Map<string, { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number]; live?: true; whole?: true; morning?: true }>();
@@ -368,7 +406,7 @@ export function rowsOf(
     if (!r.lines.includes(x.l)) {
       r.lines.push(x.l);
       r.notes.push(noteOf({ band: x.b, whyNow: x.w }) ?? "");
-      r.sigs.push({ kind: x.kind, line: x.l, ...(x.b ? { band: x.b, weight: WEIGHT_OF[x.b] } : {}), ...(x.w ? { whyNow: x.w } : {}), ...(x.a ? { at: x.a } : x.o ? { ongoing: true as const } : {}), ...(!x.a && x.seen ? { seen: x.seen } : {}), ...(x.chk ? { checked: x.chk } : {}), ...(x.h ? { h: x.h } : {}) });
+      r.sigs.push({ kind: x.kind, line: x.l, ...(x.f ? { say: x.f } : {}), ...(x.b ? { band: x.b, weight: WEIGHT_OF[x.b] } : {}), ...(x.w ? { whyNow: x.w } : {}), ...(x.a ? { at: x.a } : x.o ? { ongoing: true as const } : {}), ...(!x.a && x.seen ? { seen: x.seen } : {}), ...(x.chk ? { checked: x.chk } : {}), ...(x.h ? { h: x.h } : {}), ...(x.sd ? { aside: true as const } : {}), ...(x.bs ? { beside: true as const } : {}) });
       // When a hire is likely: the soonest window of its signals.
       if (x.h && (!r.h || x.h[0] < r.h[0] || (x.h[0] === r.h[0] && x.h[1] < r.h[1]))) r.h = x.h;
     }
