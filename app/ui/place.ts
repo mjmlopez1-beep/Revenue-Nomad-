@@ -399,7 +399,8 @@ export function usePlaceOf<T extends Json>(name: string, home: T, store: { get: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setV]);
   useBefore(() => void (st.current.get() !== v && st.current.set(v)), [v]);
-  useEffect(() => () => st.current.set(home), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Before the next one is on: a page drawn again in the same place (the app settling after a reload) keeps what its entry says.
+  useBefore(() => () => st.current.set(home), []); // eslint-disable-line react-hooks/exhaustive-deps
   return v;
 }
 

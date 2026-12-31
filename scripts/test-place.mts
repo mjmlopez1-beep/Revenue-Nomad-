@@ -262,6 +262,23 @@ for (const refused of [false, true]) {
   await two.close();
   await p.close();
 }
+{
+  const p = await open();
+  await p.click("#nav-ball");
+  await where(p, "signals");
+  await p.click("#visitors");
+  await where(p, "visitors");
+  await p.reload();
+  await where(p, "visitors");
+  await p.evaluate("again()");
+  await p.waitForTimeout(200);
+  check("after a reload the page keeps its view, also when the app draws it a second time", (await at(p)) === "visitors", await at(p));
+  await p.click("#nav-home");
+  await where(p, "home");
+  await p.click("#nav-ball");
+  check("and a tap on the menu still opens it at its start", await where(p, "signals"), await at(p));
+  await p.close();
+}
 await browser.close();
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
