@@ -5,6 +5,7 @@
  *
  * The name stands for the first reader of a link alone. Merlin can't tell who a second one is, so their days are kept apart (`others`).
  */
+import { labelOut } from "../evidence/label";
 import type { State } from "../table";
 import { CASE_SHARE_KEEP, followUpHref, forwardLine, type ShareLink } from "../caseShare/types";
 import { isFreeMail } from "../google/types";
@@ -32,6 +33,8 @@ const siteOf = (l: ShareLink): string | null => {
 const plain = (x: string) => x.trim().toLowerCase().replace(/\s+/g, " ");
 const studyOf = (s: State, member: string, l: ShareLink): string => {
   const c = s.evidence?.[member]?.find((x) => x.id === l.caseId);
+  // Also the subject of the member's email to that reader (followUpHref), so a hidden client is not in it.
+  if (c && (!c.clientNamed || l.hideClient)) return `case study about ${((x) => x.charAt(0).toLowerCase() + x.slice(1))(labelOut(c))}`;
   return c?.clientName ? `${c.clientName} case study` : c?.title || "Case study";
 };
 

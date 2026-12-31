@@ -8,6 +8,7 @@
  * Hidden: every word goes through `t` (the client's name and website scrubbed), what the client does gives way to its industry
  * and size, the logo and the client's color are gone, and nobody is named. Pure: no outside package.
  */
+import { labelOut } from "../evidence/label";
 import { everyText, peopleOf, scrubClient, spellingsOf } from "../evidence/scrub";
 import { monthWords, withUnit, type EvidenceCase } from "../evidence/types";
 import { nameMayShow } from "../california";
@@ -222,7 +223,7 @@ export interface PaperAsk {
 export function wordsFor(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "clientSite" | "clientWas"> & Partial<Pick<EvidenceCase, "quote" | "page">>, o: Pick<PaperAsk, "named" | "say"> & { me?: { name: string } }): { named: boolean; t: (x: string | undefined) => string } {
   const named = (o.named ?? c.clientNamed) && !!c.clientName;
   const spell = named ? [] : spellingsOf(c);
-  const shows = { people: [o.me?.name ?? "", ...peopleOf(c)] };
+  const shows = { own: [o.me?.name ?? ""], people: peopleOf(c) };
   const say = o.say ?? ((x: string) => x);
   return { named, t: (x) => say(named ? (x ?? "") : scrubClient(x ?? "", spell, "the client", shows)).trim() };
 }
@@ -236,7 +237,7 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
   const p = c.page ?? {};
   const { named, t } = wordsFor(c, o);
   const first = firstOf(o.me.name) || "They";
-  const client = named ? c.clientName! : shortLabel(c.clientLabel);
+  const client = named ? c.clientName! : shortLabel(labelOut(c));
   const keep = [first, ...(named ? [c.clientName!] : [])];
   const off = o.off ?? (() => false);
   const q = (x: PageQuote | EvidenceCase["quote"] | undefined) => (x?.text.trim() ? { text: t(quoteless(x.text)), by: t(byOf(x, named, off)) } : null);

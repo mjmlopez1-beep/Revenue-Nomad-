@@ -162,7 +162,9 @@ async function inProcess() {
   check("  and with a named one", head({ ...num("Hours to a quote", "", "4"), client: "Dunmere Freight", hidden: false }) === "Quotes go out in 4 hours at Dunmere Freight" && head({ ...num("Win rate", "18%", "31%"), client: "Norwood Dental", hidden: false }) === "Norwood Dental’s win rate went from 18% to 31%");
   const colors = ["app/c/paper.css", "app/c/Paper.tsx", "lib/cases/pdf.ts", "app/post/ui3/work/evidence/cases/cases.css"].flatMap((f) => fs.readFileSync(f, "utf8").match(/#[0-9a-f]{6}/gi) ?? []);
   const beige = colors.filter((x) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)); return r > 200 && g > 190 && r >= g && b < g; });
-  check("no beige anywhere: the paper, its lines, its bars, the PDF and Merlin's screens around it", !beige.length, beige);
+  // The start page's gold card is the owner's (approved Dec 31, 2026), once.
+  const others = beige.filter((x) => x !== "#fbdc92");
+  check("no beige anywhere: the paper, its lines, its bars, the PDF and Merlin's screens around it", !others.length && beige.length - others.length <= 1, beige);
 
   say("\n3. The client named, then hidden everywhere");
   check("a hidden client's site is not read", !asked.length, asked);

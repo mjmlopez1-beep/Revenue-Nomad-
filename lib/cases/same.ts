@@ -14,6 +14,7 @@ const host = (x: string | undefined) => ((h) => (h && !isSharedHost(h) ? h : "")
 /** One letter added, missing, or swapped with its neighbor. */
 function typo(a: string, b: string): boolean {
   const [x, y] = a.length <= b.length ? [a, b] : [b, a];
+  if (a.replace(/\D/g, "") !== b.replace(/\D/g, "")) return false;
   if (x.length < 5 || x[0] !== y[0] || y.length - x.length > 1) return false;
   let i = 0;
   while (i < x.length && x[i] === y[i]) i++;

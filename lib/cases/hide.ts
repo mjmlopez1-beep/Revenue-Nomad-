@@ -4,12 +4,13 @@
  * (lib/evidence/printed.ts docAsPrinted; the document as it was sent, and its hash, stay). Pure.
  */
 import { everyText, peopleOf, scrubClient, spellingsOf, type Shows } from "../evidence/scrub";
+import { labelOut } from "../evidence/label";
 import type { EvidenceCase } from "../evidence/types";
 import type { P3Proof } from "../proposals/p3/types";
 import { paletteColors } from "./color";
 import { shortLabel, type PaperBlockData } from "./paper";
 
-type Hidden = Pick<EvidenceCase, "clientName" | "clientSite" | "clientLabel" | "clientWas"> & Partial<Pick<EvidenceCase, "quote" | "page" | "rn">>;
+type Hidden = Pick<EvidenceCase, "clientName" | "clientSite" | "clientLabel" | "clientWas"> & Partial<Pick<EvidenceCase, "quote" | "page" | "rn" | "industry" | "revenue" | "size">>;
 export type ProofIn = Pick<P3Proof, "title" | "client" | "story" | "outs" | "paper">;
 
 // A near spelling goes too (../evidence/scrub.ts), for what readers see. The member's own draft loses only the spellings the case had.
@@ -23,12 +24,12 @@ function paperHidden(p: PaperBlockData, c: Hidden, o: Shows): PaperBlockData {
   const t = wordsHidden(c, o);
   // "Dana Whitfield, CEO" is the title alone; a name with no title is nobody.
   const who = (x: string) => ((i) => (i < 0 ? "" : x.slice(i + 1).trim()))(x.lastIndexOf(","));
-  return { ...p, client: shortLabel(c.clientLabel), logo: null, colors: paletteColors(undefined), role: t(p.role), head: t(p.head), nums: p.nums.map((n) => everyText(n, t)), quote: p.quote ? { text: t(p.quote.text), by: t(who(p.quote.by)) } : null };
+  return { ...p, client: shortLabel(labelOut(c)), logo: null, colors: paletteColors(undefined), role: t(p.role), head: t(p.head), nums: p.nums.map((n) => everyText(n, t)), quote: p.quote ? { text: t(p.quote.text), by: t(who(p.quote.by)) } : null };
 }
 export function proofHidden<T extends ProofIn>(p: T, c: Hidden, o: Shows = {}): T {
   const t = wordsHidden(c, o);
   const mine = proofNames(p, c);
-  return { ...p, client: mine ? shortLabel(c.clientLabel) : p.client, title: t(p.title), story: t(p.story), outs: p.outs.map((o) => everyText(o, t)), ...(p.paper ? { paper: mine ? paperHidden(p.paper, c, o) : p.paper } : {}) };
+  return { ...p, client: mine ? shortLabel(labelOut(c)) : p.client, title: t(p.title), story: t(p.story), outs: p.outs.map((o) => everyText(o, t)), ...(p.paper ? { paper: mine ? paperHidden(p.paper, c, o) : p.paper } : {}) };
 }
 
 /** The member's own proposals that hold this case. `was`: the client as it was named. */

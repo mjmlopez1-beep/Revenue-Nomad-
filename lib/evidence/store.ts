@@ -29,6 +29,7 @@ import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "../proposals/aiUs
 import type { Cell } from "../tableTypes";
 import { isPlain } from "../mcp/apps";
 import { unclearedOn } from "../scan/clearedOnFile";
+import { labelOut } from "./label";
 import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, cleanAnswer, draftTitle, numbersOk, parseOutcomes, scrubClient, whoOf, writeWithAi } from "./draft";
 import { FOUNDER_REASON, FOUNDER_WHY, caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { needEnv } from "../need";
@@ -43,7 +44,7 @@ import { casesOn } from "../cases/flag";
 import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
-import { clientSpellings, keepWas, peopleOf, spellingsOf } from "./scrub";
+import { keepWas, labelNames, peopleOf, spellingsOf } from "./scrub";
 import { askSame, clientChanged, stillSame } from "../caseShare/store";
 import { dropPub, hidePub, renamePub } from "../proof/core";
 import { rnLinkOn } from "../rnlink/client";
@@ -88,7 +89,7 @@ export { EvidenceProblem };
 export const CLOSE_EVIDENCE = `Evidence Bank is on ${closeTierName()}: $${closeTierMonth()} a month, or $${closeTierYear()} a year. Your cases come back when you upgrade.`;
 export const AI_OFF_CASE = "Writing with Merlin isn't switched on. Merlin joins your answers into the case instead.";
 export const AI_BUSY_CASE = "Merlin is still writing your last case.";
-export const LABEL_NAMES = "Keep the client's name out of how it reads while hidden.";
+export const LABEL_NAMES = 'The client\'s name is in how it reads. Say what they are instead, like "A software company".';
 
 const now = (ms: number) => new Date(ms).toISOString();
 const newId = () => `ev_${randomBytes(9).toString("base64url")}`;
@@ -177,7 +178,7 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
 /* ---------- what leaves the server ---------- */
 
 /** A case's words as they may go out: as they are when the client is named, else scrubbed of its name and website. `me`: its member's name, which stays. `near: false`: for words that are saved. */
-export const safeText = (c: EvidenceCase, t: string, me = "", near = true) => (c.clientNamed ? t : scrubClient(t, spellingsOf(c), "the client", { near, people: [me, ...peopleOf(c)] }));
+export const safeText = (c: EvidenceCase, t: string, me = "", near = true) => (c.clientNamed ? t : scrubClient(t, spellingsOf(c), "the client", { near, own: [me], people: peopleOf(c) }));
 
 /**
  * Who said a case's quote, as others may read it: the person's name and title when the client is
@@ -242,9 +243,9 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
     status: shownStatus(c),
     seatId: c.seatId ? T.pubId(c.seatId) : null,
     companyId: c.companyId ? T.pubId(c.companyId) : null,
-    client: { named: c.clientNamed, label: c.clientLabel, ...(showName ? { name: c.clientName } : {}) },
+    client: { named: c.clientNamed, label: showName ? c.clientLabel : labelOut(c), ...(showName ? { name: c.clientName } : {}) },
     title: out(c.title),
-    role: c.role,
+    role: out(c.role),
     fn: c.fn,
     start: c.start,
     end: c.end,
@@ -423,8 +424,10 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     const l = line(p.clientLabel, L.label);
     c.clientLabel = l || clientLabelOf(c);
   } else if (autoLabel) c.clientLabel = clientLabelOf(c);
-  // By the name it has now: an earlier client's ("Tools Company") must not keep a plain label from being saved.
-  if (scrubClient(c.clientLabel, clientSpellings(c.clientName, c.clientSite), "the client", { near: false }) !== c.clientLabel) throw new EvidenceProblem(LABEL_NAMES);
+  if (labelNames(c.clientLabel, c)) {
+    if (has("clientLabel") || has("clientName")) throw new EvidenceProblem(LABEL_NAMES);
+    c.clientLabel = clientLabelOf(c);
+  }
   // The text: the member's own words stay; otherwise it follows the answers.
   if (has("text")) {
     const t = cleanAnswer(p.text, L.text);

@@ -6,7 +6,7 @@ import { isWord } from "../proposals/reader/vocab";
 
 /** Words in many companies' names: never scrubbed on their own. */
 const GENERIC = new Set(
-  "health care healthcare clinic clinics group groups software systems system labs partners capital solutions services service learning freight global international technologies technology media digital data cloud bank banking financial finance energy foods food supply works studio studios holdings industries consulting logistics medical dental education network networks marketing sales company ventures brands home homes care center centers north south east west american national united first city county state real estate insurance legal law design creative analytics security robotics automation health systems management advisors advisory foundation school schools university college academy hospital hospitals pharma bio therapeutics energy power solar motors auto retail store stores shop market markets trade trading products product platform apps labs works".split(" "),
+  "client clients health care healthcare clinic clinics group groups software systems system labs partners capital solutions services service learning freight global international technologies technology media digital data cloud bank banking financial finance energy foods food supply works studio studios holdings industries consulting logistics medical dental education network networks marketing sales company ventures brands home homes care center centers north south east west american national united first city county state real estate insurance legal law design creative analytics security robotics automation health systems management advisors advisory foundation school schools university college academy hospital hospitals pharma bio therapeutics energy power solar motors auto retail store stores shop market markets trade trading products product platform apps labs works".split(" "),
 );
 const LEGAL = /\s*,?\s+(inc|inc\.|llc|l\.l\.c\.|ltd|ltd\.|limited|co|co\.|corp|corp\.|corporation|company|gmbh|plc|pbc)$/i;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -35,8 +35,11 @@ export function clientSpellings(name?: string, site?: string): string[] {
   for (const w of n.replace(/^the\s+/i, "").replace(LEGAL, "").split(/[\s,&/+-]+/)) if (w.length >= 4 && /^[A-Z0-9]/.test(w) && !GENERIC.has(w.toLowerCase())) out.add(w);
   return [...out].filter((x) => x.length >= 3).sort((a, b) => b.length - a.length);
 }
-/** `near: false`: only the spellings themselves. */
-export type Shows = { near?: boolean; keep?: string[]; people?: string[] };
+/**
+ * What shows beside a hidden client. `keep`: companies. `own`: the member's name and firm. `people`: whoever the case quotes; one who has the client's name
+ * as theirs ("Dana Birchwell" of Birchwell Software) is "Dana". `near: false`: only the spellings themselves.
+ */
+export type Shows = { near?: boolean; keep?: string[]; people?: string[]; own?: string[] };
 type Said = { quote?: { by: string } | null; page?: { quote2?: { by: string } }; rn?: { review?: { by: string } } };
 /** Who a case names as saying something in it. */
 export const peopleOf = (c: Said): string[] => [c.quote?.by, c.page?.quote2?.by, c.rn?.review?.by].filter((x): x is string => !!x?.trim());
@@ -50,6 +53,29 @@ export function keepWas(was: Client, c: Client): void {
   if ((!old.name && !old.site) || (was.clientName === c.clientName && was.clientSite === c.clientSite)) return;
   if (!(c.clientWas ?? []).some((x) => key(x) === key(old))) c.clientWas = [...(c.clientWas ?? []), old];
 }
+/** Ordinary words alone: "tools company". */
+const allPlain = (x: string) => x.split(/[\s&,-]+/).every((w) => !w || GENERIC.has(w.toLowerCase()) || isWord(w));
+/**
+ * Whether how a hidden client reads ("A software company") says who it is: its name or website now, or a whole name or website it had before, a near spelling too.
+ * Of an earlier name no single word counts, and one of ordinary words only written as a name: "Tools Company" had no part in "A tools company".
+ */
+export function labelNames(label: string, c: Client & Said): boolean {
+  const people = peopleOf(c);
+  const names = (spellings: string[], near: boolean) => scrubClient(label, spellings, "the client", { near, people }) !== scrubClient(label, []);
+  if (names(clientSpellings(c.clientName, c.clientSite), true)) return true;
+  return (c.clientWas ?? []).some((was) => {
+    const n = String(was.name ?? "").replace(/\s+/g, " ").trim();
+    const host = clientSpellings("", was.site)[0];
+    return [n, n.replace(/^the\s+/i, "").replace(LEGAL, "").trim(), host ?? ""].some((x) => {
+      if (x.length < 3) return false;
+      const plain = allPlain(x);
+      if (!plain && names([x], true)) return true;
+      // The first word of a sentence has a capital anyway: of two words or more, the rest says whether it is a name.
+      const low = (y: string) => ((z) => z === z.toLowerCase())(/\s/.test(y) ? y.slice(1) : y);
+      return [...label.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${esc(x)}(?![\\p{L}\\p{N}])`, "giu"))].some((m) => !plain || !low(m[0]));
+    });
+  });
+}
 /** Before an ordinary word in small letters, these say it is only the word: "a closer". */
 const A_WORD = /(?:^|[^\p{L}])(?:an?|each|every|any|no|one|more|better|good|first)\s+$/iu;
 /** Ordinary words that are companies' names too ("Summit"). In small letters one is only the word ("the summit in May"), unless it opens the sentence or a word before it says somebody was there ("at summit"). */
@@ -60,7 +86,8 @@ const THERE = /(?:^|[.!?:]|(?:^|[^\p{L}])(?:at|for|with|from|by|joined|left|help
 const flat = (x: string) => x.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 /** How many letters two words differ by, two swapped ones counting as one, and never more than `max` + 1. */
 function apart(a: string, b: string, max: number): number {
-  if (Math.abs(a.length - b.length) > max) return max + 1;
+  // "Client 12" is no typo of "Client 1".
+  if (a.replace(/\D/g, "") !== b.replace(/\D/g, "") || Math.abs(a.length - b.length) > max) return max + 1;
   let [older, row] = [[] as number[], Array.from({ length: b.length + 1 }, (_x, i) => i)];
   for (let i = 1; i <= a.length; i++) {
     const now = [i];
@@ -78,12 +105,12 @@ const JOINED = /^(?: |-|\.| & | ?[-/] ?)$/;
  * A near spelling of a hidden client, which the member typed once and nobody kept: a capitalized word or phrase that starts with the same letter
  * and is one letter off (two, for a name of 8 letters or more), or the same letters with other spaces or capitals ("Mc Gregor"). It takes
  * a word too many sooner than one too few, but never an ordinary English word ("Closed", with a client called Closer: the word list that reads
- * members' proposals, ../proposals/reader/vocab.ts). `keep`: names that show here, which are never taken.
+ * members' proposals, ../proposals/reader/vocab.ts). `shown`: whole names that show here, and `people`, every word of theirs: never taken.
  */
-function scrubNear(t: string, spellings: string[], as: string, keep: string[]): string {
+function scrubNear(t: string, spellings: string[], as: string, shown: (from: number, to: number, t: string) => boolean, people: string[]): string {
   const names = [...new Set(spellings.filter((x) => !x.includes(".")).map((x) => flat(x)))].filter((x) => x.length >= 4);
   if (!names.length) return t;
-  const kept = new Set(keep.flatMap((k) => [k, ...k.split(/\s+/)]).map(flat).filter(Boolean));
+  const kept = new Set(people.flatMap((k) => [k, ...k.split(/\s+/)]).map(flat).filter(Boolean));
   const words = [...t.matchAll(WORD)].map((m) => ({ x: m[0], at: m.index, end: m.index + m[0].length }));
   const most = Math.min(6, Math.max(...spellings.map((x) => x.split(/[\s-]+/).length)) + 1);
   const cap = (x: string) => /^[\p{Lu}\p{N}]/u.test(x);
@@ -95,7 +122,7 @@ function scrubNear(t: string, spellings: string[], as: string, keep: string[]): 
       const said = flat(run.map((w) => w.x).join(""));
       // A website or an email is in small letters: "birchwel.com".
       const web = n === 1 && /^\.[a-z]{2,}/i.test(t.slice(run[0].end));
-      if (kept.has(said) || (n === 1 && GENERIC.has(said))) continue;
+      if (kept.has(said) || shown(run[0].at, run[n - 1].end, t) || (n === 1 && GENERIC.has(said))) continue;
       const plain = run.every((w) => isWord(w.x));
       // "In sight of the goal" is no client called Insight; "Birch Well" is one called Birchwell.
       if (plain && !(n > 1 && run.every((w) => cap(w.x)))) continue;
@@ -110,7 +137,7 @@ function scrubNear(t: string, spellings: string[], as: string, keep: string[]): 
       const lead = !t.slice(0, run[0].at).trim() ? t.slice(end).match(/^\s*:\s*/) : null;
       if (lead) {
         const rest = t.slice(end + lead[0].length);
-        return scrubNear(rest.charAt(0).toUpperCase() + rest.slice(1), spellings, as, keep);
+        return scrubNear(rest.charAt(0).toUpperCase() + rest.slice(1), spellings, as, shown, people);
       }
       out += t.slice(from, run[0].at) + as;
       from = end;
@@ -122,16 +149,22 @@ function scrubNear(t: string, spellings: string[], as: string, keep: string[]): 
 }
 /**
  * A text with every spelling of the client replaced by "the client". `as`: "a client", on a page about somebody else. A near spelling goes too (`near`).
- * `keep`: companies that show here, and `people`: whoever does. A hidden client's name inside a longer one of theirs stays ("Acme" in "Acme Wealth").
+ * A company that shows keeps its whole name and nothing more: with Acme Health hidden, "Acme Wealth" stays and "at Acme" does not.
  */
-export function scrubClient(text: string, all: string[], as: "the client" | "a client" = "the client", o: Shows = {}): string {
+export function scrubClient(text: string, spellings: string[], as: "the client" | "a client" = "the client", o: Shows = {}): string {
   let t = String(text ?? "");
-  const [cos, people] = [(o.keep ?? []).filter((x) => x.trim()), (o.people ?? []).filter((x) => x.trim())];
-  // A word of a company that shows is that company's here.
-  const theirs = new Set(cos.flatMap((x) => x.split(/[\s,&/+-]+/)).map((x) => x.toLowerCase()));
-  const spellings = all.filter((x) => /[\s.]/.test(x) || !theirs.has(x.toLowerCase()));
-  const longer = [...cos, ...people].map((x) => ({ n: x.length, at: new RegExp(`(?<![\\p{L}\\p{N}])${esc(x.trim())}(?![\\p{L}\\p{N}])`, "giu") }));
-  const inside = (from: number, to: number) => longer.some((k) => k.n > to - from && [...t.matchAll(k.at)].some((m) => m.index <= from && m.index + m[0].length >= to));
+  const names = (x: string[] | undefined) => (x ?? []).map((y) => y.trim()).filter(Boolean);
+  const own = names(o.own);
+  const people = names(o.people).filter((x) => !own.includes(x));
+  const whole = (x: string) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(x)}(?![\\p{L}\\p{N}])`, "giu");
+  const bad = new Set(spellings.map((x) => x.toLowerCase()));
+  for (const p of people) {
+    const parts = p.split(/\s+/);
+    const left = parts.filter((w) => !w.split(/[^\p{L}\p{N}]+/u).some((y) => bad.has(y.toLowerCase())));
+    if (left.length < parts.length && !bad.has(p.toLowerCase())) t = t.replace(whole(p), () => left.join(" ") || as);
+  }
+  const showing = [...names(o.keep), ...own].map(whole);
+  const shown = (from: number, to: number, x: string) => showing.some((k) => [...x.matchAll(k)].some((m) => m.index <= from && m.index + m[0].length >= to));
   // "Northwind Clinics: sales off the founder's desk" reads "Sales off the founder's desk", not "The client: ...".
   for (const s of spellings) {
     const lead = new RegExp(`^\\s*${esc(s)}\\s*:\\s*`, "i");
@@ -145,10 +178,10 @@ export function scrubClient(text: string, all: string[], as: "the client" | "a c
       const said = m.slice(pre.length);
       const from = at + pre.length;
       const before = t.slice(0, from);
-      const word = said === said.toLowerCase() && ((ORDINARY.has(said) && !THERE.test(before)) || (A_WORD.test(before) && isWord(said)));
-      return word || inside(from, from + said.length) ? m : `${pre}${as}`;
+      const word = said === said.toLowerCase() && ((ORDINARY.has(said) && !THERE.test(before)) || (A_WORD.test(before) && allPlain(said)));
+      return word || shown(from, from + said.length, t) ? m : `${pre}${as}`;
     });
-  if (o.near !== false && spellings.length) t = scrubNear(t, spellings, as, [...cos, ...people]);
+  if (o.near !== false && spellings.length) t = scrubNear(t, spellings, as, shown, [...own, ...people]);
   // "the client's" stays; a sentence that now starts with "the client" starts with a capital.
   return t.replace(as === "a client" ? /(^|[.!?]\s+)a client/g : /(^|[.!?]\s+)the client/g, (_m, pre: string) => `${pre}${as === "a client" ? "A client" : "The client"}`);
 }
