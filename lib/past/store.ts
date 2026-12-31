@@ -131,7 +131,8 @@ const linesOf = (id: string, c: CoPast & { off?: string }): string[] => [
   ...(Object.keys(c.looks).length ? [JSON.stringify([id, "@", c.looks])] : []),
   ...(c.off ? [JSON.stringify([id, "@off", c.off])] : []),
 ];
-async function whole(to: string, data: Buffer): Promise<void> {
+/** Written beside it and moved into its place: a stop never leaves half a file. */
+export async function whole(to: string, data: Buffer): Promise<void> {
   await fs.writeFile(`${to}.tmp`, data, { mode: 0o600 });
   await fs.rename(`${to}.tmp`, to);
 }
@@ -190,15 +191,40 @@ async function roomLeft(): Promise<boolean> {
 }
 
 const BEGAN = "began.json";
-/** The day of the first look, kept with the weekly copy so a restore has it too. */
+const beganFile = () => path.join(pastSafeDir(), BEGAN);
+const readBegan = (): Promise<string | null> => fs.readFile(beganFile(), "utf8").then((x) => (parseOwn(x) as { at: string }).at).then((at) => (Number.isFinite(Date.parse(at)) ? at : null)).catch(() => null);
+/** The oldest day anywhere in the files. Read in the lane. */
+async function oldestDay(): Promise<string | null> {
+  let old: string | null = null;
+  const see = (d: string) => void (old = old === null || d < old ? d : old);
+  for (const n of names) {
+    for (const c of (await readShard(n)).cos.values()) {
+      for (const f of c.facts.values()) see(f.f);
+      for (const l of Object.values(c.looks)) if (l) see(l.at);
+    }
+    await new Promise<void>((ok) => setImmediate(ok));
+  }
+  return old;
+}
+/** The day of the first look, kept with the weekly copy so a restore has it too. Missing or not readable, it is the oldest day on file. */
 async function noteBegan(looks: readonly Look[]): Promise<void> {
-  const to = path.join(pastSafeDir(), BEGAN);
-  if (await fs.access(to).then(() => true, () => false)) return;
+  if (await readBegan()) return;
+  await writeBegan([(await oldestDay()) ?? looks[0].day, ...looks.map((x) => x.day)].reduce((a, d) => (d < a ? d : a)));
+}
+async function writeBegan(at: string): Promise<void> {
   await fs.mkdir(pastSafeDir(), { recursive: true, mode: 0o700 });
-  await whole(to, Buffer.from(JSON.stringify({ at: looks.reduce((a, x) => (x.day < a ? x.day : a), looks[0].day) })));
+  await whole(beganFile(), Buffer.from(JSON.stringify({ at })));
 }
 /** When this history began, or null. */
-export const pastBegan = (): Promise<string | null> => fs.readFile(path.join(pastSafeDir(), BEGAN), "utf8").then((t) => (parseOwn(t) as { at?: string }).at ?? null, () => null);
+export async function pastBegan(): Promise<string | null> {
+  const at = await readBegan();
+  if (at || !(await pastThere())) return at;
+  return inLane(async () => {
+    const old = await oldestDay();
+    if (old) await writeBegan(old).catch((e) => say("the day it began could not be kept", e));
+    return old;
+  });
+}
 
 /**
  * Note what a batch of reads showed. Called after the reads themselves are saved. Never throws: a history that can't be written is

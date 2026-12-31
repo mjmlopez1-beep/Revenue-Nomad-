@@ -9,13 +9,13 @@ import { parseOwn } from "../ownKeys";
 import { loadSeed, loadState, tableInternals as T } from "../table";
 import { dropOldWeeks, freezeWeek } from "./lists";
 import { eventLooks } from "./looks";
-import { foldPast, hasPast, noteLooks, pastDir, type FoldReport } from "./store";
+import { foldPast, hasPast, noteLooks, pastDir, whole, type FoldReport } from "./store";
 import { PAST_DAY, historyOn } from "./types";
 
 let busy = false;
-/** The last folding, kept in the folder so a restart does not start another. */
+/** The last folding, kept in the folder so a restart does not start another. One that can't be read counts as none: the day is folded again. */
 const mark = () => path.join(pastDir(), "day.json");
-export const lastFold = (): Promise<(FoldReport & { at: string }) | null> => fs.readFile(mark(), "utf8").then((t) => parseOwn(t) as FoldReport & { at: string }, () => null);
+export const lastFold = (): Promise<(FoldReport & { at: string }) | null> => fs.readFile(mark(), "utf8").then((t) => parseOwn(t) as FoldReport & { at: string }).then((r) => (Number.isFinite(Date.parse(r.at)) ? r : null)).catch(() => null);
 
 export async function pastTick(nowMs = Date.now()): Promise<FoldReport | null> {
   if (busy || (!historyOn() && !(await hasPast()))) return null;
@@ -37,7 +37,7 @@ export async function pastTick(nowMs = Date.now()): Promise<FoldReport | null> {
         };
         r = await foldPast(to, nowMs);
         await dropOldWeeks(nowMs);
-        await fs.writeFile(mark(), JSON.stringify({ ...r, at }), { mode: 0o600 });
+        await whole(mark(), Buffer.from(JSON.stringify({ ...r, at })));
         console.log(`history: ${r.companies} companies, ${Object.entries(r.facts).map(([k, n]) => `${n} ${k}`).join(", ") || "no facts"}, ${(r.bytes / 1048576).toFixed(1)} MB, ${r.let} past their time and ${r.gone} companies let go`);
       }
     }
