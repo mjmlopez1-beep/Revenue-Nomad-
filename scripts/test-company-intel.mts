@@ -172,7 +172,7 @@ async function main() {
   const rules = read("app/post/ui3/company/pageModel.ts");
   const cards = read("app/post/ui3/company/Cards.tsx");
   const page = read("app/post/company/CompanyPage.tsx");
-  const people = read("app/post/ui3/CompanyPeople.tsx");
+  const people = read("app/post/ui3/CompanyPeople.tsx") + read("app/post/ui3/personNote.ts");
   check("both pages read that one list: Intelligence (coPeople) and the full record (alsoKnown from coPeople, counted on People)", /coPeople\(i, known\?\.people\)/.test(company) && /coPeople\(r\.info, known\?\.people\)/.test(page) && /alsoKnown=\{alsoKnown\}/.test(page) && /i\.people\.length \+ alsoKnown\.length/.test(page) && /<AlsoKnown /.test(page));
   check("Who you know lists the people there, not people on a route who work elsewhere", !/best\?\.nodes\s*\n?\s*\.filter\(\(n\) => n\.role === "person"/.test(company) && !/slice\(0, 12\)/.test(company));
   check("a locked company: its people listed, never a contact of the member's (their names open with it)", CI.coPeople({ ...tx, c: { ...tx.c, hidden: true } }, known).every((x) => !!x.p));

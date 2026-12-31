@@ -228,7 +228,7 @@ try {
   }
 
   const pw = PORT ? findPlaywright() : null;
-  if (!pw) console.log("\nThe page is not opened here: HOME4_PORT is not set, or no browser");
+  if (!pw) console.log("\nSKIP the page is not opened here: HOME4_PORT is not set, or no browser");
   else {
     console.log("\n4. The page");
     const base = `http://localhost:${PORT}`;
