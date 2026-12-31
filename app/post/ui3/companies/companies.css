@@ -54,7 +54,7 @@
 .u3p .cn-card header { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; }
 .u3p .cn-card header .cn-star { margin-left: auto; }
 .u3p .cn-co { display: flex; align-items: center; gap: 9px; min-width: 0; color: inherit; text-decoration: none; font: 700 var(--m-fs-14)/1.2 var(--m-f-text); }
-.u3p .cn-co b { min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.u3p .cn-co b { min-width: 0; padding-bottom: 2px; font-weight: 700; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .u3p .cn-co:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .u3p .cn-star { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 99px; background: #0b1d18; color: #c9f24d; }
 .u3p .cn-star svg { width: 12px; height: 12px; }
@@ -118,6 +118,12 @@
   .u3p .cn-grid, .u3p .cn-grid[data-n="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
+  /* A phone sees the company and what is happening together; the button is a swipe away. */
+  .u3p .cn-tw td:last-child { position: static; }
+  .u3p .cn-tw table { width: max-content; min-width: 100%; }
+  .u3p .cn-tw i { max-width: 180px; white-space: normal; line-height: 1.25; }
+  .u3p .cn-cell .cn-co { max-width: 142px; }
+  .u3p .cn-tw :is(th, td) { padding-left: 12px; padding-right: 6px; }
   .u3p.cn { gap: 12px; }
   .u3p :is(.cn-tabs, .cn-sigs, .cn-filters) { flex-wrap: nowrap; margin: 0 -16px; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; }
   .u3p :is(.cn-tabs, .cn-sigs, .cn-filters)::-webkit-scrollbar { display: none; }
