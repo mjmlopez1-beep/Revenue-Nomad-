@@ -91,7 +91,7 @@ async function inProcess() {
   const page = await CS.casePage(l.url.split("/c/")[1]);
   check("a private link they send opens for anyone", page.status === "ok" && !!page.paper, page);
   const seen = JSON.stringify({ ...page, paper: { ...page.paper, quote: null } });
-  check("  nothing the member typed for the reader is on it", !/marcus|bell/i.test(seen), seen.slice(0, 900));
+  check("  nothing the member typed for the reader is on it, or in its address", !/marcus|bell/i.test(seen + l.url), [l.url, seen.slice(0, 900)]);
   set({});
   check("the switch off again: the test member's link still opens", (await CS.casePage(l.url.split("/c/")[1])).status === "ok");
 
@@ -211,6 +211,7 @@ async function served() {
     await g.locator("[data-open-proof]").click();
     await g.locator("[data-company]").waitFor();
     await g.getByLabel("Name", { exact: true }).fill("Rowan Advisory");
+    check("the example shows no Talk button: the public page has none while its form is off", !/Talk to Tess/.test(await g.locator(".prf-hold").innerText()), await g.locator(".prf-hold").innerText());
     await shot(g, "t17-company");
     await g.getByRole("button", { name: "Save my company" }).click();
     await g.locator("[data-public]").waitFor();

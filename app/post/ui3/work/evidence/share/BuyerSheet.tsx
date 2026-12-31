@@ -115,7 +115,7 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
       </Drawer>
     );
 
-  const words = addressWords(named ? study.client.name : "", buyer.name);
+  const words = addressWords(named ? study.client.name : "");
   const host = typeof window === "undefined" ? "" : window.location.host;
   return (
     <Drawer head={head} onClose={onClose} label={label} wide>

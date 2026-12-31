@@ -154,8 +154,8 @@ export const slugWords = (t: string, max = 28): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .slice(0, max)
     .replace(/^-+|-+$/g, "");
-/** The words before the random end: the client while it is named, then the buyer's first name. */
-export const addressWords = (client: string | null | undefined, buyer: string): string => [slugWords(client ?? ""), slugWords(buyer.trim().split(/\s+/)[0] ?? "", 20)].filter(Boolean).join("-");
+/** The words before the random end: the client while it is named. Never who the link is for: it gets passed on (owner, Dec 31, 2026). One sent before with a first name in it still opens. */
+export const addressWords = (client: string | null | undefined): string => slugWords(client ?? "");
 /** "Dana, Larkfield Energy" or "Dana at Larkfield Energy": who a link is for, from one field. */
 export function whoFor(raw: string): { name: string; company: string } {
   const t = raw.replace(/\s+/g, " ").trim();

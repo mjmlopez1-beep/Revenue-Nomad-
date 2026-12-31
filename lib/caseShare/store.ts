@@ -99,8 +99,8 @@ function meOf(seed: Seed, s: State, token: string | null): Member {
   if (!me) throw new ShareProblem("You're signed out. Sign in again to share a case study.", 401);
   return me;
 }
-/** The page's address. A short one is named for the client (while the page names it) and the buyer, and always ends in its random part. */
-const urlOf = (l: ShareLink, origin?: string, client?: string) => `${base(origin)}/c/${l.short ? [addressWords(l.hideClient ? "" : client, l.to.name), l.short].filter(Boolean).join("-") : l.token}`;
+/** The page's address. A short one is named for the client while the page names it, and always ends in its random part. */
+const urlOf = (l: ShareLink, origin?: string, client?: string) => `${base(origin)}/c/${l.short ? [addressWords(l.hideClient ? "" : client), l.short].filter(Boolean).join("-") : l.token}`;
 
 /** Opens that were a reader coming back (an open by a reader already seen on this link). */
 function returnsOf(l: ShareLink): number {

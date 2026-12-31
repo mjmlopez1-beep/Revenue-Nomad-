@@ -394,10 +394,11 @@ async function inProcess() {
   check("who it is for, from one field", JSON.stringify([Ty.whoFor("Dana, Larkfield Energy"), Ty.whoFor("Dana Whitfield at Larkfield Energy"), Ty.whoFor("  Dana ")]) === JSON.stringify([{ name: "Dana", company: "Larkfield Energy" }, { name: "Dana Whitfield", company: "Larkfield Energy" }, { name: "Dana", company: "" }]));
   const dana = await S.createLink(V, { caseId: al.id, name: "Dana Whitfield", company: "Larkfield Energy" }, {}, NOW);
   const slug = dana.url.split("/c/")[1];
-  check("its address names the client and the buyer, and ends in 12 random characters", /^alderbrook-labs-dana-[a-hjkmnp-z2-9]{12}$/.test(slug), slug);
+  check("its address names the client, never the buyer, and ends in 12 random characters", /^alderbrook-labs-[a-hjkmnp-z2-9]{12}$/.test(slug), slug);
   check("no address of the buyer is asked or kept", !("email" in dana.to));
   const hid = await S.createLink(V, { caseId: al.id, name: "Marcus Bell", hideClient: true }, {}, NOW);
-  check("hidden: the client is not in the address either", /\/c\/marcus-[a-hjkmnp-z2-9]{12}$/.test(hid.url), hid.url);
+  check("hidden: the client is not in the address either", /\/c\/[a-hjkmnp-z2-9]{12}$/.test(hid.url), hid.url);
+  check("  one sent with the buyer's first name in it, before Dec 31, still opens", (await S.casePage(`alderbrook-labs-dana-${slug.slice(-12)}`, NOW)).status === "ok");
   check("the random part alone is the key; other words before it change nothing, one letter wrong opens nothing", (await S.casePage(`x-${slug.slice(-12)}`, NOW)).status === "ok" && (await S.casePage(slug.slice(0, -1) + (slug.endsWith("a") ? "b" : "a"), NOW)).status === "off");
   check("an address made before the switch still works, on the new page", !!(await S.casePage(oldTok, NOW)).case?.kit);
   const pg = await S.casePage(slug, NOW);
@@ -454,7 +455,7 @@ async function inProcess() {
   const leeOld = lee.url.split("/c/")[1];
   const leeHid = await S.changeLink(V, lee.id, { hideClient: true }, {}, NOW);
   const leeNew = leeHid.url.split("/c/")[1];
-  check("the address with the client's name in it ends, and the link has a new one without it", /^alderbrook-labs-marcus-/.test(leeOld) && /^marcus-[a-hjkmnp-z2-9]{12}$/.test(leeNew) && leeOld.slice(-12) !== leeNew.slice(-12) && (await S.casePage(leeOld, NOW)).status === "off" && (await S.casePage(leeNew, NOW)).status === "ok", [leeOld, leeNew]);
+  check("the address with the client's name in it ends, and the link has a new one without it", /^alderbrook-labs-[a-hjkmnp-z2-9]{12}$/.test(leeOld) && /^[a-hjkmnp-z2-9]{12}$/.test(leeNew) && leeOld.slice(-12) !== leeNew.slice(-12) && (await S.casePage(leeOld, NOW)).status === "off" && (await S.casePage(leeNew, NOW)).status === "ok", [leeOld, leeNew]);
   check("  other words before the old end open nothing", (await S.casePage(`marcus-${leeOld.slice(-12)}`, NOW)).status === "off");
   check("  the member is told in one sentence which buyer needs it", leeHid.resend === true && Ty.buyerHead(leeHid, NOW) === "Marcus needs the new link", Ty.buyerHead(leeHid, NOW));
   await S.changeLink(V, lee.id, { hideClient: true }, {}, NOW);
@@ -701,7 +702,7 @@ async function served() {
       await srv.stop();
       srv = await start(false);
       const keptPage = await realFetch(kept);
-      check("off again: a link sent while it was on still opens the page it was sent with", /-dana-[a-z2-9]{12}$/.test(kept) && keptPage.status === 200 && (await keptPage.text()).includes('class="cd"'), kept);
+      check("off again: a link sent while it was on still opens the page it was sent with", /\/c\/[a-z-]+-[a-z2-9]{12}$/.test(kept) && !/dana/.test(kept) && keptPage.status === 200 && (await keptPage.text()).includes('class="cd"'), kept);
       check("the server's log names no one", !/larkfield\.example|renee|vera-tran/i.test(srv.log()));
     } finally {
       await browser.close();

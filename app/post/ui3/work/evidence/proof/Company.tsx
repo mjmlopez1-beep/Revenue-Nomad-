@@ -193,7 +193,7 @@ export function CompanyCard({ v, cases, me, onSaved, onLater }: { v: api.ProofVi
         <div className="prf-hold" aria-hidden="true" style={{ fontFamily: `"${FONTS[d.letters].family}", system-ui, sans-serif` }}>
           <div className="h" style={{ color: own.c }}>
             {d.solo ? <b>{me.name}</b> : <Brand c={{ ...d, name }} />}
-            <i style={{ background: own.c, color: own.onC }}>Talk to {first}</i>
+            {v.talk === true ? <i style={{ background: own.c, color: own.onC }}>Talk to {first}</i> : null}
           </div>
           <div className="m">
             <p>{p.client}</p>
@@ -205,7 +205,7 @@ export function CompanyCard({ v, cases, me, onSaved, onLater }: { v: api.ProofVi
           </div>
           <div className="f" style={{ background: own.c, color: own.onC }}>
             {d.solo ? <b>{me.name}</b> : <Brand c={{ ...d, name }} dark />}
-            <i style={{ background: own.a, color: own.onA }}>Talk to {first}</i>
+            {v.talk === true || (site && !d.solo) ? <i style={{ background: own.a, color: own.onA }}>{v.talk === true ? `Talk to ${first}` : `Visit ${site.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/.*$/, "")}`}</i> : null}
           </div>
         </div>
       </aside>
