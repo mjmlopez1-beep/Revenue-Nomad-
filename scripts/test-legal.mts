@@ -32,7 +32,7 @@ import { SELLS2_SAYS } from "../lib/sells2/start";
 import { TermsView } from "../app/terms/Terms";
 import { ConnectorView } from "../app/connector/Connector";
 import { DataFlows } from "../app/data/DataFlows";
-import { FITTED_116, NAMED_117, SITES_UPDATED, visitorsPart } from "../lib/policy/visitors";
+import { FITTED_116, NAMED_117, OWN_117, SITES_UPDATED, visitorsPart } from "../lib/policy/visitors";
 import { GOOGLE_POD_LINE, IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
@@ -186,6 +186,8 @@ async function main() {
     }
     check("1.16 is served, whole", tb16.length > 20_000 && t16.includes("What version 1.16 says that 1.15 didn't:"));
     let part = JSON.stringify(now17).replace(new17, old16);
+    check("1.17 says how your own visits stay out, in the part and under its changes; no older version does", OWN_117 === "Merlin keeps a scrambled form of your network in memory until the day ends, so your own visits don't count." && body(pt).includes(OWN_117) && new17s.includes(OWN_117) && pt.split(OWN_117).length === 3 && [t16, t15, t14, t13, t12, t11, t10, mt, ot].every((x) => !x.includes(OWN_117)));
+    [back, part] = [back.replace(OWN_117, ""), part.replace(`"${OWN_117}",`, "")];
     check("...and the policy up to its changes is 1.16 word for word but for that", back === body(t16) && back.length > 20_000, [back.length, body(t16).length]);
     check("...as is the part on companies that look at fractionals", part === JSON.stringify(then16));
   }
