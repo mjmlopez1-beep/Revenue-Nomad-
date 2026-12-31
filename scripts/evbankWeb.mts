@@ -75,6 +75,16 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
     const text = async (p: any, sel: string) => ((await p.locator(sel).first().innerText()) as string).replace(/\s+/g, " ").trim();
     const n = async (p: any, sel: string) => Number(await text(p, sel));
     /** Nothing wider than the page, no words cut, big taps on a phone, no long dash. */
+    // Owner: "Make sure any pop ups are centered on screen". The whole screen, side menu included.
+    const middle = async (p: any, name: string) => {
+      if (ph) return;
+      await p.waitForTimeout(400);
+      const r = await p.evaluate(() => {
+        const b = document.querySelector(".evb-pan")!.getBoundingClientRect();
+        return { left: b.left, right: innerWidth - b.right, top: b.top, bottom: innerHeight - b.bottom };
+      });
+      check(T(`${name} is in the middle of the screen`), Math.abs(r.left - r.right) <= 1 && Math.abs(r.top - r.bottom) <= 1 && r.top >= 0, r);
+    };
     const fits = async (p: any, name: string) => {
       const bad = await p.evaluate((phone: boolean) => {
         const seen = (e: Element) => (e as HTMLElement).getClientRects().length > 0;
@@ -148,6 +158,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       const note = await p.evaluate(() => [...document.querySelectorAll<HTMLTextAreaElement>("[data-share-note] textarea")].map((x) => x.value).join("\n"));
       check(T("the note has no day, no date and no long dash"), !/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\u2014|\{link\}/.test(note) && /Do you have 20 minutes this week\?/.test(note), note);
       await fits(p, "share");
+      await middle(p, "the Share panel");
       await shot(p, "d-share", false);
       if (SHOTS && ph) {
         await p.locator("[data-share-web]").scrollIntoViewIfNeeded();
@@ -177,6 +188,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await mail.close();
       await p.locator("[data-fit]").nth(2).click();
       check(T("a company with nobody on file still gets the note to copy"), !(await p.locator("[data-gmail]").count()) && (await p.locator("[data-copy-note]").count()) === 1 && /^Hi,/.test(await p.locator("[data-share-note] textarea").first().inputValue()), await p.locator("[data-share-note] textarea").first().inputValue());
+      await middle(p, "the panel for somebody with no email");
       await shot(p, "d-share-no-email", false);
       await p.locator("#evb-who").fill("LinkedIn post");
       check(T("a post is taken as many people, and the member can change it"), (await text(p, ".evb-seg [aria-checked=true]")) === "Many people");
@@ -184,6 +196,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await p.waitForSelector("[data-link-made=many]");
       const many = (kept().caseShare[EID.SENT] as any[]).find((l) => l.many);
       check(T("its link is its own kind and names nobody"), !!many && many.to.name === "LinkedIn post" && !/linkedin/i.test(await p.locator("#evb-url").inputValue()), many);
+      await middle(p, "the panel once a link is made");
       await shot(p, "d-share-made", false);
       await p.keyboard.press("Escape");
       await p.waitForSelector("[data-evb-share]", { state: "detached" });
@@ -215,6 +228,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await p.locator("[data-share]").first().click();
       await p.waitForSelector("[data-share-link]");
       check(T("Free: the link is asked for on Pro, the note and the PDF work"), (await p.locator("[data-link-plans]").count()) === 1 && (await p.locator("[data-share-pdf]").count()) === (await p.locator("[data-share-send]").count()));
+      await middle(p, "the panel on Free");
       await shot(p, "f-free-share", false);
       await p.context().close();
 
