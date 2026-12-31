@@ -44,7 +44,7 @@ import { parseRate } from "./rates";
 import { companyKey } from "./scan/clean";
 import { goingNow } from "./seatNow";
 import { seatTitle } from "./seatTitle";
-import { isOwner, loadSeed, loadState, memberByToken, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
+import { getsOwners, loadSeed, loadState, memberByToken, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 
 /** How long a tap can be taken back, and how many are kept for it. */
 const UNDO_MS = 10 * 60_000;
@@ -487,7 +487,7 @@ export async function moneyTick(nowMs: number): Promise<number> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const logs = s.pipeline ?? {};
   // By the rules each member's own pages have (lib/ownerFirst.ts).
-  const late = (id: string, e: P.PipelineEntry) => byTheirRules(id, isOwner(T.memberIndex(seed, s).byId.get(id) ?? null), () => lateUndo(e, nowMs));
+  const late = (id: string, e: P.PipelineEntry) => byTheirRules(id, getsOwners(seed, s, T.memberIndex(seed, s).byId.get(id) ?? null), () => lateUndo(e, nowMs));
   const books = Object.keys(s.money ?? {}).filter((id) => stale(s.money![id], logs[id]?.entries ?? [], nowMs));
   const deals = Object.keys(logs).filter((id) => logs[id]?.entries?.some((e) => late(id, e)));
   const named = staleNamed(s, nowMs);
