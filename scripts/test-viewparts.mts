@@ -828,7 +828,7 @@ check("a member joining under a seat holder's name: the seat stays as it was on 
   {
     const src = readFileSync(new URL("../lib/table.ts", import.meta.url), "utf8");
     const keys = t.choiceKeys();
-    check("the choices that keep everyone's tables are the ones looked at", keys.length === 17 && keys.includes("radarEmail") && keys.includes("digestOff") && !keys.includes("nameHidden") && !keys.includes("fractionals") && !keys.includes("function"), keys);
+    check("the choices that keep everyone's tables are the ones looked at", keys.length === 18 && keys.includes("evBegun") && keys.includes("radarEmail") && keys.includes("digestOff") && !keys.includes("nameHidden") && !keys.includes("fractionals") && !keys.includes("function"), keys);
     check("and a save that changes only those is told apart from any other", src.includes('k === "profiles" && ownChoices(a, b, EITHER_CHOICE)'));
   }
 
