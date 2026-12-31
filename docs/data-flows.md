@@ -29,7 +29,7 @@ The same content as the public page at `/data` (`app/data/DataFlows.tsx`), with 
   - Gmail is read with `format=metadata` and only the From, To, Cc, Date and bulk-mail headers (List-Unsubscribe, List-Id, Precedence, Auto-Submitted), under the `gmail.metadata` scope, which cannot read bodies (`lib/google/api.ts` `HEADERS`, `lib/google/config.ts` `SCOPE_GMAIL`).
   - Contacts: names, email addresses, organization and job title only (`personFields` / `readMask` in `contacts`).
 - **To confirm:** Google's OAuth verification status for the scopes in `MAIN_SCOPES` and `gmail.metadata` (Gmail is offered only to listed testers today, `RN_GOOGLE_GMAIL_TESTERS`), and whether a Limited Use disclosure is also needed in a privacy policy on revenuenomad.com.
-- The Privacy Policy (`/privacy`, `app/privacy/Privacy.tsx`) and Terms of Service (`/terms`, `app/terms/Terms.tsx`) sit beside this page. The Google verification kit, with what the owner still has to confirm for them, is `docs/google-verification.md`.
+- The Privacy Policy (`/privacy`, `app/privacy/Privacy.tsx`) and Terms of Service (`/terms`, `app/terms/Terms.tsx`) sit beside this page. The Google verification kit is `docs/google-verification.md`.
 
 ## 3. What each outside service receives, and why
 

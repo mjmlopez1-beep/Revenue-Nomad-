@@ -69,6 +69,11 @@ export function stillShares(s: Has): (owner: string, src: readonly ShareSource[]
  * (namesLive). A Google connected while they don't is not covered: if names pass later, it stays out until the member says so.
  */
 export const googleLine = (s: Has, id: string): boolean => namesLive() && saysNames(s, id) && shareOf(s.pods, id).google;
+/**
+ * That line is true for them, and still they said no before: to a pod they are in ("Just show how many", or nothing at all), or to showing
+ * the Google they have connected now. The pop-up's switch starts off. Their one switch off, or Google off as a source, and there is no line at all.
+ */
+export const googleNo = (s: Has, id: string): boolean => !googleCovered(s, id) || podsOf(s.pods, id).some((p) => p.members.some((m) => m.id === id && (m.share === false || m.named === false)));
 
 const bump = (d: Has, id: string) => podsOf(d.pods, id).forEach((p) => void p.version++);
 /** Keep their yes and the Google accounts connected now, in a draft state (inside T.mutate). A member covered by 1.8 stays so. */

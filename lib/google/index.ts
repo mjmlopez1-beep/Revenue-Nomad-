@@ -14,7 +14,7 @@ import { noOf, Room } from "../room";
 import { timed, timedSteps } from "../slow";
 import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { coverGoogle, googleLine } from "../policy/agree";
+import { coverGoogle, googleLine, googleNo } from "../policy/agree";
 import { forgetNames } from "../policy/names";
 import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, stateUnder, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { Handoffs } from "../db/claims";
@@ -1289,7 +1289,7 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     gmail: linkView(n?.gmail),
     gmailOffered: !!n?.google && gmailTester(w.m.email, n.google.email),
     gmailOwnClient: gmailOwnClient(),
-    ...(googleLine(w.s, w.m.id) ? { podLine: true as const } : {}),
+    ...(googleLine(w.s, w.m.id) ? { podLine: true as const, ...(googleNo(w.s, w.m.id) ? { podNo: true as const } : {}) } : {}),
     claude: n?.claude ? { at: n.claude.at, companies: Object.keys(n.claude.companies).length } : null,
     claudeLeft: Math.max(0, CLAUDE_SAVES_DAILY - savesToday(n, nowMs)),
     syncing: syncing.has(w.m.id),
