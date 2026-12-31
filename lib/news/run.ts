@@ -158,7 +158,7 @@ export async function newsOne(t: NewsTarget, o: NewsOpts = {}): Promise<NewsOutc
     if (known.has(mark) || res.seen.includes(mark)) continue;
     if (!headlineEvent(x.title, pattern, t.home)) {
       // A menu's own words ("Product", "About us") are no headline.
-      if (urls.has(x.url) && x.title.split(" ").length > 3 && passed++ < NEWS_PASSED_MAX) res.rows.push({ site: t.domain, title: x.title, why: "the headline is no event", at: now });
+      if (urls.has(x.url) && x.title.split(" ").length > 3 && passed++ < NEWS_PASSED_MAX) res.rows.push({ site: t.domain, why: "the headline is no event", at: now });
       continue;
     }
     const p = await get(x.url);
@@ -168,7 +168,8 @@ export async function newsOne(t: NewsTarget, o: NewsOpts = {}): Promise<NewsOutc
     const got = releaseEvent({ html: p.html, url: p.url, title: x.title, names: [t.name], home: t.home, now });
     if (got.ok) res.events.push(got.event);
     else res.dropped.push(got.why);
-    res.rows.push({ site: t.domain, title: x.title, ...(got.ok ? { on: got.event.on, k: got.event.k, ...(got.event.signed ? { signed: true as const } : {}) } : { why: got.why }), at: now });
+    // The words are kept only where they tell an event: any other headline may name a person.
+    res.rows.push({ site: t.domain, ...(got.ok ? { title: x.title, on: got.event.on, k: got.event.k, ...(got.event.signed ? { signed: true as const } : {}) } : { why: got.why }), at: now });
   }
   if (!res.rows.length) res.rows.push({ site: t.domain, why: "no headlines on its news page", at: now });
   return res;

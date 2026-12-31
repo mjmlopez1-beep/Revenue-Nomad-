@@ -194,6 +194,13 @@ site["one.example"] = {
   "/news/c": release(A, "Alderbrook Labs Expands Into Germany", "Alderbrook Labs is expanding into Germany."),
 };
 site["norobots.example"] = { "/": homepage("Birchwell Software"), "/robots.txt": "User-agent: *\nDisallow: /newsroom", "/newsroom": listing([["/news/a", "Birchwell Software Expands Into Germany"]]) };
+site["people.example"] = {
+  "/": homepage("Harborline Data"),
+  "/newsroom": listing([["/news/h", "Harborline Data Names Renee Oduya as Chief Revenue Officer"], ["/news/q", "Harborline Data Acquires Juniper Field, Says Marcus Bell"], ["/news/y", "Harborline Data Expands Into Germany"]]),
+  // The headline sounds like an event and the release has no day: opened, and dropped.
+  "/news/q": `<html><body>${nav}<main><h1>Harborline Data Acquires Juniper Field, Says Marcus Bell</h1><p>${FILL}</p></main></body></html>`,
+  "/news/y": release("Harborline Data", "Harborline Data Expands Into Germany", "Harborline Data is expanding into Germany."),
+};
 site["none.example"] = { "/": homepage("Coppervale Health", "") };
 site["many.example"] = {
   "/": homepage("Dunmere Freight"),
@@ -223,6 +230,8 @@ const opts = { fetch: fo, delayMs: 0 };
   check("robots.txt keeps it out of the news page: nothing read, and never asked for", r.s === "robots" && !r.events.length && !asked.includes("norobots.example/newsroom"), r);
   eq("no news page: says so", [(await t("none.example", "Coppervale Health")).s], ["none"]);
   eq("four releases at most at one company", (await t("many.example", "Dunmere Freight")).opened, NT.NEWS_OPEN_MAX);
+  const who = await t("people.example", "Harborline Data");
+  check("a headline that is no event leaves the site and the reason, never its words: they may name a person", who.rows.length === 3 && who.rows.filter((x) => x.k).length === 1 && who.rows.every((x) => (x.k ? x.title === "Harborline Data Expands Into Germany" : x.site === "people.example" && !!x.why && x.title === undefined)) && !/Renee|Oduya|Marcus|Bell/.test(JSON.stringify(who)), who.rows);
   const down = await t("gone.example", "Kestrel Bio");
   check("a site with no page is no news page, not an error", down.s === "none" && down.rows.length === 1, down);
 }

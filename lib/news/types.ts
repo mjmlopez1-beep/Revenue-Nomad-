@@ -80,7 +80,7 @@ export interface NewsRun {
 /** One line of the dry run's list: a release read, a headline passed over, or a company with no news page. */
 export interface DryRow {
   site: string;
-  /** The headline as the page has it. */
+  /** The headline as the page has it, only where it told an event: any other may name a person. */
   title?: string;
   on?: string;
   k?: NewsKind;
