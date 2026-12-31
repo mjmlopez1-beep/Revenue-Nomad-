@@ -12,7 +12,8 @@
  *  2. The windows themselves: each is opened the way a person opens it (Pro, Free, a buyer's proposal and signing pages,
  *     set-up; the owner's admin has none of its own), and measured at 1440 by 900, 2000 by 1125 and 1440 by 600, with 2400 px more in it, and back.
  *  3. The ones a made-up member can't open: their own classes on the built style sheets, measured the same way.
- *  Not pop-ups, and not measured: menus, suggestion lists, tips, toasts, the bell's list. Side panels are on the list as such.
+ *  Not pop-ups, and not measured: menus, suggestion lists, tips, toasts, the bell's list. The side panels stay on the side, each
+ *  named below (SIDE_ON_PURPOSE): a new window is in the middle, or it is named there.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
@@ -46,6 +47,7 @@ const CODE: [string, string, Kind][] = [
   ["app/post/Messages.tsx", "phone ?", "phone"],
   ["app/post/PersonBubble.tsx", "Anchored", "menu"],
   ["app/post/TradingPost.tsx", "tp-side-overlay", "side"],
+  ["app/post/ui3/companies/Page.tsx", "cg3-pop", "menu"],
   ["app/post/contracts/SendSheet.tsx", "c2-scrim", "pop"],
   ["app/post/evidence/CaseTile.tsx", "ev-confirm", "menu"],
   ["app/post/fractionals/FractionalsPage.tsx", "fy-sheet", "phone"],
@@ -111,6 +113,31 @@ const CODE: [string, string, Kind][] = [
   ["app/sign/Client3.tsx", "c3-sheet", "pop"],
   ["app/sign/DocSign2.tsx", "s2-sheet", "pop"],
 ];
+/**
+ * The side panels, each on the side on purpose (owner, Dec 31, 2026: "The pop ups that are purposely on the side stay on the side").
+ * A new window is in the middle of the screen, or it is named here: the word on its dialog's line and what it is.
+ */
+const SIDE_ON_PURPOSE: Record<string, string> = {
+  "pn-side": "a deal, from Home or Pipeline",
+  "pl3-side": "Add a deal, and a deal in the older look",
+  "cx3-panel": "Fractionals: All filters, and a pod's panels",
+  "cm3-side": "Fractionals: a person's card, and Your card",
+  'className="pc u3"': "a person's small card, beside its button",
+  "ps-panel": "a proposal: Share",
+  "w-drawer": "Evidence Bank: a case, its page, sharing it, a buyer, asking for a quote",
+  "ms2-dt-over": "older Messages: who you are writing to, in a narrow window",
+  "tp-side-overlay": "the full table's filters, in a narrow window",
+  "fr-drawer": "the older Fractionals: a person",
+  'role="dialog"': "the older company record",
+};
+/** The panels above are shared parts: who uses each, and how many times. A new use is a new side panel, so it is named here first. */
+const SIDE_PARTS: [part: string, from: string, used: Record<string, number>][] = [
+  ["SidePage", "app/post/ui3/work/pipeline/new/kit", { "app/post/ui3/work/pipeline/new/Pipe2.tsx": 1 }],
+  ["Panel", "app/post/ui3/work/community/new/pieces3", { "app/post/ui3/work/community/new/Filters3.tsx": 1, "app/post/ui3/work/community/new/PodBoard3.tsx": 3 }],
+  ["Side", "app/post/ui3/work/community/pieces", { "app/post/ui3/work/community/FractionalsView.tsx": 2 }],
+  ["PopCard", "app/post/ui3/PersonCard", { "app/post/ui3/CompanyPeople.tsx": 1 }],
+  ["Drawer", "app/post/ui3/work/parts", { "app/post/ui3/work/evidence/CheckCards.tsx": 1, "app/post/ui3/work/evidence/EvidencePage.tsx": 1, "app/post/ui3/work/evidence/share/ShareSheet.tsx": 2, "app/post/ui3/work/evidence/share/BuyerSheet.tsx": 3, "app/post/ui3/work/evidence/wins/CasePageSheet.tsx": 1 }],
+];
 console.log("1. Every dialog in the code is on the list");
 {
   const files = (dir: string): string[] => readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`) : /\.tsx$/.test(e.name) ? [`${dir}/${e.name}`] : []));
@@ -126,6 +153,18 @@ console.log("1. Every dialog in the code is on the list");
   check("each one is known: a pop-up, a side panel, a menu, a phone's sheet or a whole screen", !strange.length, strange);
   const gone = CODE.filter((_, k) => !used.has(k)).map(([f, w]) => `${f} ${w}`);
   check("and nothing on the list is gone from the code", !gone.length, gone);
+  const unnamed = CODE.filter(([, w, kind]) => kind === "side" && !SIDE_ON_PURPOSE[w]).map(([f, w]) => `${f} ${w}`);
+  check("each side panel is on the side on purpose, and named", !unnamed.length, unnamed);
+  const uses: string[] = [];
+  for (const f of files("app")) {
+    const text = readFileSync(path.join(ROOT, f), "utf8");
+    for (const [part, from, used] of SIDE_PARTS) {
+      const brought = [...text.matchAll(/import\s+\{([^}]*)\}\s+from\s+"([^"]+)"/g)].some(([, names, at]) => new RegExp(`\\b${part}\\b`).test(names) && (at.startsWith("@/") ? at.slice(2) : path.join(path.dirname(f), at)) === from);
+      const n = brought ? (text.match(new RegExp(`<${part}\\b`, "g")) ?? []).length : 0;
+      if (n !== (used[f] ?? 0)) uses.push(`${f}: ${n} of ${part}, ${used[f] ?? 0} on the list`);
+    }
+  }
+  check("and nothing else opens at the side: every use of a side panel's part is on the list", !uses.length, uses);
 }
 
 const pw = findPlaywright();
@@ -144,7 +183,7 @@ if (SHOT) mkdirSync(SHOT, { recursive: true });
 
 /** A press: [classes of the button, or "" for any, the start of its words with every number as #]. */
 type Press = [string, string];
-interface Way { name: string; who: keyof typeof TOK; at: string; press: Press[]; side?: true; /** Escape does not close this one: only its own Cancel does. */ stays?: true }
+interface Way { name: string; who: keyof typeof TOK; at: string; press: Press[]; side?: true; }
 const PRESS = (cls: string, words: string, inside: boolean) => `(() => {
   const shown = (e) => { const s = getComputedStyle(e); return e.getClientRects().length > 0 && s.visibility !== "hidden" && !e.disabled; };
   const tops = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].filter(shown);
@@ -269,7 +308,7 @@ async function walk(r: App, ways: Way[]): Promise<void> {
       }
       const s = await top(p, was, w.side);
       await told(w.name, p, s, "opened", w.side);
-      if (!s || w.side || w.stays) continue;
+      if (!s || w.side) continue;
       await p.keyboard.press("Escape");
       const shut = await r.until(async () => !(await p.evaluate(`!!document.querySelector('[data-pop="${s.mark}"]')`)), 3000);
       check(`${w.name}: Escape closes it`, shut);
@@ -301,7 +340,7 @@ const PRO: Way[] = [
   { name: "Side panel: Add a deal", who: "LONG", at: "/?p=pipeline", press: [["bi-btn", "+ Add a deal"]], side: true },
   { name: "Messages: New message", who: "LONG", at: "/?p=messages", press: [["m2-btn", "New message"]] },
   { name: "Messages: Find", who: "LONG", at: "/?p=messages", press: [["", "Find Ctrl K"]] },
-  { name: "Proposals: Blank page", who: "LONG", at: "/?p=proposals", press: [["m-btn-primary", "Create new"], ["", "Blank page"]], stays: true },
+  { name: "Proposals: Blank page", who: "LONG", at: "/?p=proposals", press: [["m-btn-primary", "Create new"], ["", "Blank page"]] },
   { name: "A workflow's steps", who: "LONG", at: "/?p=workflows", press: [["m-btn-ghost", "Preview every step of"]] },
   { name: "Invite a fractional", who: "LONG", at: "/?p=fractionals", press: [["bi-btn", "Invite a fractional"]] },
   { name: "Side panel: All filters", who: "LONG", at: "/?p=fractionals", press: [["cx3-ch", "All filters"]], side: true },
@@ -340,6 +379,33 @@ console.log("\n2. Each window, opened the way a person opens it");
     await f().catch((e) => (rows.push({ name, how: "opened", why: [String(e).split("\n")[0].slice(0, 160)] }), check(`${name}: it opens`, false, String(e).slice(0, 400))));
   };
   await walk(r, PRO);
+
+  await tried("Proposals: what was typed", async () => {
+    const p = await pageOf(r, "LONG", "/?p=proposals");
+    const open = async () => (await press(p, ["m-btn-primary", "Create new"], false), await press(p, ["", "Blank page"], true));
+    const typed = () => p.evaluate(`[...document.querySelectorAll(".ps-modal .p3-input")].map((e) => e.value).join(" | ")`);
+    const shown = () => p.evaluate(`!!document.querySelector(".ps-modal")`);
+    await open();
+    await p.locator(".ps-modal .pb-site input").fill("alderbrooklabs.example");
+    await p.locator("#pb-co").fill("Alderbrook Labs");
+    const was = await typed();
+    await p.keyboard.press("Escape");
+    check("Proposals: Blank page: Escape from a field closes it", await r.until(async () => !(await shown()), 3000));
+    check("  and the focus is back on Create new", await r.until(async () => (await p.evaluate(`document.activeElement?.textContent || ""`)).startsWith("Create new"), 3000));
+    await open();
+    check("  and what was typed is still there, as after Cancel", was === "Alderbrook Labs | alderbrooklabs.example" && (await typed()) === was, [was, await typed()]);
+    await press(p, ["ps-btn", "Cancel"], true);
+    await open();
+    check("  the same after Cancel", (await typed()) === was);
+    // The deals it suggests close first, then the window.
+    await p.locator("#pb-co").fill("");
+    await p.locator(".pb-deals").waitFor();
+    await p.keyboard.press("Escape");
+    check("  with its suggestions open, Escape closes those first", await r.until(async () => !(await p.evaluate(`!!document.querySelector(".pb-deals")`)), 3000) && (await shown()));
+    await p.keyboard.press("Escape");
+    check("  and then the window", await r.until(async () => !(await shown()), 3000));
+    await p.context().close();
+  });
 
   await tried("Sign in", async () => {
     const p = await pageOf(r, null, "/");

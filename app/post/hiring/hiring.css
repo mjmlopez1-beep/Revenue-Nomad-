@@ -264,6 +264,48 @@ body:has(.hn2-dscrim) .tp-sheet-wrap { z-index: 115; }
   font-weight: 700;
   margin-bottom: 6px;
 }
+/* Each choice in a row of its own: its mark, its words, and what it costs. */
+.hn-when,
+.hn-chan,
+.hn-other {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-size: var(--m-fs-14);
+  color: var(--ink);
+}
+.hn-chan {
+  cursor: pointer;
+  border-color: var(--line-strong);
+}
+.hn-chan.on {
+  border: 2px solid var(--pine);
+}
+.hn-chan.on .hn-dot {
+  border: 5px solid var(--pine);
+}
+.hn-switch {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  color: var(--body-ink);
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  cursor: pointer;
+}
+.hn-switch.on {
+  border-color: #b9c7bf;
+  background: #e7ede8;
+  color: var(--pine);
+}
 .hn-dot {
   width: 16px;
   height: 16px;
