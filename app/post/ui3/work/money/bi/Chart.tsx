@@ -10,7 +10,7 @@
  * and opens the month beside the chart. The black marker says what to add to the proposals (lib/moneyAim.ts toAdd), and by when.
  */
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CLOSE_SAY, addWords, shortOf, totalsOf, type toAdd } from "@/lib/moneyAim";
+import { CLOSE_SAY, addWords, onlySigned, shortOf, totalsOf, type toAdd } from "@/lib/moneyAim";
 import type { MoneyPage, RowView } from "@/lib/moneyTypes";
 import { usd } from "../chart";
 
@@ -32,6 +32,8 @@ interface Run {
   a: number;
   z: number;
   cents: number;
+  /** Of the gap: there is none only if a proposal signs. */
+  maybe?: boolean;
 }
 interface Block extends Run {
   tone: Tone | "all";
@@ -66,13 +68,13 @@ function runs(list: readonly number[]): Run[] {
   return out;
 }
 /** The same over all twelve months, those with nothing too: a total says $0. Months with no amount at all (no goal yet) are left out. */
-function stretches(list: readonly (number | null)[]): Run[] {
+function stretches(list: readonly (number | null)[], maybe: readonly boolean[] = []): Run[] {
   const out: Run[] = [];
   list.forEach((cents, i) => {
     const had = out[out.length - 1];
     if (cents === null) return;
-    if (had && had.z === i && !had.cents === !cents && near(had.cents, cents)) had.z = i + 1;
-    else out.push({ a: i, z: i + 1, cents });
+    if (had && had.z === i && !had.cents === !cents && !!had.maybe === !!maybe[i] && near(had.cents, cents)) had.z = i + 1;
+    else out.push({ a: i, z: i + 1, cents, ...(maybe[i] ? { maybe: true } : {}) });
   });
   return out;
 }
@@ -124,7 +126,7 @@ export function monthWords(page: MoneyPage, i: number): string {
     `${m.name} ${m.year}: ${usd(m.best)} best case.`,
     part && `${part}.`,
     m.once || m.onceMaybe ? `${usd(m.once + m.onceMaybe)} once.` : "",
-    m.goal === null ? "" : by ? `${usd(by)} short of ${usd(m.goal)}.` : `Reaches ${usd(m.goal)}.`,
+    m.goal === null ? "" : by ? `${usd(by)} short of ${usd(m.goal)}.` : `Reaches ${usd(m.goal)}${onlySigned(m) ? " if they sign" : ""}.`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -132,6 +134,8 @@ export function monthWords(page: MoneyPage, i: number): string {
 
 /** A month at its goal or over it. */
 const GOAL_MET = "Goal reached";
+/** The same, but only if a proposal that is out is signed. */
+const GOAL_MAYBE = "No gap if they sign";
 const ROW = 34, PHONE_ROW = 50, BAR = 25;
 
 export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, nameGo, onGoal, drafts }: { page: MoneyPage; /** Opens the goal, where the page asks for one. */ onGoal?: () => void; /** The clients still to be kept (lib/gdrive/found.ts draftsPage). */ drafts?: MoneyPage | null; /** What the marker says. */ add?: ReturnType<typeof toAdd>; goal?: boolean; sel?: string | null; onMonth?: (month: string) => void; /** The marker was tapped. */ onAdd?: () => void; /** What a tap on a name does: its company's page. Null: the name is plain text. */ nameGo?: (r: RowView) => (() => void) | null }) {
@@ -171,7 +175,7 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
   };
   const [clients, deals, waits] = [some("client"), some("deal"), some("draft")];
   const totals = totalsOf(page);
-  const [committed, best, gaps] = [stretches(totals.committed), stretches(totals.best), goals ? stretches(totals.gap) : []];
+  const [committed, best, gaps] = [stretches(totals.committed), stretches(totals.best), goals ? stretches(totals.gap, totals.maybe) : []];
   const short = gaps.filter((g) => g.cents > 0);
   /** With no goal the line asks for one. */
   const asks = goal && !goals && !!onGoal;
@@ -292,15 +296,16 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
     );
   };
   const pill = (g: Run, k: number) => {
+    const met = g.maybe ? GOAL_MAYBE : GOAL_MET;
     const top = barY(gapY!);
     const [x, gw] = [X(g.a) + 2, X(g.z) - X(g.a) - 4];
     if (!g.cents)
       return (
         <g key={k}>
-          <rect x={x} y={top - 1} width={gw} height={BAR + 3} rx="7" fill={FILL.stay} />
-          {!small && wide(GOAL_MET, 14.6) + 18 <= gw && (
-            <text x={x + 12} y={top + 18} fontSize="14" fontWeight="700" fill={ON.stay}>
-              {GOAL_MET}
+          <rect x={x} y={top - 1} width={gw} height={BAR + 3} rx="7" fill={g.maybe ? FILL.sign : FILL.stay} />
+          {!small && wide(met, 14.6) + 18 <= gw && (
+            <text x={x + 12} y={top + 18} fontSize="14" fontWeight="700" fill={g.maybe ? ON.sign : ON.stay}>
+              {met}
             </text>
           )}
         </g>
@@ -377,7 +382,7 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
             )}
             {gapY !== null && (
               <g data-total="gap">
-                {label("Gap to goal", gapY, asks ? "" : short.length ? amount(gaps, " a month") : GOAL_MET, short.length ? BAD : INK)}
+                {label("Gap to goal", gapY, asks ? "" : short.length ? amount(gaps, " a month") : gaps.some((g) => g.maybe) ? GOAL_MAYBE : GOAL_MET, short.length ? BAD : INK)}
                 {gaps.map(pill)}
               </g>
             )}
@@ -484,7 +489,7 @@ export function BiChart({ page, add: ask, goal = true, sel, onMonth, onAdd, name
                 Gap<em>{usd(shortOf(tip))}</em>
               </span>
             )}
-            {goals && tip.goal !== null && !shortOf(tip) && <span>{GOAL_MET}</span>}
+            {goals && tip.goal !== null && !shortOf(tip) && <span>{onlySigned(tip) ? GOAL_MAYBE : GOAL_MET}</span>}
             {tip.once + tip.onceMaybe > 0 && (
               <span>
                 <i style={{ background: FILL.once }} />

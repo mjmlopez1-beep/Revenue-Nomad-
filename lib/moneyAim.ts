@@ -69,12 +69,17 @@ export function winTime(aim: Aim | null | undefined, deals: readonly Pick<Pipeli
 /** A month's best case under its goal, by how much. 0: it reaches it, or has no goal. */
 export const shortOf = (m: Pick<MoneyPage["months"][number], "goal" | "best">): number => (m.goal === null ? 0 : Math.max(0, m.goal - m.best));
 
-/** The gap the plan is about: the month it is measured in and how much it is a month. `more`: it grows later. `through`: the last short month, when no later one is. */
+/** The gap the plan is about: the month it is measured in and how much it is a month, and every short month there is. */
 interface Short {
   /** The month it is about: the first short one a client won now would pay in, else the last short one. */
   at: string;
   by: number;
-  more?: { from: string; by: number };
+  /** How many of the months ahead are short, and of how many. */
+  count: number;
+  of: number;
+  /** They all miss it by the same amount. */
+  even: boolean;
+  /** They are this month and the ones right after it, with none between them covered: the last of them. */
   through?: string;
 }
 /** `who`: the proposals, by name, that the months said to be covered count on. */
@@ -85,11 +90,11 @@ export type StartBy =
   /** Every month ahead reaches the goal in the best case. */
   | { k: "met"; through: string; who?: string[] }
   /** Only this month is short, and no client can be won in time for it: every month from the next one is covered. */
-  | { k: "ahead"; from: string; who?: string[] }
+  | ({ k: "ahead"; from: string } & Short)
   /** Short from this month on without a break, only months nearer than a client can be won by are short, or the day is today. */
   | ({ k: "now" } & Short)
-  /** `hole`: a month before that one is short too, too near to fill. `since`: the first month of the short stretch it is in, when that is not the month itself. */
-  | ({ k: "by"; day: string; hole: boolean; since?: string; who?: string[] } & Short);
+  /** `hole`: a month before that one is short too, too near to fill. */
+  | ({ k: "by"; day: string; hole: boolean; who?: string[] } & Short);
 /** The day to start on to win a client for `month`. */
 const winBy = (month: string, months: number): string => `${plusMonths(month, -months)}-01`;
 /** The first short month that can still be filled in time, less the time it takes to win a client. A shortage that is here already
@@ -100,29 +105,31 @@ export function startBy(page: Pick<MoneyPage, "today" | "empty" | "goal" | "mont
   const short = page.months.filter((m) => shortOf(m) > 0);
   /** Who has to sign for the months from `a` up to `z` to be covered as the headline says. */
   const onlyIf = (a: number, z: number): { who?: string[] } => {
-    const on = page.months.map((_, i) => i).filter((i) => i >= a && i < z && !shortOf(page.months[i]) && shortOf({ ...page.months[i], best: page.months[i].best - page.months[i].pipeline }) > 0);
+    const on = page.months.map((_, i) => i).filter((i) => i >= a && i < z && onlySigned(page.months[i]));
     const who = [...new Set((page.rows ?? []).filter((r) => on.some((i) => signsIn(r, i) > 0)).map((r) => r.face.short))];
     return who.length ? { who } : {};
   };
   const end = page.months[page.months.length - 1];
   if (!short.length) return { k: "met", through: end.month, ...onlyIf(0, page.months.length) };
-  if (short.length === 1 && short[0] === page.months[0]) return { k: "ahead", from: page.months[1].month, ...onlyIf(1, page.months.length) };
   const dayOf = (month: string) => winBy(month, months);
   // A client won from today on pays from this month on.
   const m = short.find((x) => dayOf(x.month) >= page.today) ?? null;
   const at = m ?? short[short.length - 1];
   const by = shortOf(at);
-  const later = short.filter((x) => x.month > at.month && shortOf(x) - by > 100);
-  const most = Math.max(0, ...later.map(shortOf));
-  const last = short[short.length - 1];
-  const gap: Short = { at: at.month, by, ...(later.length ? { more: { from: later.find((x) => shortOf(x) === most)!.month, by: most } } : last !== end ? { through: last.month } : {}) };
+  const gap: Short = {
+    at: at.month,
+    by,
+    count: short.length,
+    of: page.months.length,
+    even: short.every((x) => Math.abs(shortOf(x) - by) <= 100),
+    ...(short.every((x, i) => x === page.months[i]) ? { through: short[short.length - 1].month } : {}),
+  };
+  if (short.length === 1 && short[0] === page.months[0]) return { k: "ahead", from: page.months[1].month, ...gap };
   if (!m) return { k: "now", ...gap };
   const day = dayOf(m.month);
   const before = page.months.slice(0, page.months.indexOf(m));
   if (day === page.today || before.every((x) => shortOf(x) > 0)) return { k: "now", ...gap };
-  let since = before.length;
-  while (since > 0 && Math.abs(shortOf(page.months[since - 1]) - by) <= 100) since--;
-  return { k: "by", day, hole: before.some((x) => shortOf(x) > 0), ...(since < before.length ? { since: page.months[since].month } : {}), ...onlyIf(0, before.length), ...gap };
+  return { k: "by", day, hole: before.some((x) => shortOf(x) > 0), ...onlyIf(0, before.length), ...gap };
 }
 
 /* ---------- what to add to the proposals ---------- */
@@ -169,15 +176,25 @@ export function addWords(a: { cents: number; day: string | null }, today: string
 export const dayFull = (day: string, today: string): string => `${monthLong(day.slice(0, 7), today)} ${Number(day.slice(8, 10))}`;
 /** " if Larkfield signs". A month that only a proposal covers is never said to be covered without it. */
 const ifSign = (who: string[] | undefined): string => (!who ? "" : who.length === 1 ? ` if ${who[0]} signs` : " if your proposals sign");
+/**
+ * Which months are short, in one sentence that never skips one (owner, Dec 31, 2026): a gap in August is not "from August" while this
+ * month is short too.
+ */
+function shortHead(s: Short, today: string): string {
+  const by = dollarsOf(s.by);
+  if (s.count === 1) return `You're ${by} short of your goal in ${monthLong(s.at, today)}.`;
+  if (s.count === s.of) return s.even ? `You're ${by} a month short of your goal.` : "You're short of your goal every month.";
+  if (s.even && s.through) return `You're ${by} a month short of your goal through ${monthLong(s.through, today)}.`;
+  return `You're short of your goal in ${s.count} of the next ${s.of} months.`;
+}
 /** Money's one headline: the fact. What to do about it is on the chart (addWords). */
 export function aimHead(s: StartBy, today: string): string {
   switch (s.k) {
     case "by":
-      return s.hole ? `You're ${dollarsOf(s.by)} a month short of your goal from ${monthLong(s.since ?? s.at, today)}.` : `You're covered until ${monthLong(s.at, today)}${ifSign(s.who)}.`;
+      return s.hole || s.count === 1 ? shortHead(s, today) : `You're covered until ${monthLong(s.at, today)}${ifSign(s.who)}.`;
     case "now":
-      return `You're ${dollarsOf(s.by)} a month short of your goal${!s.more && s.through ? ` through ${monthLong(s.through, today)}` : ""}.`;
     case "ahead":
-      return `You hit your goal from ${monthLong(s.from, today)}${ifSign(s.who)}.`;
+      return shortHead(s, today);
     case "met":
       return `You hit your goal through ${monthLong(s.through, today)}${ifSign(s.who)}.`;
     case "goal":
@@ -189,15 +206,19 @@ export function aimHead(s: StartBy, today: string): string {
 
 /* ---------- the three totals under the chart ---------- */
 
+/** At its goal only if a proposal that is out is signed: never said as reached (owner, Dec 31, 2026). */
+export const onlySigned = (m: Parameters<typeof shortOf>[0] & { pipeline: number }): boolean => m.goal !== null && !shortOf(m) && shortOf({ ...m, best: m.best - m.pipeline }) > 0;
+
 /**
  * Committed, Best case and the gap to the goal, month by month: the lines at the foot of the chart (owner, Dec 31, 2026). Each one's
  * twelve months add up to its number above the chart (aimNumbers), to the cent: both are these same months. The gap is by shortOf, so a
  * month over the goal is 0 and never pays for a short one. Null: no goal that month.
  */
-export const totalsOf = (page: Pick<MoneyPage, "months">): { committed: number[]; best: number[]; gap: (number | null)[] } => ({
+export const totalsOf = (page: Pick<MoneyPage, "months">): { committed: number[]; best: number[]; gap: (number | null)[]; /** The months with no gap only if a proposal signs. */ maybe: boolean[] } => ({
   committed: page.months.map((m) => m.committed),
   best: page.months.map((m) => m.best),
   gap: page.months.map((m) => (m.goal === null ? null : shortOf(m))),
+  maybe: page.months.map(onlySigned),
 });
 
 /* ---------- the four numbers ---------- */
@@ -240,7 +261,7 @@ export function aimNumbers(page: Pick<MoneyPage, "months" | "sum" | "goal" | "ea
 /**
  * What changed in the twelve months between two pages, in one sentence: "$2,500 a month starting in January." for a new client or
  * proposal, "Adds $500 a month, starting this month." for a price that went up, "Adds $15,000 in March." for a project, "You lose
- * $1,000 a month, starting in June.". The first month it shows in, at its size there. Null: nothing did.
+ * $1,000 a month, starting in June.". What waits for a signature says "if they sign". The first month it shows in, at its size there. Null: nothing did.
  */
 export function addsWords(was: Pick<MoneyPage, "months" | "rows">, now: Pick<MoneyPage, "months" | "today" | "rows">): string | null {
   const before = new Map(was.months.map((m) => [m.month, m]));
@@ -250,12 +271,13 @@ export function addsWords(was: Pick<MoneyPage, "months" | "rows">, now: Pick<Mon
   const d = steady ?? once;
   if (!d) return null;
   const month = monthLong(d.month, now.today);
+  const signs = diff((m) => (steady ? m.pipeline : m.onceMaybe)).some((x) => x.month === d.month && x.by > 0 && x.by >= d.by - 100) ? " if they sign" : "";
   const sum = dollarsOf(Math.round(Math.abs(d.by) / 100) * 100);
-  if (!steady) return d.by > 0 ? `Adds ${sum} in ${month}.` : `You lose ${sum} in ${month}.`;
+  if (!steady) return d.by > 0 ? `Adds ${sum} in ${month}${signs}.` : `You lose ${sum} in ${month}.`;
   const when = `starting ${d.month === now.today.slice(0, 7) ? "this month" : `in ${month}`}`;
   if (d.by < 0) return `You lose ${sum} a month, ${when}.`;
   // All of what a new one pays, or the difference on one that was there.
-  return now.rows.length > was.rows.length ? `${sum} a month ${when}.` : `Adds ${sum} a month, ${when}.`;
+  return now.rows.length > was.rows.length ? `${sum} a month ${when}${signs}.` : `Adds ${sum} a month${signs}, ${when}.`;
 }
 
 /* ---------- what could change the plan ---------- */
