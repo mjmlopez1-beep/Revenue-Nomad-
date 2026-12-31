@@ -98,7 +98,7 @@ for (const kind of ["month", "year", "founding", "after a trial"] as const) {
   w.sub(w.next + 2000, w.after);
   const free = across(w, w.next - HOUR, w.next + 62 * MIN);
   check(`${kind}: the renewal after that one too`, !free.length, { freeFrom: free[0], freeTo: free.at(-1) });
-  check(`${kind}: no credits for the hour itself, they come with the payment`, (R.dueGrantRef(w.rec(), w.next + 30 * MIN) ?? "").startsWith("plan.in_1."), R.dueGrantRef(w.rec(), w.next + 30 * MIN));
+  check(`${kind}: no credits for the hour itself, they come with the payment`, R.dueGrantRef(w.rec(), w.next + 30 * MIN) === null, R.dueGrantRef(w.rec(), w.next + 30 * MIN));
 }
 
 console.log("\nIts limit");
