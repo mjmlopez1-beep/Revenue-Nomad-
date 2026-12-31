@@ -1,0 +1,309 @@
+/**
+ * What the owner saw on Dec 31, 2026, on case studies made before the two-page look, and what came of it (RN_CASES, RN_CASE_TALK).
+ *
+ *   npx tsx scripts/test-cases-look.mts        LOOK_PORT for the served part, SHOTS_DIR for pictures, LOOK_SKIP_SERVED=1 without it
+ *
+ *  1. A quarter, a month, a year or a week is when, never a number before and after.
+ *  2. A blank in brackets: not ready, on no link, PDF or card, and Merlin names the line.
+ *  3. The title under the member's name never says who else held the seat.
+ *  4. Short labels and their sentences are a list; every word is kept.
+ *  5. Approve it, with Undo; a link approves; an unfinished page can't be approved.
+ *  6. The member's own visit is noted and not counted; a private window is a reader.
+ *  7. The form behind Talk to them: kept as a lead, tied to its link and their deal, told once.
+ *  8. The admin-only count of what ran before its day.
+ * Nothing saved is rewritten by reading it. Every name here is made up.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { LABELS, OLD_CASES } from "./caseRig.mts";
+import { DAY, WEB, catchLog, check, count, findPlaywright, newDir, ownEnv, refused, say, shotsDir, startApp, tok, writeData } from "./pulseRig.mts";
+
+const VERA = "mem_vera";
+const V = tok("vera");
+const NOW = Date.now();
+const iso = (ms: number) => new Date(ms).toISOString();
+const id = (part: string) => OLD_CASES.find((c) => c.id.startsWith(`ec_${part}`))!.id;
+const DEAL = { id: "pe_copper", companyId: "c_copper", stage: "sent", channel: "email", to: { name: "Marcus Bell" }, source: "app", dates: { sent: iso(NOW - 3 * DAY) }, via: { sent: "hand" }, due: null, follow: 0, lastOut: iso(NOW - 3 * DAY), seen: {}, notes: [], log: [], createdAt: iso(NOW - 3 * DAY), updatedAt: iso(NOW - 3 * DAY) };
+const more = (who: string) => ({ evidence: { [who]: structuredClone(OLD_CASES) }, pipeline: { [who]: { entries: [structuredClone(DEAL)], intros: [] } } });
+const text = (x: unknown) => JSON.stringify(x);
+
+async function inProcess() {
+  const dir = newDir("cases-look");
+  writeData(dir, more(VERA));
+  ownEnv(dir);
+  Object.assign(process.env, { RN_CASES: "1", RN_CASE_TALK: "1" });
+  catchLog();
+  const T = await import("../lib/table");
+  const S = await import("../lib/cases/store");
+  const P = await import("../lib/cases/paper");
+  const CS = await import("../lib/caseShare/store");
+  const saved = () => (JSON.parse(fs.readFileSync(path.join(dir, "intel.json"), "utf8")) as { evidence: Record<string, unknown[]> }).evidence[VERA];
+  const me = { name: "Vera Tran", email: "vera.pulserig@example.com" };
+  const row = async (part: string) => (await S.listCases(V)).cases.find((c) => c.id === id(part))!;
+  const doc = async (part: string) => P.paperOf((await row(part)).c, { me, named: (await row(part)).c.clientNamed } as never);
+
+  say("\n1. When, and how much");
+  const one = await doc("one");
+  check("the headline is the change alone", /^Quarterly sales value up 33\.5%$/.test(one.head), one.head);
+  check("  its box: the change, and Q1 to Q3 2026 as the time", one.nums.length === 1 && /33\.5%/.test(text(one.nums[0])) && !one.nums[0].before && !/^Q[1-4]/.test(one.nums[0].after) && one.nums[0].when === "Q1 to Q3 2026", one.nums);
+  const dated = await doc("dated");
+  check("dated money: the big number is the value alone, the dates beside it", dated.nums[0].before === "$8.28M" && dated.nums[0].after === "$11.93M" && dated.nums[0].was === "in late June" && dated.nums[0].when === "by Nov 28, 2022", dated.nums[0]);
+  check("  “a $34.0M peak in late August” is $34.0M", dated.nums[1].before === "$12.1M" && dated.nums[1].after === "$34.0M", dated.nums[1]);
+  const D = await import("../lib/evidence/draft");
+  const F = P.paperOf;
+  for (const [t, want] of [
+    ["Revenue grew 40% from 2024 to 2025", ["", "", "2024 to 2025"]], ["Bookings up 20% from week 1 to week 6", ["", "", "week 1 to week 6"]], ["Pipeline up $2M from Jan 5 to Mar 30", ["", "", "Jan 5 to Mar 30"]], ["Leads doubled from H1 to H2 2025", ["", "", "H1 to H2 2025"]],
+    ["Closed $4.2M from March 2025 to Sept 2025", ["", "", "March 2025 to Sept 2025"]], ["Revenue went from $40K to $95K", ["$40K", "$95K", undefined]], ["Win rate went from 12% to 31%", ["12%", "31%", undefined]], ["Sales cycle went from 6 months to 3 weeks", ["6 months", "3 weeks", undefined]],
+    ["Revenue grew from $1.2M in 2023 to $2.4M in 2025", ["$1.2M", "$2.4M", "in 2025"]], ["Team from 2 reps to 9 reps in 6 months", ["2 reps", "9 reps", "in 6 months"]],
+  ] as const) {
+    const o = D.parseOutcomes(t).outcomes;
+    const n = F({ ...OLD_CASES[5], outcomes: o } as never, { me, named: true } as never).nums[0];
+    check(`  “${t}”`, n && text([n.before ?? "", n.change ? "" : n.after, n.when]) === text(want), n);
+  }
+  const none = await doc("none");
+  check("no number: the headline says what was done, not the title twice", /sales process/i.test(none.head) && !/^Fractional/.test(none.head), none.head);
+
+  say("\n2. A blank in brackets");
+  const b = await row("blank");
+  check("not ready, and Merlin names the line and its blank", b.at === "check" && b.blank?.part === "built" && b.blank.text === "[add your own part]", b);
+  check("  no link", !!(await refused(CS.createLink(V, { caseId: b.id, to: { name: "Marcus Bell" }, name: "Marcus Bell" }))));
+  check("  no PDF", !!(await refused(S.pdfOf(V, b.id))));
+  check("  not approved", !!(await refused(S.approveStudy(V, b.id, true))));
+  const { proofItem } = (await import("../lib/evidence/store")) as unknown as { proofItem?: unknown };
+  void proofItem;
+  const done = await S.saveStudy(V, { id: b.id, built: "Wrote the sales process. Hired the first rep. Ran the Tuesday deal review." });
+  check("  filled in: nothing is left to finish, and one tap makes it ready", !done.blank && (done.at === "ready" || (await S.readyStudy(V, b.id)).at === "ready"), done);
+
+  say("\n3. The title, and 4. the list");
+  check("who else held the seat is not on the page", one.role === "Placed the Fractional Sales Director" && !/Whitfield|held by/.test(text(one)), one.role);
+  const list = [...(one.list ?? []), ...(one.more ?? [])];
+  check("six labels on page one, the rest on page two, every word there", one.list?.length === 6 && one.more?.length === 2 && one.pages === 2 && list.map((x) => `${x.name}. ${x.detail}`).join(" ") === LABELS.join(" "), { list: one.list, more: one.more });
+  check("sentences stay sentences", !(await doc("none")).list?.length && !(await doc("long")).list?.length);
+  check("reading rewrites nothing", text(saved().filter((c) => (c as { id: string }).id !== b.id)) === text(OLD_CASES.filter((c) => c.id !== b.id)));
+
+  say("\n   What the member approves is what a buyer reads");
+  const buyer = async (part: string) => ((seed, s) => S.paperFor(seed, s, (seed.members.find((m) => m.id === VERA) ?? s.members.find((m) => m.id === VERA))!, s.evidence![VERA].find((c) => c.id === id(part))!))(await T.loadSeed(), await T.loadState());
+  const page1 = (d: Awaited<ReturnType<typeof doc>>) => text([d.head, d.role, d.nums, d.sit, d.built, d.list, d.quote]);
+  for (const c of OLD_CASES.filter((x) => x.id !== b.id)) {
+    const part = c.id.split("_")[1].replace(/0+\d*$/, "");
+    check(`  ${part}: the same page on both sides`, page1(await doc(part)) === page1(await buyer(part)), [(await doc(part)).head, (await buyer(part)).head]);
+  }
+  check("  a page with a number leads with it", /went from \$8\.28M to \$11\.93M$/.test(dated.head), dated.head);
+  const old = (more: object) => P.paperOf({ ...OLD_CASES[2], ...more } as never, { me, named: true } as never).head;
+  check("  with none, the title they gave it leads, and one that is only their role never does", old({ title: "A sales team with a plan" }) === "A sales team with a plan" && old({}) === "Wrote the sales process", [old({ title: "A sales team with a plan" }), old({})]);
+  await S.nameClient(V, id("dated"), true);
+  await S.readyStudy(V, id("dated"));
+  const kept = saved().find((c) => (c as { id: string }).id === id("dated")) as { title: string };
+  check("  read again and confirmed: the same page, and the title on file is theirs", (await doc("dated")).head === dated.head && (await buyer("dated")).head === dated.head && kept.title === "A sales team with a plan", [(await doc("dated")).head, kept.title]);
+
+  say("\n5. Approve it");
+  check("not approved until the member says so", !(await row("quiet")).approved);
+  check("  one tap, kept", (await S.approveStudy(V, id("quiet"), true)).approved && (await row("quiet")).approved);
+  check("  a change after it keeps it approved", (await S.saveStudy(V, { id: id("quiet"), role: "Fractional CRO", titled: true })).approved);
+  check("  Undo", !(await S.approveStudy(V, id("quiet"), false)).approved);
+  const link = await CS.createLink(V, { caseId: id("dated"), name: "Marcus Bell", email: "marcus@coppervale.example", company: "Coppervale Health" }, { origin: "https://post.example.com" });
+  check("  a link approves it", (await row("dated")).approved);
+
+  say("\n6. Whose visit counts");
+  const token = link.url!.split("/c/")[1];
+  const open = (o: { memberToken?: string; own?: string; cookie?: string }, at = NOW) => CS.recordBeacon({ token, events: [{ t: "open" }], cookie: null, memberToken: null, ua: WEB, ...o } as never, at);
+  const mine = await open({ memberToken: V });
+  const seen = (await CS.listLinks(V, id("dated"))).links[0];
+  check("the member's own visit: not counted, and the row knows", text(mine.body).includes('"own":true') && seen.opens === 0 && !!seen.ownAt, seen);
+  await open({ own: mine.own }, NOW + 1000);
+  check("  signed out in that browser: the same", (await CS.listLinks(V, id("dated"))).links[0].opens === 0);
+  await open({}, NOW + 2000);
+  const inbox = async () => (await T.loadState()).inbox?.[VERA] ?? [];
+  check("  a private window is a reader, and the bell says so at once", (await CS.listLinks(V, id("dated"))).links[0].opens === 1 && text(await inbox()).includes("Marcus Bell opened your case study"), await inbox());
+
+  say("\n7. Talk to Vera");
+  const page = await CS.casePage(token);
+  check("the page has Merlin's own form, with what the member typed", page.form?.name === "Marcus Bell" && page.form.email === "marcus@coppervale.example", page);
+  const { settleLead } = await import("../lib/proof/leads");
+  const no = () => false;
+  const send = (x: object, who: object = {}) => CS.takeTalk({ token, sent: { name: "Marcus Bell", email: "marcus.bell@gmail.com", note: "Can we talk this week?", web: "", t: page.form!.stamp, ...x } as never, memberToken: null, ...who }, no, no, NOW + 60_000);
+  const book = async () => (await T.loadState()).proof?.by[VERA];
+  check("their own try is kept nowhere", (await send({}, { memberToken: V })).is === "own" && (await send({}, { own: mine.own })).is === "own" && !(await book())?.leads?.length);
+  check("a bad email is said", (await send({ email: "marcus" })).is === "again");
+  const got = (await send({})) as { is: string; lead?: string; member?: string };
+  await settleLead(got.member!, got.lead!, NOW + 61_000);
+  const lead = (await book())?.leads?.[0];
+  check("a lead: who, their words, the link", got.is === "sent" && lead?.name === "Marcus Bell" && lead.note === "Can we talk this week?" && lead.linkId === link.id && lead.caseId === id("dated"), lead);
+  const deal = (await T.loadState()).pipeline![VERA].entries;
+  check("  the deal it was made for moves to Replied, and no second one is made", deal.length === 1 && deal[0].stage === "replied" && lead?.entry === "pe_copper", { deal, lead });
+  // Told beside the work, never waited for.
+  for (let i = 0; i < 40 && (await inbox()).every((x) => x.kind === "case"); i++) await new Promise((r) => setTimeout(r, 50));
+  check("  Home says it once, on their deal", !CS.movesIn(await T.loadState(), VERA, NOW + 62_000).some((m) => m.linkId === link.id));
+  check("  the bell tells it", /Marcus Bell/.test(text((await inbox()).filter((x) => x.kind !== "case"))), await inbox());
+  check("  the link's row has the message", (await CS.listLinks(V, id("dated"))).links[0].wrote?.note === "Can we talk this week?");
+  await send({});
+  check("  sent twice is one lead", (await book())?.leads?.length === 1);
+  delete process.env.RN_CASE_TALK;
+  check("the switch off: no form, and nothing is taken", !(await CS.casePage(token)).form && (await send({ note: "again" })).is === "gone");
+  process.env.RN_CASE_TALK = "1";
+
+  say("\n8. The admin's count");
+  const { earlyCases } = await import("../lib/cases/early");
+  const day = "2026-12-31T16:00:00.000Z";
+  const was = { grow: { agreed: { a: { v: "1.8", how: "bar", at: "2026-10-01T00:00:00.000Z" } } }, evidence: { a: [{ ...OLD_CASES[5], clientName: "Newco Labs" }] }, companies: [{ id: "c_1", name: "Newco Labs", by: T.UNNAMED_MEMBER, at: "2026-12-31T00:00:00.000Z" }, { id: "c_2", name: "Other Co", by: T.UNNAMED_MEMBER, at: "2026-12-31T00:00:00.000Z" }], caseShare: { a: [{ parts: { sit: 30.4, built: 9.8 }, opens: [{ at: day, r: 0 }] }, { parts: { sit: 5 }, opens: [{ at: "2026-12-30T10:00:00.000Z", r: 0 }] }] } };
+  check("links, seconds and companies, numbers alone", text(earlyCases(was as never, new Set(), T.UNNAMED_MEMBER)) === text({ links: 1, seconds: 40, companies: 1 }), earlyCases(was as never, new Set(), T.UNNAMED_MEMBER));
+  check("  an admin's own are not in it", text(earlyCases(was as never, new Set(["a"]), T.UNNAMED_MEMBER)) === text({ links: 0, seconds: 0, companies: 0 }));
+}
+
+/** The walk as an admin with old cases, as it is live: RN_CASES=1, RN_SOON=evidence, no public pages. */
+async function served() {
+  const pw = findPlaywright();
+  if (!pw) return check("a browser to look with", !!process.env.LOOK_NO_BROWSER);
+  const shots = shotsDir();
+  const port = Number(process.env.LOOK_PORT ?? 4870);
+  const A = tok("admin");
+  for (const talk of ["", "1"]) {
+    const dir = newDir("cases-look-served");
+    writeData(dir, more("mem_admin"));
+    const app = await startApp(port, dir, 0, { RN_CASES: "1", RN_SOON: "evidence", RN_PROPOSALS3: "on", ...(talk ? { RN_CASE_TALK: talk } : {}) });
+    const browser = await pw.chromium.launch();
+    const errs: string[] = [];
+    try {
+      const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, userAgent: WEB, permissions: ["clipboard-read", "clipboard-write"] });
+      await c.addCookies([{ name: "rn_table", value: A, url: app.base }]);
+      const g = await c.newPage();
+      g.on("pageerror", (e) => errs.push(String(e)));
+      const shot = async (p: typeof g, name: string, full = true) => {
+        for (const width of [1440, 2000]) {
+          await p.setViewportSize({ width, height: 1000 });
+          await p.waitForTimeout(350);
+          check(`${name} at ${width}: no sideways scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+          if (shots) await p.screenshot({ path: path.join(shots, `${name}-${width}.png`), fullPage: full });
+        }
+        await p.setViewportSize({ width: 1440, height: 1000 });
+      };
+      const bank = async () => {
+        await g.goto(`${app.base}/?p=evidence`);
+        // Merlin opens where the member was: back to the bank from there.
+        for (let i = 0; i < 5; i++) {
+          await g.locator("[data-bank], .cst-back").first().waitFor({ timeout: 40_000 });
+          if (await g.locator("[data-bank]").count()) return;
+          await g.locator(".cst-back").first().click();
+        }
+      };
+      const tile = (name: string) => g.locator(`[data-case="${name}"]`).first();
+      await bank();
+      if (!talk) {
+        check("the menu has Evidence Bank", (await g.locator('.m-nav [data-nav="evidence"]').count()) === 1);
+        await shot(g, "bank");
+        const all = await g.locator("[data-bank]").innerText();
+        check("the bank: values without their dates, nobody else named, one line to finish", !/\$11\.93M by|a \$34|Whitfield/.test(all) && /Finish this line/.test(all) && /Approve it/.test(all) && !/Use it/.test(all), all);
+        // Every kind of old case, on its ready page.
+        const cards = g.locator("[data-bank] [data-case]");
+        const n = await cards.count();
+        for (let i = 0; i < n; i++) {
+          await bank();
+          const t = cards.nth(i);
+          if (await t.getByRole("button", { name: "Finish this line" }).count()) continue;
+          await t.locator("button").first().click();
+          await g.locator("[data-ready]").waitFor({ timeout: 20_000 });
+          const head = await g.locator("[data-ready] .pp-doc h1").first().innerText();
+          check(`ready: “${head.slice(0, 60)}”`, !/\[|Whitfield|went from Q/.test(await g.locator("[data-ready] .pp-doc").first().innerText()));
+          await shot(g, `ready-${i + 1}`);
+        }
+        await bank();
+        await tile("Juniper Field").getByRole("button", { name: "Finish this line" }).click();
+        await g.locator("[data-check]").waitFor();
+        check("straight to the line, its blank selected", (await g.evaluate(() => { const x = document.activeElement as HTMLTextAreaElement; return x.value?.slice(x.selectionStart, x.selectionEnd); })) === "[add your own part]");
+        await shot(g, "finish-line");
+        await bank();
+      }
+      await tile("Coppervale Health").getByRole("button", { name: "Approve it" }).click();
+      await tile("Coppervale Health").getByRole("button", { name: "Share" }).waitFor();
+      if (!talk) await shot(g, "approved", false);
+      await tile("Coppervale Health").getByRole("button", { name: "Share" }).click();
+      await g.locator("[data-useit]").waitFor();
+      if (!talk) await shot(g, "share");
+      await g.locator('[data-usein="link"] button').click();
+      await g.getByLabel("Their name").fill("Marcus Bell");
+      await g.getByLabel("Their company").fill("Coppervale Health");
+      await g.getByRole("button", { name: "Create the link" }).click();
+      await g.locator("[data-made]").waitFor();
+      check("under a new link: how to test it", /Open it in a private window to test it\./.test(await g.locator("[data-made]").innerText()));
+      const url = `${app.base}/c/${(await g.evaluate(() => navigator.clipboard.readText())).split("/c/")[1]}`;
+      const hide = 'Object.defineProperty(Navigator.prototype, "webdriver", { get() { return false; } })';
+      // The member opens it themselves, in this browser.
+      await c.addInitScript({ content: hide });
+      const own = await c.newPage();
+      await own.goto(url);
+      await own.waitForTimeout(3500);
+      await own.close();
+      await g.reload();
+      await bank();
+      await tile("Coppervale Health").getByRole("button", { name: "Share" }).click();
+      await g.locator('[data-usein="link"] button').click();
+      await g.locator("[data-own]").waitFor({ timeout: 15_000 });
+      check("the row says the member's own visits don't count", /You opened this one\. Your own visits don’t count\./.test(await g.locator("[data-own]").innerText()));
+      if (!talk) await shot(g, "own-visit");
+      // A private window: no cookie of theirs.
+      const pc = await browser.newContext({ viewport: { width: 1440, height: 1000 }, userAgent: WEB });
+      await pc.addInitScript({ content: hide });
+      const p = await pc.newPage();
+      p.on("pageerror", (e) => errs.push(String(e)));
+      await p.goto(url);
+      const t0 = Date.now();
+      let bell = false;
+      while (!bell && Date.now() - t0 < 15_000) {
+        await p.waitForTimeout(400);
+        bell = /Marcus Bell opened your case study/.test(fs.readFileSync(path.join(dir, "intel.json"), "utf8"));
+      }
+      check("the private window counts: the bell has it", bell);
+      say(`     kept for the bell ${((Date.now() - t0) / 1000).toFixed(1)} s after the page loaded`);
+      const body = await p.locator("main").innerText();
+      check("the buyer's headline is the one the member approved", (await p.locator(".pp-doc h1").first().innerText()).replace(/\s+/g, " ").includes("went from $8.28M to $11.93M"));
+      check("the buyer's page: values alone, nothing of Merlin's workings", /\$11\.93M/.test(body) && !/\$11\.93M by/.test(body) && !/\[|Whitfield/.test(body), body.slice(0, 600));
+      if (!talk) await shot(p, "buyer");
+      if (talk) {
+        await p.getByRole("button", { name: "Talk to Ada" }).first().click();
+        await p.locator("dialog.ppt[open]").waitFor();
+        check("the form holds the name the member typed", (await p.getByLabel("Your name").inputValue()) === "Marcus Bell");
+        await shot(p, "talk-form", false);
+        await p.getByLabel("Your work email").fill("marcus@coppervale.example");
+        await p.getByLabel(/What you need help with/).fill("Our forecast is a guess. Can we talk this week?");
+        await p.getByRole("button", { name: "Send", exact: true }).click();
+        await p.locator('[data-sent="sent"]').waitFor({ timeout: 15_000 });
+        await shot(p, "talk-sent", false);
+        await p.waitForTimeout(2500);
+        await g.reload();
+        await bank();
+        await tile("Coppervale Health").getByRole("button", { name: "Share" }).click();
+        await g.locator('[data-usein="link"] button').click();
+        await g.locator("[data-wrote]").waitFor({ timeout: 15_000 });
+        check("the row: who wrote, their words, Reply", /Marcus Bell wants to talk/.test(await g.locator("[data-links], main").first().innerText()) && (await g.getByRole("link", { name: "Reply to Marcus" }).count()) === 1);
+        await shot(g, "talk-row");
+      }
+      await g.goto(`${app.base}/`);
+      await g.waitForTimeout(4000);
+      await shot(g, talk ? "home-lead" : "home-open", false);
+      const b = g.locator('[data-bell], button[aria-label*="lert" i], button[aria-label*="otification" i]').first();
+      if (await b.count()) {
+        await b.click();
+        await g.waitForTimeout(800);
+        await shot(g, talk ? "bell-lead" : "bell-open", false);
+      }
+      if (!talk && shots) {
+        for (const part of ["one", "dated", "none", "long", "quiet"]) {
+          const r = await g.evaluate(async (id) => { const a = await fetch("/api/cases/pdf", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) }); return { s: a.status, b: a.ok ? [...new Uint8Array(await a.arrayBuffer())] : [] }; }, id(part));
+          check(`the PDF: ${part}`, r.s === 200, r.s);
+          if (r.s === 200) fs.writeFileSync(path.join(shots, `pdf-${part}.pdf`), Buffer.from(r.b));
+        }
+      }
+      check("no page threw", !errs.length, errs);
+    } catch (e) {
+      check("the walk ran to its end", false, (e as Error).stack);
+    } finally {
+      await browser.close();
+      await app.stop();
+    }
+  }
+}
+
+if (!process.env.LOOK_SERVED_ONLY) await inProcess().catch((e: Error) => check("the part in process ran to its end", false, e.stack));
+if (!process.env.LOOK_SKIP_SERVED) await served();
+say(`\n${count.passes} passed, ${count.failures} failed`);
+process.exit(count.failures ? 1 : 0);

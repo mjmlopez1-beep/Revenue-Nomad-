@@ -153,6 +153,8 @@ export interface EvidenceCase {
   wins?: CaseWin[];
   /** The two-page case study (RN_CASES, lib/cases/types.ts). Absent on a case made before it, which is drawn from the fields above. */
   page?: CaseStudy;
+  /** When its own member approved the page (Evidence Bank, "Approve it"). A case with a link counts as approved too. */
+  approved?: string;
   /** Outreach drafts this case went into: when, and the company's public id (one a company a day). The newest kept. */
   drafted?: { at: string; co: string }[];
   /** The case as it reads. */

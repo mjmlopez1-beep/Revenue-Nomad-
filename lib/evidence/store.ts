@@ -42,9 +42,8 @@ import { casesOn } from "../cases/flag";
 import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
-import { hideOne } from "../caseShare/store";
+import { clientChanged } from "../caseShare/store";
 import { dropPub, hidePub } from "../proof/core";
-import { hideInDrafts } from "../cases/hide";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
@@ -284,7 +283,8 @@ export function proofItem(seed: Seed, s: State, c0: EvidenceCase, match?: CaseMa
     title: safeText(c, c.title),
     client: whoOf(c),
     named: c.clientNamed && !!c.clientName,
-    text: safeText(c, c.text),
+    // A blank someone never filled is not read out to a client: the case is joined from its own answers instead.
+    text: safeText(c, blanksIn(c.text).length ? caseText(c) : c.text),
     outcomes: c.outcomes.map((o) => ({ ...o, k: safeText(c, o.k) })),
     workType: [...c.workType],
     ...(quoteOut(c) ? { quote: quoteOut(c) } : {}),
@@ -803,18 +803,12 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (!work.checks) delete c.checks;
     if (!work.wins) delete c.wins;
     if (!work.page) delete c.page;
-    const was = c.clientNamed;
-    const name = c.clientName;
+    const was = { ...c };
     Object.assign(c, work);
-    if (c.clientName !== name) dropPub(s, me.id, c.id);
-    else if (was && !c.clientNamed) hidePub(s, me.id, c.id);
-    // Hidden here, or another client: the old one's color and logo go, and every link sent before stops naming them (lib/cases/store.ts nameClient).
+    if (c.clientName !== was.clientName) dropPub(s, me.id, c.id);
+    else if (was.clientNamed && !c.clientNamed) hidePub(s, me.id, c.id);
     // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
-    if (casesOn() && was && (!c.clientNamed || c.clientName !== name)) {
-      if (c.page) (delete c.page.brand, delete c.page.asked);
-      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id) hideOne(s, l, name, true, nowMs);
-      hideInDrafts(s.proposals, me.id, c.id, { clientName: name, clientSite: c.clientSite, clientLabel: c.clientLabel });
-    }
+    if (casesOn()) clientChanged(s, me.id, was, c, nowMs);
     return caseView(c, o.agent === undefined);
   });
 }

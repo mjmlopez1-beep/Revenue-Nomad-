@@ -912,7 +912,7 @@ export const CONTROLS: { group: string; items: Control[] }[] = [
   {
     group: "System",
     items: [
-      { key: "health", icon: "check2", title: "Merlin's health", now: ({ a, up }) => (healthy(a, up) ? "Running" : "Needs a look"), draw: ({ a, up }) => <OldCards><OLD_PARTS.SystemHealth a={a} up={up} /></OldCards> },
+      { key: "health", icon: "check2", title: "Merlin's health", now: ({ a, up }) => (healthy(a, up) ? "Running" : "Needs a look"), draw: ({ a, up, r }) => <OldCards><OLD_PARTS.SystemHealth a={a} up={up} early={r?.early} /></OldCards> },
       { key: "backup", icon: "vault", title: "Backup", draw: () => <OldCards only={["backup"]}><OLD_PARTS.Tools slots={{}} /></OldCards> },
     ],
   },

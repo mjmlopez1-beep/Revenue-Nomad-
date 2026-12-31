@@ -1,6 +1,6 @@
 "use client";
 /**
- * Use a case study: a tracked link for one buyer, a PDF, a proposal, and the notes Merlin drafts. Merlin sends none of it: the
+ * Share a case study: a tracked link for one buyer, a PDF, a proposal, and the notes Merlin drafts. Merlin sends none of it: the
  * member copies a link, downloads a file, or presses Send in their own email.
  */
 import { useCallback, useEffect, useState } from "react";
@@ -9,6 +9,7 @@ import { hasResult } from "@/lib/evidence/closest";
 import { useOver } from "../../../../../ui/instant";
 import { useToast } from "../../../../../ui/shared";
 import { SECTIONS, dayWords, secsWords, type LinkView } from "@/lib/caseShare/types";
+import { replyHref } from "@/lib/visitors/lead";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { proposalsSoonNow } from "@/lib/soon";
 import { openPlans } from "../../../../Billing";
@@ -82,7 +83,7 @@ export function UseIt({ row: held, view, web, onRow, onLink }: { row: api.CaseRo
         {free ? null : (
           <Row k="link" ic="link" h="Send it to one buyer" p={u.opened ? `${u.opened.name} opened the last link${times(u.opened.opens)}` : "Merlin shows you when they open the link"}>
             <button type="button" className="m-btn m-btn-primary" onClick={onLink}>
-              Make a link
+              Create a link
             </button>
           </Row>
         )}
@@ -159,13 +160,13 @@ function Booking({ view, onBooking }: { view: api.CasesView; onBooking: (url: st
     setV(r.booking);
     setMail(r.email);
     setOpen(false);
-    toast(r.booking ? "The button opens your booking page" : "The button opens an email to you");
+    toast(view.talk ? (r.booking ? "Buyers can pick a time after they write" : "Buyers write to you here") : r.booking ? "The button opens your booking page" : "The button opens an email to you");
   };
   return (
     <section className="cst-card" data-booking>
       <span className="cst-tab">{`The Talk to ${first(view.me.name)} button`}</span>
       <div>
-        <h2>{view.booking ? "Buyers book a time with you" : "Buyers send you an email"}</h2>
+        <h2>{view.talk ? (view.booking ? "Buyers write to you and pick a time" : "Buyers write to you in Merlin") : view.booking ? "Buyers book a time with you" : "Buyers send you an email"}</h2>
         <p>{`Your pages show ${view.me.email}`}</p>
         {open ? (
           <>
@@ -205,6 +206,12 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
     setLinks(r.links);
   }, [row.id]);
   useEffect(() => void load(), [load]);
+  // Back from looking at the page in another tab: what Merlin saw of it.
+  useEffect(() => {
+    const back = () => void (document.visibilityState === "visible" && load());
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [load]);
   const copy = async (l: LinkView) => ((ok) => toast(ok ? `${theirs(first(l.to.name))} link is copied` : "Select the link to copy it", !ok))(await share.copyWords(l.url));
   const make = async () => {
     if (busy || !to.name.trim()) return;
@@ -250,8 +257,9 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
                 See the page
               </a>
             </div>
+            <p className="cst-sub" data-private>Open it in a private window to test it.</p>
             <button type="button" className="cst-lk gr" onClick={() => (setMade(null), setTo({ name: "", company: "" }))}>
-              Make another link
+              Create another link
             </button>
           </div>
         ) : (
@@ -268,7 +276,7 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
               <input className="cst-in" value={to.company} maxLength={120} autoComplete="off" placeholder="Name or website" onChange={(e) => setTo({ ...to, company: e.target.value })} />
             </Field>
             <button type="submit" className="m-btn m-btn-primary cst-b1" disabled={busy || !to.name.trim()}>
-              {busy ? "Making the link" : "Make the link"}
+              {busy ? "Creating the link" : "Create the link"}
             </button>
           </form>
         )}
@@ -282,8 +290,8 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
             <section key={l.id} className="cst-card" data-sent={l.to.name}>
               <span className="cst-tab">{!l.on ? "Turned off" : l.lastAt ? `Opened ${dayWords(l.lastAt, ms, tz)}` : `Made ${dayWords(l.createdAt, ms, tz)}`}</span>
               <div>
-                <h2>{l.askedAt ? `${l.to.name} asked to talk` : l.opens ? `${l.to.name} opened the link${times(l.opens)}` : `${l.to.name} has not opened the link`}</h2>
-                {l.resend ? <p>{`${first(l.to.name)} needs the new link`}</p> : l.newReaders ? <p>{`${l.newReaders} more ${l.newReaders === 1 ? "person" : "people"} read it too`}</p> : l.opens ? <p>{`Read for ${secsWords(l.secs)}`}</p> : null}
+                <h2>{l.wrote ? `${l.wrote.name} wants to talk` : l.askedAt ? `${l.to.name} asked to talk` : l.opens ? `${l.to.name} opened the link${times(l.opens)}` : `${l.to.name} has not opened the link`}</h2>
+                {l.wrote ? <p data-wrote>{l.wrote.note || l.wrote.email}</p> : l.resend ? <p>{`${first(l.to.name)} needs the new link`}</p> : l.ownAt && (!l.lastAt || l.ownAt > l.lastAt) ? <p data-own>You opened this one. Your own visits don’t count.</p> : l.newReaders ? <p>{`${l.newReaders} more ${l.newReaders === 1 ? "person" : "people"} read it too`}</p> : l.opens ? <p>{`Read for ${secsWords(l.secs)}`}</p> : null}
                 {l.parts?.length ? (
                   <dl className="cst-parts">
                     {l.parts.map((p) => (
@@ -302,6 +310,10 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
                     <button type="button" className="m-btn m-btn-secondary" onClick={() => void off(l, true)}>
                       Turn it on
                     </button>
+                  ) : l.wrote ? (
+                    <a className="m-btn m-btn-primary" href={replyHref(l.wrote, view.me.name)}>
+                      {`Reply to ${first(l.wrote.name)}`}
+                    </a>
                   ) : l.resend || !l.opens ? (
                     <button type="button" className="m-btn m-btn-secondary" onClick={() => void copy(l)}>
                       Copy the link

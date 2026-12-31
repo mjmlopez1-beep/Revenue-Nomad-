@@ -20,7 +20,8 @@ import { Check } from "./Check";
 import { EXAMPLE } from "./example";
 import { Flow, type Seed } from "./Flow";
 import { HID, hidden, ASK, DETAIL, docOf, gapSteps, lineOf, nameOf, type StepKey } from "./model";
-import { Ready } from "./Ready";
+import { Ready, useApprove } from "./Ready";
+import type { PaperPart } from "../../../../../c/Paper";
 import { RN_SIGNUP } from "@/lib/rnlink/model";
 import { CONNECT_WORDS } from "@/lib/visitors/words";
 import { Shot } from "./Shot";
@@ -42,7 +43,7 @@ import { openedAddress, takeOpenedLead, takeOpenedSite, useAppMaybe } from "../.
 import "./cases.css";
 import "../proof/proof.css";
 
-type Scr = { k: "home" } | { k: "live" } | { k: "site"; came: Came } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView; /** From a reader (RN_EVBANK): Back is Evidence Bank, and `swap` picks another case study first. */ from?: true; swap?: boolean } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" | "menu" | "own" } | { k: "leads"; lead: string | null };
+type Scr = { k: "home" } | { k: "live" } | { k: "site"; came: Came } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check"; id: string; part?: PaperPart } | { k: "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView; /** From a reader (RN_EVBANK): Back is Evidence Bank, and `swap` picks another case study first. */ from?: true; swap?: boolean } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" | "menu" | "own" } | { k: "leads"; lead: string | null };
 /** The screens of one case study that a member comes back to. */
 const KEPT = ["check", "ready", "use"];
 interface Asking {
@@ -58,7 +59,7 @@ export function CaseBank() {
   const toast = useToast();
   const [v, setV] = useState<api.CasesView | null>(null);
   const [err, setErr] = useState("");
-  const [scr, setScr] = useState<Scr>({ k: "home" });
+  const [now, setScr] = useState<Scr>({ k: "home" });
   /** Which case study was on screen, so a reload or Back from another page finds it: "ready:<id>". Half-made ones are not kept. */
   const [kept, setKept] = usePlace<string>("cases.at", "");
   const [flow, setFlow] = useState<Asking | null>(null);
@@ -102,7 +103,7 @@ export function CaseBank() {
   const ask = (seed?: Seed, back?: string | null) => setFlow({ id: null, steps: ASK, seed, then: "ready", back });
   const finish = (r: api.CaseRow) => setFlow({ id: r.id, steps: r.c.page.at || !r.gaps.length ? ASK : gapSteps(r.gaps), then: "ready" });
   const gaps = (r: api.CaseRow) => setFlow({ id: r.id, steps: gapSteps(r.gaps), app: r.from ?? undefined, then: r.at === "check" ? "check" : "ready" });
-  const openRow = (r: api.CaseRow) => (r.at === "ready" ? go({ k: "ready", id: r.id }) : r.at === "check" ? (r.gaps.length ? gaps(r) : go({ k: "check", id: r.id })) : finish(r));
+  const openRow = (r: api.CaseRow) => (r.at === "ready" ? go({ k: "ready", id: r.id }) : r.at === "check" ? (r.gaps.length ? gaps(r) : r.blank?.part === "result" ? setFlow({ id: r.id, steps: ["result"], then: "check" }) : go({ k: "check", id: r.id })) : finish(r));
 
   /* Opened at one reader of a private link: the note to them, or what they read. */
   const toReader = () => {
@@ -206,7 +207,9 @@ export function CaseBank() {
     />
   ) : null;
 
-  const at = "id" in scr ? row(scr.id) : null;
+  const at = "id" in now ? row(now.id) : null;
+  // A blank came to light in a case that was in use: nothing of it goes anywhere, and the member is on that line.
+  const scr: Scr = at?.blank && at.at !== "ready" && ["ready", "use", "link", "note", "public"].includes(now.k) ? ({ k: "check", id: at.id } as const) : now;
   let body: React.ReactNode;
   if (scr.k === "leads") body = <Leads id={scr.lead} me={v.me.name} onOpen={(lead) => go({ k: "leads", lead })} onBack={home} onCount={() => void loadWeb()} />;
   else if (web && scr.k === "company")
@@ -258,7 +261,7 @@ export function CaseBank() {
     const id = at.id;
     body = web ? (
       <>
-        {back("Use it", () => go({ k: "use", id }))}
+        {back("Share", () => go({ k: "use", id }))}
         <Public key={id} row={at} view={v} v={web} onView={setWeb} onFirst={() => go({ k: "start", name: nameOf(at.c) })} onCompany={() => go({ k: "company", then: { k: "public", id } })} onHome={openProof} />
       </>
     ) : (
@@ -287,14 +290,14 @@ export function CaseBank() {
     body = (
       <>
         <button type="button" className="cst-lk cst-back" onClick={() => (up ? go(up) : home())}>
-          <WIc n="back" /> {scr.k === "note" && !scr.from ? "The link" : scr.k === "link" ? "Use it" : "Evidence Bank"}
+          <WIc n="back" /> {scr.k === "note" && !scr.from ? "The link" : scr.k === "link" ? "Share" : "Evidence Bank"}
         </button>
         {scr.k === "note" ? (
           <Note key={scr.link.id} row={at} link={scr.link} view={v} swapping={scr.swap} />
         ) : scr.k === "check" ? (
-          <Check key={at.id} row={at} view={v} onRow={put} onDone={(r) => go({ k: "ready", id: r.id })} />
+          <Check key={`${at.id}:${scr.part ?? ""}`} row={at} view={v} first={scr.part} onRow={put} onDone={(r) => go({ k: "ready", id: r.id })} />
         ) : scr.k === "ready" ? (
-          <Ready key={at.id} row={at} view={v} onRow={put} onUse={() => toUse(at.id)} onChange={() => go({ k: "check", id: at.id })} onDetail={() => setFlow({ id: at.id, steps: DETAIL, then: "ready" })} />
+          <Ready key={at.id} row={at} view={v} onRow={put} onUse={() => toUse(at.id)} onChange={() => go({ k: "check", id: at.id })} onHead={() => go({ k: "check", id: at.id, part: "head" })} onDetail={() => setFlow({ id: at.id, steps: DETAIL, then: "ready" })} />
         ) : scr.k === "use" ? (
           <UseIt row={at} view={v} web={web ? { on: !!web.pages[at.id]?.on, go: () => seePage(at.id) } : undefined} onRow={put} onLink={() => go({ k: "link", id: at.id })} />
         ) : (
@@ -310,11 +313,11 @@ export function CaseBank() {
       <BankHome
         v={v}
         tick={shared}
-        on={{ open: openRow, share: setSharing, use: (id) => go({ k: "use", id }), links: (id) => go({ k: "link", id }), add: () => (setAdding(true), toTop()), reload: load }}
+        on={{ open: openRow, share: setSharing, use: (id) => go({ k: "use", id }), links: (id) => go({ k: "link", id }), add: () => (setAdding(true), toTop()), put, reload: load }}
         more={web ? <ProofTop quiet v={web} onNo={noHome} ready={v.cases.find((r) => r.at === "ready" && !r.locked)?.id ?? null} onProof={openProof} onStart={() => go({ k: "start", name: null })} onLeads={(lead) => go({ k: "leads", lead })} onCase={seePage} /> : null}
       />
     );
-  else body = <Home files={gd.on ? <BankWay d={gd} /> : null} v={v} top={web ? <ProofTop v={web} onNo={noHome} ready={v.cases.find((r) => r.at === "ready" && !r.locked)?.id ?? null} onProof={openProof} onStart={() => go({ k: "start", name: null })} onLeads={(lead) => go({ k: "leads", lead })} onCase={seePage} /> : null} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
+  else body = <Home files={gd.on ? <BankWay d={gd} /> : null} v={v} top={web ? <ProofTop v={web} onNo={noHome} ready={v.cases.find((r) => r.at === "ready" && !r.locked)?.id ?? null} onProof={openProof} onStart={() => go({ k: "start", name: null })} onLeads={(lead) => go({ k: "leads", lead })} onCase={seePage} /> : null} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} onRow={put} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
   return (
     <div className="cst">
       {body}
@@ -391,8 +394,9 @@ const ExampleFig = () => (
   </figure>
 );
 
-function Home({ files, v, top, full, sure, setSure, ask, go, openRow, finish, reload, say, fromRn, reading, noRn }: { files: React.ReactNode; noRn: boolean; fromRn: () => void; reading: boolean; v: api.CasesView; /** Their Proof page and new messages. */ top: React.ReactNode; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
+function Home({ files, v, top, full, sure, setSure, ask, go, onRow, openRow, finish, reload, say, fromRn, reading, noRn }: { onRow: (r: api.CaseRow) => void; files: React.ReactNode; noRn: boolean; fromRn: () => void; reading: boolean; v: api.CasesView; /** Their Proof page and new messages. */ top: React.ReactNode; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
   const [adding, setAdding] = useState(false);
+  const ok = useApprove(onRow);
   const free = v.can === "one";
   const waiting = asked.get();
   const got = waiting ? landed(v, waiting).filter((r) => r.at !== "ready").length : 0;
@@ -506,7 +510,7 @@ function Home({ files, v, top, full, sure, setSure, ask, go, openRow, finish, re
                 <div>
                   <h2>{nameOf(r.c)}</h2>
                   {hidden(r.c) ? <p className="cst-hid">{HID}</p> : null}
-                  <p>{r.locked ? "Pro opens this one" : r.at === "check" ? (r.gaps.length ? `${r.gaps.length} ${r.gaps.length === 1 ? "part is" : "parts are"} missing` : "Check it before you use it") : lineOf(r)}</p>
+                  <p>{r.locked ? "Pro opens this one" : r.at === "check" ? (r.gaps.length ? `${r.gaps.length} ${r.gaps.length === 1 ? "part is" : "parts are"} missing` : r.blank ? "One line is not finished" : "Check it before you use it") : lineOf(r)}</p>
                   {sure === r.id ? (
                     <div className="cst-acts" role="alertdialog" aria-label={`Remove ${nameOf(r.c)}`}>
                       <button type="button" className="m-btn m-btn-primary" onClick={() => void drop(r)}>
@@ -520,13 +524,19 @@ function Home({ files, v, top, full, sure, setSure, ask, go, openRow, finish, re
                     <div className="cst-acts">
                       {r.locked ? null : r.at === "check" ? (
                         <button type="button" className="m-btn m-btn-primary" onClick={() => openRow(r)}>
-                          {r.gaps.length ? "Fill it in" : "Check it"}
+                          {r.gaps.length ? "Fill it in" : r.blank ? "Finish this line" : "Check it"}
                         </button>
                       ) : (
                         <>
-                          <button type="button" className="m-btn m-btn-secondary" onClick={() => go({ k: "use", id: r.id })}>
-                            Use it
-                          </button>
+                          {r.approved ? (
+                            <button type="button" className="m-btn m-btn-primary" onClick={() => go({ k: "use", id: r.id })}>
+                              Share
+                            </button>
+                          ) : (
+                            <button type="button" className="m-btn m-btn-primary" disabled={ok.busy} onClick={() => void ok.approve(r.id)}>
+                              Approve it
+                            </button>
+                          )}
                           <button type="button" className="m-btn m-btn-secondary" onClick={() => openRow(r)}>
                             Change it
                           </button>

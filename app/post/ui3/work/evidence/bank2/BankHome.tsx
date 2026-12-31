@@ -15,6 +15,7 @@ import { useApp } from "../../../../shell/pages";
 import { Failed, More, Skel, type MenuItem } from "../../parts";
 import * as cases from "../cases/api";
 import { docOf, HID, hidden, nameOf } from "../cases/model";
+import { useApprove } from "../cases/Ready";
 import { Shot } from "../cases/Shot";
 import * as share from "../share/api";
 import * as api from "./api";
@@ -39,6 +40,8 @@ export interface BankDoes {
   use: (id: string) => void;
   links: (id: string) => void;
   add: () => void;
+  /** A case study with something of it changed. */
+  put: (r: cases.CaseRow) => void;
   reload: () => Promise<void>;
 }
 
@@ -57,6 +60,7 @@ export function BankHome({ v, more, on, tick }: { v: cases.CasesView; /** Their 
   }, []);
   useEffect(() => void load(), [load, tick]);
   const does = useDoes(() => void load());
+  const ok = useApprove(on.put);
   if (err && !ev) return <Failed what="Your readers didn’t load" error={err} retry={() => void load()} />;
   if (!ev) return <Skel />;
 
@@ -277,9 +281,9 @@ export function BankHome({ v, more, on, tick }: { v: cases.CasesView; /** Their 
                     </>
                   ) : r.at !== "ready" ? (
                     <>
-                      <p className="evb-no">{left || r.at === "going" ? `${plural(left || 6, r.at === "going" ? "question" : "part")} left` : "Ready for you to check"}</p>
+                      <p className="evb-no">{left || r.at === "going" ? `${plural(left || 6, r.at === "going" ? "question" : "part")} left` : r.blank ? "One line is not finished" : "Ready for you to check"}</p>
                       <button type="button" className="evb-b" onClick={() => on.open(r)} data-finish={name}>
-                        {r.at === "going" ? "Finish it" : left ? "Fill it in" : "Check it"}
+                        {r.at === "going" ? "Finish it" : left ? "Fill it in" : r.blank ? "Finish this line" : "Check it"}
                       </button>
                     </>
                   ) : (
@@ -302,9 +306,15 @@ export function BankHome({ v, more, on, tick }: { v: cases.CasesView; /** Their 
                       ) : (
                         <p className="evb-no">{r.used.opened ? "Not opened in 30 days" : "Not opened yet"}</p>
                       )}
-                      <button type="button" className="evb-b" onClick={() => shareIt(r.id)} data-share={name}>
-                        Share
-                      </button>
+                      {r.approved ? (
+                        <button type="button" className="evb-b" onClick={() => shareIt(r.id)} data-share={name}>
+                          Share
+                        </button>
+                      ) : (
+                        <button type="button" className="evb-b" disabled={ok.busy} onClick={() => void ok.approve(r.id)} data-approve={name}>
+                          Approve it
+                        </button>
+                      )}
                     </>
                   )}
                 </div>

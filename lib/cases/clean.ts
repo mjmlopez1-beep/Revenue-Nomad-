@@ -19,6 +19,11 @@ export function words(raw: unknown, max: number): string {
   const at = cut.lastIndexOf(" ");
   return (at > max * 0.6 ? cut.slice(0, at) : cut).trim();
 }
+/** The same for a longer text: its own lines stay lines. */
+export const prose = (raw: unknown, max: number): string => {
+  const all = String(typeof raw === "string" ? raw : "").split(/\r?\n/).map((x) => words(x, max)).filter(Boolean);
+  return all.length > 1 && all.join("\n").length <= max ? all.join("\n") : words(all.join(" "), max);
+};
 const uniq = (xs: string[]) => xs.filter((x, i) => x && xs.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
 const PURE_BLANK = /^\[[^\]]*\]$/;
 const real = (x: string) => (PURE_BLANK.test(x) ? "" : x);
@@ -57,7 +62,8 @@ function numOf(raw: unknown): CaseNum | null {
   if (!k || (!before && !after && !change)) return null;
   const src = sourceOf(o.src);
   const on = arr(o.on).slice(0, 2).map(month);
-  return { k, before, after, ...(change && !after ? { change } : {}), ...(src ? { src } : {}), ...(o.noBefore === true && !before ? { noBefore: true as const } : {}), ...(on.length === 2 && (on[0] || on[1]) ? { on: on as [string, string] } : {}) };
+  const [was, when] = [real(words(o.was, L.when)), real(words(o.when, L.when))];
+  return { k, before, after, ...(was && before ? { was } : {}), ...(when ? { when } : {}), ...(change && !after ? { change } : {}), ...(src ? { src } : {}), ...(o.noBefore === true && !before ? { noBefore: true as const } : {}), ...(on.length === 2 && (on[0] || on[1]) ? { on: on as [string, string] } : {}) };
 }
 /** Bars in the order of their dates, or two sides of a whole. Fewer than 2 points is no chart. */
 export function chartOf(raw: unknown): CaseChart | undefined {

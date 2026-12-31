@@ -209,6 +209,11 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       p = await open("ALONE", "/?p=evidence", ".evb-page[data-evbank=quiet]");
       check(T("a case study that fits nobody has no match card"), !(await p.locator("[data-ev-hero=match]").count()) && (await p.locator("[data-ev-hero=another]").count()) === 1, await text(p, "[data-ev-hero]"));
       await shot(p, "b-no-match");
+      const card = p.locator(".evb-ks").first();
+      check(T("a case study nobody approved asks for that first"), !(await card.locator("[data-share]").count()), await card.innerText());
+      await card.locator("[data-approve]").click();
+      await card.locator("[data-share]").waitFor();
+      check(T("one tap approves it, and Share takes its place"), !!kept().evidence[EID.ALONE][0].approved);
       await p.locator("[data-share-lead]").click();
       await p.waitForSelector("[data-share-link]");
       check(T("and its panel starts at the link"), !(await p.locator("[data-share-send]").count()));

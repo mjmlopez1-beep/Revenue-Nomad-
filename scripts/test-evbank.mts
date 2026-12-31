@@ -160,6 +160,18 @@ async function lib() {
   check("its two buttons", said.includes("Follow up") && said.includes("See what they read"));
   await K.evbankTick(t0 + 5 * MIN);
   check("never twice in a day", slack.length === 1);
+  console.log("The form on a private link (RN_CASE_TALK)");
+  process.env.RN_CASE_TALK = "1";
+  const late = t0 + 3 * DAY;
+  check("a post's link opens an empty form: nobody is called LinkedIn post", (await S.casePage(page(post.url), late)).form?.name === "");
+  const tomLink = await S.createLink(ETOK.SENT, { caseId: "ev_harborline1", name: "Tom Ashby", company: "Juniper Field" }, {}, late);
+  const form = (await S.casePage(page(tomLink.url), late)).form!;
+  const sent = await S.takeTalk({ token: page(tomLink.url), sent: { name: "Tom Ashby", email: "tom.ashby@gmail.com", note: "Can we talk this week?", web: "", t: form.stamp }, memberToken: null }, () => false, () => false, late + MIN);
+  await (await import("../lib/proof/leads")).settleLead(EID.SENT, (sent as Any).lead, late + MIN);
+  const told = await E.evView(ETOK.SENT, late + 2 * MIN);
+  check("who sent it wants to talk: once, with their words, their email and the deal", told.wants.length === 1 && told.wants[0].linkId === tomLink.id && told.wants[0].note === "Can we talk this week?" && told.wants[0].email === "tom.ashby@gmail.com" && told.wants[0].deal?.company === "Juniper Field" && !told.readers.some((r) => r.linkId === tomLink.id), told.wants);
+  check("and is one ask in the numbers", told.nums.asks === 1 && told.cases.ev_harborline1.asks === 1, told.nums);
+  delete process.env.RN_CASE_TALK;
   delete process.env.RN_EVBANK_SLACK;
   await T.tableInternals.mutate((d) => void delete d.caseShare![EID.VERA][0].posted);
   check("nothing while Slack waits on its sentence", (await K.evbankTick(t0)) === 0 && slack.length === 1);

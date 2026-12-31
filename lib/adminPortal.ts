@@ -20,10 +20,11 @@
  * through portalFor and detailFor. Member emails are in the test accounts' rows and a member's detail, for admins alone.
  */
 import { pairsOf } from "./growCore";
-import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountIds, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason } from "./table";
+import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountIds, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason, UNNAMED_MEMBER } from "./table";
 import { nyWall } from "./nyTime";
 import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
+import { earlyCases, type EarlyCases } from "./cases/early";
 import { freshFor, type FreshRow } from "./adminData";
 import { billingLive, planOf } from "./plan";
 import type { PipelineEntry } from "./pipeline";
@@ -107,6 +108,8 @@ export interface TestAccountRow {
 }
 
 export interface PortalReport {
+  /** What the two-page case studies did before their privacy day (lib/cases/early.ts). Numbers alone. */
+  early?: EarlyCases;
   at: string;
   /** Test accounts left out of every number. */
   testCount: number;
@@ -792,7 +795,7 @@ async function reportOf(seed: Seed, s: State, nowMs: number): Promise<PortalRepo
 export async function portalFor(token: string | null, nowMs = Date.now()): Promise<PortalReport> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   adminOf(seed, s, token);
-  return reportOf(seed, s, nowMs);
+  return { ...reportOf(seed, s, nowMs), early: earlyCases(s, new Set([...seed.members, ...s.members].filter(isAdmin).map((m) => m.id)), UNNAMED_MEMBER) };
 }
 
 /** One member, by public id, for an admin only. */

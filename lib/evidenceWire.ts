@@ -18,6 +18,7 @@
  */
 import { cardIn, casesIn, matchIn, matchRowsIn, outcomeLine, proofIn, proofLine as lineOf, readyAllIn, readyItemsIn, withUnit, EvidenceProblem, type MatchLabel, type ProofItem } from "./evidence";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Seed, type State } from "./table";
+import { plainOf } from "./cases/read";
 
 /** Proof holds one or two cases. */
 export const PROOF_MAX = 2;
@@ -75,7 +76,7 @@ export function caseLine(i: ProofItem, fromSeat: boolean, m: Matched = i.match ?
     client: i.client,
     named: i.named,
     story: i.text,
-    outs: i.outcomes.filter((o) => o && String(o.k ?? "").trim() && (String(o.before ?? "").trim() || String(o.after ?? "").trim())).map((o) => ({ k: o.k, was: withUnit(o.before, o.unit), now: withUnit(o.after, o.unit) })),
+    outs: i.outcomes.flatMap((o) => (o ? plainOf(o) ?? [] : [])).filter((o) => o && String(o.k ?? "").trim() && (String(o.before ?? "").trim() || String(o.after ?? "").trim())).map((o) => ({ k: o.k, was: withUnit(o.before, o.unit), now: withUnit(o.after, o.unit) })),
     label: m.label,
     same: [...m.same],
     diff: [...m.diff],

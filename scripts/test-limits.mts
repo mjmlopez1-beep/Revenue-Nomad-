@@ -380,6 +380,7 @@ const REGISTERED: [string, string, string][] = [
   ["CARD_LINES_MAX", "lib/leaders/extract.ts", "Lines of one page read for people (RN_SITE_FACTS): a longer page gives nobody."],
   ["EVIDENCE_LIMITS", "lib/evidence/types.ts", "Cases and their parts kept."],
   ["CASE_LIMITS", "lib/cases/types.ts", "The parts of a two-page case study; each screen names its own limit (RN_CASES)."],
+  ["HEAD_MAX", "lib/cases/read.ts", "A headline Merlin takes from the member's own words; longer words stay in the text below it."],
   ["PROOF_LIMITS", "lib/proof/types.ts", "What a member's public pages keep: names, the logo, reports and messages; a full list says so to the sender, the member and the admin (RN_CASE_PAGES)."],
   ["MENU_LIMITS", "lib/proof/menu.ts", "The member's own menu on their public pages: links, and characters of a title and an address. The menu's page says when it is full."],
   ["SCRIPT_MAX", "lib/site/menuScript.ts", "Characters Webflow takes for a script written into the page: Merlin's own is shorter (checked in test-site)."],

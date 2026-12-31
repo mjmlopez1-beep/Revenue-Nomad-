@@ -59,7 +59,7 @@ export function writeEvbankWorld(dir: string, t0 = Date.now()): void {
     id, status: "ready", companyId: EC[k][0], clientNamed: true, clientName: EC[k][1], clientSite: `${EC[k][1].toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`, clientLabel: k === "dunmere" ? "A freight company" : k === "harbor" ? "A software company" : "A biotech company", title: "", role: "Fractional CRO", fn: "Sales",
     start: `${y}-02`, end: `${y}-11`, hours: "", size: EC[k][3], revenue: "$5M–$20M", motion: "Sales-led", industry: EC[k][2], soldTo: "", problems: [], workType: ["Sales process design"],
     outcomes: [{ k: "Win rate", before: "18%", after: "31%" }], workedWith: [], answers: { problem: "The founder ran every deal.", did: "Set one sales process.", client: "", why: "", numbers: "" }, took: "",
-    page: { ...FULL_PAGE, brand: { ...FULL_PAGE.brand, logo: LOGO }, ...page }, text: "", textBy: "template", showOnCard: false, usedIn: [], createdAt: iso(-60 * DAY), updatedAt: iso(-20 * DAY), ...o,
+    page: { ...FULL_PAGE, brand: { ...FULL_PAGE.brand, logo: LOGO }, ...page }, text: "", textBy: "template", showOnCard: false, usedIn: [], approved: iso(-20 * DAY), createdAt: iso(-60 * DAY), updatedAt: iso(-20 * DAY), ...o,
   });
   const nums = (k: string, before: string, after: string) => [{ k, before, after, src: { kind: "crm" } }];
   const dun = (o: object = {}) => kase("ev_dunmere0001", "dunmere", { updatedAt: iso(-10 * DAY), ...o });
@@ -103,7 +103,7 @@ export function writeEvbankWorld(dir: string, t0 = Date.now()): void {
     seen: Object.fromEntries(who.map((k) => [EID[k], iso(-DAY)])),
     profiles: Object.fromEntries(who.map((k) => [EID[k], profile])),
     pipeline: Object.fromEntries(who.map((k) => [EID[k], { entries: deals[k], intros: [] }])),
-    evidence: { [EID.VERA]: three(), [EID.SENT]: three(), [EID.ALONE]: [dun({ industry: "Restaurants", size: "5,000+", revenue: "", fn: "Finance", motion: "" })], [EID.FREE]: [dun(), kase("ev_freeshut001", "harbor", { createdAt: iso(-5 * DAY) })] },
+    evidence: { [EID.VERA]: three(), [EID.SENT]: three(), [EID.ALONE]: [dun({ approved: undefined, industry: "Restaurants", size: "5,000+", revenue: "", fn: "Finance", motion: "" })], [EID.FREE]: [dun(), kase("ev_freeshut001", "harbor", { createdAt: iso(-5 * DAY) })] },
     caseShare: { [EID.VERA]: links },
     proof: { by: { [EID.VERA]: { pages: [], spent: [], leads: [lead] } } },
     billing: { members: { ...Object.fromEntries(who.filter((k) => k !== "FREE").map((k) => [EID[k], pro])), [EID.FREE]: { trialStartedAt: iso(-40 * DAY), trialEndsAt: iso(-26 * DAY), notices: { trialEndedSeen: iso(0) } } }, events: [], payments: [], ended: [] },
