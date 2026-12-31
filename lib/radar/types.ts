@@ -467,6 +467,8 @@ export interface RadarRow {
   kinds: RadarKind[];
   /** A line for each signal, never naming the company: "Hired a fractional Finance leader · Finance usually comes before Sales". */
   lines: string[];
+  /** investor-new-company: the investor's page says it took control of the company. Without it, all Merlin knows is that it's in the portfolio. */
+  whole?: true;
   /** Beside each line: its band and why-now ("High · Fractional CRO hired 2 months ago · RevOps usually follows"). */
   notes?: string[];
   /** The best band of the company's signals. */
@@ -591,6 +593,8 @@ export interface RadarSentRow {
   o?: 1;
   h?: [number, number];
   s?: number;
+  /** investor-new-company: the source says the investor took control (a platform, an add-on or a control stake). */
+  q?: 1;
   /** Kept during the day, after the morning (radarInstant, Pro and the trial): Today adds it as a new move. */
   i?: 1;
 }

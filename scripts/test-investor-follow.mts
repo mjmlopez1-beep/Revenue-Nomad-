@@ -434,6 +434,12 @@ check("  anyone else, locked: neither the company nor the firm", !/Marrowgate|No
 const addCardLocked = present.cardOf({ ...addS!, why: addS!.why, follows: "placed" }, { ...ctx, visible: (id: string) => id === "c_marrow" });
 check("an add-on: the other company is named only where the member may see it", !JSON.stringify(addCardLocked).includes("Fernhollow") && addCardLocked.headline.includes("another company"), addCardLocked.headline);
 eq("the day's view line", present.viewLine(ms), `Added to Northfield Capital's portfolio as a platform on Dec 12 · ${ms.why}`);
+{
+  const { investorIn } = await import("../app/post/crystal/crystalModel");
+  const row = (q?: 1, l = present.viewLine(ms)) => present.rowsOf([{ c: "c1", kind: "investor-new-company", l, ...(q ? { q } : {}) }], (x) => x)[0];
+  const said = [investorIn(row(1)), investorIn(row(1, "Added to a private equity or venture portfolio on Dec 12")), investorIn(row())];
+  eq("the card's title: acquired only where the source says so, and the investor named only where the line names it", said, ["Just acquired by Northfield Capital", "Just acquired by an investor", "An investor just acquired a stake"]);
+}
 
 /* ---------- the job ---------- */
 

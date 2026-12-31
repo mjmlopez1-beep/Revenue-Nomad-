@@ -32,7 +32,7 @@ import { loadPipeline, usePipeline } from "../pipelineStore";
 import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
 import { TrialEnded } from "../Today";
 import { ProWelcome, TrialSummaryCard, endLine, openPlans } from "../Billing";
-import { kindLabel } from "../crystal/crystalModel";
+import { investorIn, kindLabel } from "../crystal/crystalModel";
 import { Ic } from "./icons";
 import { useUi3Head } from "./head";
 import { openWarmMap, useWarmShared, warmTotal } from "./data";
@@ -87,7 +87,7 @@ const Home4 = onDemand((loading) => dynamic(() => import("./home4/Home4").then((
 const FirstHome = onDemand((loading) => dynamic(() => import("./firstday/FirstHome").then((m) => m.FirstHome), { ssr: false, loading }), { wait: Waiting });
 const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
-export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
+export function oppTitle(row: Pick<RadarRow, "kinds"> & Partial<Pick<RadarRow, "lines" | "whole">>, fn: string | null, lead?: LeaderStatus | null): string {
   const f = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
   const emerging = f ? `An emerging ${f} opportunity` : "An emerging opportunity";
   switch (row.kinds[0]) {
@@ -109,7 +109,7 @@ export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?:
     case "funding":
       return "Growing after a raise";
     case "investor-new-company":
-      return "A new owner just bought in";
+      return investorIn(row);
     case "investor-add-on":
       return "Two companies coming together";
     case "sales-build":
