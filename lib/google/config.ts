@@ -28,6 +28,8 @@ export { networkOn } from "./types";
 export const CALLBACK_PATH = "/api/integrations/google/callback";
 export const STATE_COOKIE = "rn_google_state";
 export const STATE_COOKIE_PATH = "/api/integrations/google";
+/** "session": Connect Google was pressed in the guided first session (lib/session.ts), so the callback goes back there. */
+export const FROM_COOKIE = "rn_google_from";
 
 export const SCOPE_CALENDAR = "https://www.googleapis.com/auth/calendar.events.readonly";
 /** Older grants, or a consent screen set up with the wider read-only scope, work the same. */
@@ -59,6 +61,15 @@ export const googleConfigured = () => set(process.env.GOOGLE_CLIENT_ID) && set(p
  * lets GOOGLE_PLACES accounts in before the check, over the app's whole life.
  */
 export const googleVerified = () => /^(1|on|true|yes)$/i.test(process.env.RN_GOOGLE_VERIFIED?.trim() ?? "");
+const on = (v: string | undefined) => /^(1|on|true|yes)$/i.test(v?.trim() ?? "");
+/**
+ * RN_GOOGLE_PUBLISHED=1 (off by default): the owner published Merlin's app at Google ("In production") and Google hasn't checked it
+ * yet. Any account may connect, after a page that reads "Google hasn't verified this app": the pop-up says what to click there.
+ * It says nothing once RN_GOOGLE_VERIFIED is on.
+ */
+export const googleWarns = () => on(process.env.RN_GOOGLE_PUBLISHED) && !googleVerified();
+/** RN_GOOGLE_CHECKING=1 (off by default): Merlin was sent to Google to be checked. Only then does a page say that Google is checking it. */
+export const googleChecking = () => on(process.env.RN_GOOGLE_CHECKING) && !googleVerified();
 export const gmailOwnClient = () => set(process.env.GOOGLE_GMAIL_CLIENT_ID) && set(process.env.GOOGLE_GMAIL_CLIENT_SECRET);
 
 /**

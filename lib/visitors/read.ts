@@ -10,7 +10,7 @@
  *    month, their own visitors' first, and past them the same as Free. One the member has open anyway keeps its name everywhere and never counts.
  *  - Being told of a company at others takes one of its SHOWN_MAX places (claimShown), locked or not. One at their own place always shows.
  */
-import { home3For, isAdmin, isOwnersTest, loadSeed, loadState, tableInternals, type Member, type State } from "../table";
+import { home3For, home4For, isAdmin, isOwnersTest, loadSeed, loadState, tableInternals, type Member, type State } from "../table";
 import { closeReady } from "../billing/stripe";
 import { warmOpensOf } from "../paths/opens";
 import { closeHiddenOn } from "../soon";
@@ -307,7 +307,8 @@ export interface LookingHome {
   next?: HomeNew;
 }
 export async function lookingHome(me: Member, origin: string, nowMs = Date.now()): Promise<LookingHome | null> {
-  const home3 = home3For(await loadSeed(), await loadState(), me);
+  const [seed, s] = [await loadSeed(), await loadState()];
+  const home3 = home3For(seed, s, me) || home4For(seed, s, me);
   if (!look2On()) return null;
   // Their own places alone: what looked at others is not on the card, and being told of one there takes a place and a name of the month.
   const f = await visitorFacts(me, nowMs, false, false, true);

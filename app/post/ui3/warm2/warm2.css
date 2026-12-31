@@ -44,6 +44,10 @@
 .ui3 .w2-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .ui3 .w2-cards.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ui3 .w2-cards.one { grid-template-columns: minmax(0, 620px); }
+.ui3 .w2-cards.one.full { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.ui3 .w2-drawn { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 180px; padding: 24px; border-radius: var(--m-r-lg, 16px); background: linear-gradient(160deg, #8cc6ce, #1d6a7a); }
+.ui3 .w2-drawn > :not(i) { flex: none; box-shadow: 0 0 0 4px #fff; }
+.ui3 .w2-drawn i { flex: 0 1 70px; height: 6px; border-radius: 6px; background: #c9f24d; }
 .ui3 .w2-card { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; }
 .ui3 .w2-card.lead, .ui3 .w2-src.warm { background: linear-gradient(160deg, var(--m-panel), var(--m-gold-wash, #fdf3dc)); border-color: #ecdcb4; }
 .ui3 .w2-card h2, .ui3 .w2-card h3, .ui3 .w2-src h2 { margin: 0; overflow-wrap: anywhere; }
@@ -206,7 +210,7 @@
   .ui3 .w2 [data-w2-fresh] .w2-search > svg { top: 12px; }
   .ui3 .w2-ppl li { gap: 10px; }
   .ui3 .w2-ppl li > .m-btn { padding-inline: 14px; }
-  .ui3 .w2-cards, .ui3 .w2-cards.two, .ui3 .w2-cards.one { grid-template-columns: minmax(0, 1fr); }
+  .ui3 .w2-cards, .ui3 .w2-cards.two, .ui3 .w2-cards.one, .ui3 .w2-cards.one.full { grid-template-columns: minmax(0, 1fr); }
   .ui3 .w2-fan.r3 { height: 310px; }
   .ui3 .w2-map-k .m-btn { gap: 6px; }
   .ui3 .u3-backbar.w2-back { padding: 8px 4px 0; }

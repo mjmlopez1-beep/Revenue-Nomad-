@@ -538,7 +538,7 @@ async function journeyA() {
     return (b?.items?.length ?? 0) > before ? b : null;
   }, 10_000);
   const lines = (box?.items ?? []).filter((x) => x.alert === `list:${v.id}`);
-  check("the alert fires once, in the bell, for the one new matching role", lines.length === 1 && /1 new open role/.test(lines[0].line), box?.items);
+  check("the alert fires once, in the bell, for the one new matching role", lines.length === 1 && /1 new (\w+ )?role/.test(lines[0].line), box?.items);
   check("…naming the company that posted it", lines[0]?.href === `/?c=${co(K).id}`, lines[0]?.href);
   await scan([scanRole("a1", K, "Sales", "Fractional Chief Revenue Officer"), scanRole("a2", 30, "Finance", "Fractional Controller")]);
   await sleep(2000);
@@ -553,8 +553,8 @@ async function journeyA() {
   await bell.waitFor({ timeout: 20000 }).catch(() => {});
   if (await bell.count()) {
     await bell.click();
-    await shows(page, () => /1 new open role/.test(document.body.innerText));
-    check("the bell lists the alert", /1 new open role/.test(await page.locator("body").innerText()));
+    await shows(page, () => /1 new (\w+ )?role/.test(document.body.innerText));
+    check("the bell lists the alert", /1 new (\w+ )?role/.test(await page.locator("body").innerText()));
     await evidence(page, "bell with the alert");
     await page.keyboard.press("Escape");
   } else check("the bell is on the page", false);

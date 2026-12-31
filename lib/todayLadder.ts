@@ -295,12 +295,14 @@ export interface FillAsk {
   shown: readonly string[];
   /** The member added these today: they keep their places. */
   added: ReadonlySet<string>;
+  /** How many in all. Left out: DAY_PICKS. */
+  most?: number;
 }
 
 /** The day's companies after the news, in order, and whether they are new to the member's log (then `keep` saves them). */
 export async function fillsFor(token: string, x: FillAsk): Promise<{ fills: Fill[]; keep: (() => Promise<void>) | null }> {
   const none = { fills: [], keep: null };
-  const need = DAY_PICKS - x.shown.length;
+  const need = (x.most ?? DAY_PICKS) - x.shown.length;
   if (need <= 0 || !x.me.function || icpIsBlank(x.me.icp ?? null)) return none;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
@@ -404,6 +406,23 @@ export async function fillsFor(token: string, x: FillAsk): Promise<{ fills: Fill
     return { fills: out, keep: () => keepFill(token, { day: x.today, ids, seen: [...new Set([...seen, ...news])], ...(like || (same && log.like) ? { like: true as const } : {}) }) };
   }
   return { fills: out, keep: null };
+}
+/** What the ladder says of these companies (records the member may see): for a page that keeps its own list (lib/firstdayPage.ts). */
+export async function standsOf(token: string, me: Me, recs: readonly CompanyRec[], nowMs: number): Promise<Map<string, Stand>> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const m = memberByToken(seed, token, s);
+  if (!m || !me.function || !recs.length) return new Map();
+  const p = radarProfile(seed, s, m.id, me.function, { suggest: false });
+  const who: Who = { fn: me.function, icp: me.icp ?? null, before: p.before.length ? p.before : await suggestedOf(seed, s, me.function, nowMs) };
+  const look: Look = { ...who, signs: (await placesFor(seed, s, who, nowMs)).signs, me, nowMs, like: null };
+  const mine = (me.clients ?? []).map((c) => c.id).slice(0, LOOK);
+  const seeds = mine.length ? deriveAll((await viewPatch(token, mine, { max: mine.length }))?.companies ?? []).filter((i) => !i.c.hidden) : [];
+  const tokens = likeProfile(seeds, me.ideal?.dropped, !!me.like2);
+  if (seeds.length && tokens.length) {
+    const test = likeTest(tokens, me.icp?.countries ?? [], !!me.like2);
+    look.like = { tokens, seeds, test: (i) => rowsFor("companies", [i]).some(test) };
+  }
+  return new Map(deriveAll([...recs]).map((i) => [i.c.id, standing(i, look)] as const));
 }
 /** What of the ideal client it meets, less what it misses. */
 const metOf = (icp: Icp | null, facts: FitFacts) => ((p) => ICP_KEYS.filter((k) => p[k] === true).length * 2 - ICP_KEYS.filter((k) => p[k] === false).length)(fitParts(icp, facts));

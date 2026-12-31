@@ -149,6 +149,8 @@ export function NoteSheet({
   const ui = useUi();
   const toast = useToast();
   const plan = usePlanNote();
+  // The first note of the guided first session (RN_SESSION, lib/session.ts): To, Subject, the note, Open in Gmail and Copy note, no more.
+  const bare = !!me.session && !me.started?.note;
   const facts = useMemo(() => given ?? noteFacts(m, row, me, typeof window === "undefined" ? "" : window.location.origin), [given, m, row, me]);
   const voice = me.voice ?? null;
   const draft = useMemo(() => (facts ? draftNote(facts, voice) : null), [facts, voice]);
@@ -482,7 +484,7 @@ export function NoteSheet({
                 Copy note
               </button>
             ) : null}
-            {gmail && (
+            {gmail && !bare && (
               <a className="mn-other" href={mailtoLink(mailTo, subject, body)} onClick={() => record()}>
                 Another mail app
               </a>
@@ -492,7 +494,7 @@ export function NoteSheet({
             <PlanNoteSkip />
             </OtherWays>
           </div>
-          {plan ? null : (
+          {plan || bare ? null : (
             <div className="mn-last">
               {promise}
               {!tuck && markSent}
@@ -503,7 +505,7 @@ export function NoteSheet({
     >
       <div className="mn">
         <PlanNoteTop />
-        {plan ? null : (
+        {plan || (bare && !intro) ? null : (
         <div className="mn-why">
           {to ? (
             <div className="mn-who">
@@ -556,7 +558,7 @@ export function NoteSheet({
             </button>
           </p>
         )}
-        {(draft.improve ?? []).some((f) => f.key === "seat") && !ownWords && !plan && (
+        {(draft.improve ?? []).some((f) => f.key === "seat") && !ownWords && !plan && !bare && (
           <p className="mn-improve" data-note-improve>
             <span>Make this note more personal.</span>{" "}
             <button type="button" className="mn-kept-reset" data-fix="seat" onClick={() => ui.openAdd({ mine: true })}>
@@ -579,7 +581,7 @@ export function NoteSheet({
             {approve.err}
           </p>
         )}
-        {plan ? null : <VoiceLine me={me} onClaude={onClaude} />}
+        {plan || bare ? null : <VoiceLine me={me} onClaude={onClaude} />}
       </div>
     </Sheet>
   );

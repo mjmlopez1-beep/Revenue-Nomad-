@@ -549,6 +549,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   ui2Ref.current = ui2;
   /** The new design is on (Me.ui3, RN_UI3; it rides on the new look): its shell, and its own Home, Crystal Ball and Find pages. */
   const ui3 = ui2 && !!me.ui3;
+  // The new Home (RN_HOME4) is the page on screen: its code is asked for with the page's own, not after it.
+  useState(() => void (ui3 && me.home4 && page === "today" && import("./ui3/home4/Home4").catch(() => {})));
   // The new look's own pages (Home, Find, the workbench) load on their own, once the first page is drawn and the whole
   // table is here (the idle preload below): fetched at once, their hundred-odd files queued ahead of the page on screen
   // and took a slow phone a minute to draw it (features audit #19).

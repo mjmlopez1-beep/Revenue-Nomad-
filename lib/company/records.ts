@@ -14,6 +14,7 @@ import type { PipelineRec, PipelineView } from "../pipeline";
 import { radarView } from "../radar";
 import type { RadarRow } from "../radar/types";
 import { localDay, realZone } from "../localDay";
+import type { CompanyRec } from "../tableTypes";
 import { loadSeed, loadState, memberByToken, viewPatch, zoneOf } from "../table";
 import { askOf, clientWay, companyRecord, type CompanyRecord, type RecordInput } from "./record";
 
@@ -26,7 +27,7 @@ export const dealAt = (pipe: Pick<PipelineView, "entries">, pub: string): Pipeli
   return all.find((e) => !["won", "lost", "notnow", "quiet"].includes(e.stage)) ?? all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
 };
 
-export async function companyRecords(token: string | null, pubs: readonly string[], o: { tz?: string | null; nowMs?: number; pipe?: PipelineView; rows?: ReadonlyMap<string, RadarRow>; /** Home's plan: the way to the client itself too, where the way in is a fractional in their seat there. */ client?: boolean } = {}): Promise<Map<string, CompanyRecord>> {
+export async function companyRecords(token: string | null, pubs: readonly string[], o: { tz?: string | null; nowMs?: number; pipe?: PipelineView; rows?: ReadonlyMap<string, RadarRow>; /** Home's plan: the way to the client itself too, where the way in is a fractional in their seat there. */ client?: boolean; /** Filled with each company as the member sees it: for a page's own server code, never sent. */ seen?: Map<string, CompanyRec> } = {}): Promise<Map<string, CompanyRecord>> {
   const out = new Map<string, CompanyRecord>();
   const nowMs = o.nowMs ?? Date.now();
   const ids = [...new Set(pubs)];
@@ -43,6 +44,7 @@ export async function companyRecords(token: string | null, pubs: readonly string
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   for (const id of ids) {
     const rec = recs.get(id) ?? null;
+    if (rec) o.seen?.set(id, rec);
     const deal = dealAt(pipe, id);
     if (!rec && !deal) continue;
     const name = rec ? (rec.hidden ? null : rec.name) : deal!.name;

@@ -22,7 +22,7 @@ import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
 import { SNOOZE_DAYS, buildMove, moveFacts, type Move } from "./moves";
 import { radarView } from "./radar";
 import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
-import { home3For, committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, pinFreeMove, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
+import { home3For, home4For, committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, pinFreeMove, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
 import { warmLayersKept } from "./paths/layers";
@@ -41,6 +41,8 @@ import { movesIn as caseReads } from "./caseShare/store";
 import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
 import { waitOff } from "./home3";
+import { homeNote } from "./homeNote";
+import { personDraftsOf } from "./personDrafts";
 import { isLate, nextOf } from "../app/post/pipeline/model";
 import { FREE_EMAILS, LAST_DAYS, PLAN_POOL, firstReply, noteTo, reachedSteps, type PlanStep, firstReplyOn, planPicks, type ReplyPlan } from "./firstReply";
 import { freeAgain, freeEmails, planTrial } from "./firstReplyServer";
@@ -116,10 +118,12 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const listed = week ? ledBy(week, mv) : null;
   const waiting = targetsOf(pipe, tz, today);
   // The one answer a company (lib/company/record.ts): the person, why, and the button. Worked out for the ones shown and a few behind.
-  const recs = await companyRecords(token, [...new Set([...waiting.slice(0, WAYS_MAX).map((t) => t.co.id), ...(home3For(seed, s, m) ? mv.picks.map((x) => x.wire.id) : [])])], { tz, nowMs, pipe, rows: new Map(mv.picks.map((x) => [x.wire.id, x.wire.row] as const)) });
+  const seen = new Map<string, CompanyRec>();
+  const recs = await companyRecords(token, [...new Set([...waiting.slice(0, WAYS_MAX).map((t) => t.co.id), ...(home3For(seed, s, m) ? mv.picks.map((x) => x.wire.id) : [])])], { tz, nowMs, pipe, seen, rows: new Map(mv.picks.map((x) => [x.wire.id, x.wire.row] as const)) });
   lap("ways in");
   const home3 = home3For(seed, s, m);
-  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null, ...(home3 && waitOff(log?.off, t.entry, nowMs) ? { later: true as const } : {}) }));
+  const home4 = home4For(seed, s, m);
+  const targets = waiting.map((t) => ({ ...t, way: recs.get(t.co.id)?.wayIn ?? null, why: recs.get(t.co.id)?.reason?.line ?? null, ...((home3 || home4) && waitOff(log?.off, t.entry, nowMs) ? { later: true as const } : {}) }));
   const answers = askAnswers(seed, s, m.id, pipe.intros);
   // Fractionals: a target or a pick the member has no warm path into, by name.
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
@@ -142,6 +146,8 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   // "Other" is a function too: Crystal Ball has no news for it, and Home still has companies.
   const full = page && (mv.radar.ready || mv.me.function) ? await fullDay(token, mv, pipe, news, reply?.plan ?? null, { own, today, tz, nowMs, look: page === "look" }) : null;
   if (full) lap("fill");
+  const note = home4 && !plan ? await noteFor(targets, seen, { token, me: mv.me, seed, s, m, nowMs }) : null;
+  if (home4) lap("note");
   const day: HomeDay = {
     day: today,
     ready: mv.radar.ready || !!full?.picks.length,
@@ -155,9 +161,22 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     away: awayOf(pipe, mv.radar.days, since, nowMs),
     ...(pipe.entries.some((e) => !LINE.includes(e.stage)) ? { closed: true as const } : {}),
     ...(reply ? { reply: reply.plan } : {}),
+    ...(note ? { note } : {}),
   };
   lap("lists");
   return { day, ...(plan ? { reached: { id: m.id, from: plan.from, steps: reachedSteps(pipe, plan.from, log?.off) } } : {}) };
+}
+
+/** The first target, as Home lists them, with a note to read. */
+async function noteFor(targets: readonly DayTarget[], seen: ReadonlyMap<string, CompanyRec>, x: { token: string; me: Me; seed: Seed; s: State; m: Member; nowMs: number }): Promise<HomeDay["note"] | null> {
+  const kept = personDraftsOf(x.s.personDrafts, x.m.id);
+  for (const t of targets.filter((t) => !t.later).slice(0, TARGETS_SHOWN)) {
+    const rec = seen.get(t.co.id);
+    const inner = rec && !rec.hidden ? companyInternalOf(x.seed, x.s, t.co.id) : null;
+    const n = rec && inner ? await homeNote({ entry: t.entry, rec, way: t.way, me: x.me, token: x.token, nowMs: x.nowMs, kept, routes: () => wayInOf(x.seed, x.s, x.m, inner, x.nowMs).routes }).catch((e) => (console.error("home note", e), null)) : null;
+    if (n) return n;
+  }
+  return null;
 }
 
 /** What Warm Paths counts for this member (kept by warmFor): someone of theirs at an open company, and any held at locked ones. */

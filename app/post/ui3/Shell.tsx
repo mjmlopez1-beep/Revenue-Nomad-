@@ -33,9 +33,12 @@ import { Avatar } from "../../ui/Avatar";
 import { compactCount, fullCount } from "@/lib/compactCount";
 import { PHONE_MORE, PHONE_TABS, SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, mainKeys, menuKeyOf, showCrumb, splitSoon } from "./navGroups";
 export { UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
+import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import "./fonts";
 import "./shell.css";
 
+const TrailCard = onDemand((loading) => dynamic(() => import("../session/Line").then((m) => m.TrailCard), { ssr: false, loading }), { wait: null });
 const ownClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 /* ---------- the theme: the brand is light only ---------- */
@@ -364,6 +367,7 @@ export function Ui3Nav({
           );
         })}
       </nav>
+      {me.session && !rail && !groups.main.some((it) => it.key === "today" && it.current) ? <TrailCard me={me.session} /> : null}
       <div className="m-nav-foot m-account">
         <button type="button" className="m-user" ref={accountRef} onClick={onAccount} aria-haspopup="menu" aria-label={`Your account: ${me.name || "you"}${sub ? ` ${sub}` : ""}`}>
           <Avatar className="m-av" name={me.name || "You"} id={me.id} pic={me.picture} px={38} label="" />
