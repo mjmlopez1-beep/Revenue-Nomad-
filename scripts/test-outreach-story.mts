@@ -207,6 +207,7 @@ for (const { label, i } of ins) {
       check(`${label}: no number the member didn't give`, (text.match(/\d+%?/g) ?? []).every((n) => ["22%", "31%", "6", "30", "20", "2"].includes(n)), text);
       if (want > 1) check(`${label}: no industry or size claimed without proof`, !/companies like yours|your size|\bSaaS\b/.test(text), text);
       if (want === 3 && i.company === posting) check(`${label}: leads with the role`, /^I saw you're hiring a VP Sales\./.test(text), text);
+      if (want > 2) check(`${label}: never says they have done it, with no seat that says so`, !/\bI've (done|held|led|run|worked|built|helped)\b|\bbefore\b/i.test(text), text);
       if (want === 2) check(`${label}: says how often, no more`, /, and I've done this twice before\./.test(text), text);
     }
     lens[want] = Math.min(lens[want] ?? 999, wordCount(allText(r.stories[0].lines)));
