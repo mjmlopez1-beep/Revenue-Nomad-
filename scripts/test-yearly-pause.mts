@@ -145,7 +145,7 @@ try {
   const long = until - START;
   const before = await plan("mem_a");
   const near = (a: number, b: number) => Math.abs(a - b) < 60_000;
-  check("the page before a tap: Free until when, and the new renewal day", cards(before).includes(`Free until ${day(iso(until))}. Your renewal moves to ${day(iso(E + long))}.`) && cards(before).includes("Pause for a month"), cards(before));
+  check("the page before a tap: Free until when, and the new renewal day", cards(before).includes(`Pause Pro for a month, at no charge. Your renewal moves to ${day(iso(E + long))}.`) && cards(before).includes(`You are on Free from today until ${day(iso(until))}`) && cards(before).includes("Pause for a month"), cards(before));
   check("...and beside the cancel, the old day and the new one", B.cancelLine(before).includes(`your renewal moves from ${day(iso(E))} to ${day(iso(E + long))}`) && !/month on Free with no charge/.test(B.cancelLine(before)), B.cancelLine(before));
   let m = await ask("mem_a", "pause");
   let r = await rec("mem_a");
