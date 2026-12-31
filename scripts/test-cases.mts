@@ -85,7 +85,7 @@ const V = tok("vera");
 const NOW = Date.now();
 const json = (x: unknown) => JSON.stringify(x);
 const seedOf = () => T.loadSeed();
-const ctx = async (id: string, app = "Claude") => ({ member: (await T.memberForToken(tok(id)))!, origin: "https://post.example.com", app }) as never;
+const ctx = async (id: string, app = "Claude") => ({ member: (await T.memberForToken(tok(id)))!, origin: "https://post.example.com", app, cases: T.casesFor(await T.loadState(), `mem_${id}`) }) as never;
 const LARK = /larkfield/i;
 
 async function inProcess() {
@@ -518,6 +518,52 @@ async function served() {
         await g.locator(`[data-flow="${to}"]`).waitFor({ timeout: 15_000 });
       };
       const pick = (x: string) => g.locator(`[data-pick="${x}"]`).first().click();
+      // Owner, Dec 31, 2026: a class of the paper was one of the app's too (.lk-full), so Full color drew 440 px wide in every box inside Merlin.
+      const LOOKS = ["full", "light", "classic"];
+      /** Every paper on the page that does not fill the box it is in, with its look. */
+      const narrow = (page: typeof g) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".pp-doc")].flatMap((x) => {
+        const box = x.closest<HTMLElement>(".cst-shot, .cst-page");
+        const [a, b] = [x.getBoundingClientRect().width, box?.clientWidth ?? 0];
+        return box && Math.abs(a - b) <= 2 ? [] : [`${x.className}: ${Math.round(a)} of ${b}`];
+      }));
+      /** The app's own rules that reach into a paper by a class it carries: none may. */
+      const reached = (page: typeof g) => page.evaluate(() => {
+        const out = new Set<string>();
+        const els = [...document.querySelectorAll(".pp-doc, .pp-doc *")].filter((x) => x.classList.length);
+        const walk = (rules: CSSRuleList) => {
+          for (const r of rules) {
+            if (r instanceof CSSStyleRule) {
+              const own = r.selectorText.split(/,(?![^(]*\))/).filter((s) => !/\.(pp-|few\b|mid\b)/.test(s) && /\.[\w-]/.test(s));
+              for (const s of own) {
+                const last = s.trim().split(/[\s>+~]+(?![^(]*\))/).pop()!;
+                try {
+                  if (/\.[\w-]/.test(last) && els.some((x) => x.matches(s) && [...x.classList].some((k) => new RegExp(`\\.${k}(?![\\w-])`).test(last)))) out.add(s.trim());
+                } catch { /* not a selector matches() takes */ }
+              }
+            }
+            if ("cssRules" in r) walk((r as CSSGroupingRule).cssRules);
+          }
+        };
+        for (const s of document.styleSheets) try { walk(s.cssRules); } catch { /* another site's */ }
+        return [...out];
+      });
+      const fills = async (page: typeof g, where: string, each: (look: string) => Promise<unknown>) => {
+        for (const w of [1280, 1440, 2000]) {
+          await page.setViewportSize({ width: w, height: 1000 });
+          for (const look of LOOKS) {
+            await each(look);
+            await page.waitForTimeout(250);
+            const bad = await narrow(page);
+            check(`${where} at ${w}, ${look}: every paper fills its box`, !bad.length && (await page.locator(`.pp-doc.pp-${look}`).count()) > 0, bad);
+            if (shots && w > 1280) await page.screenshot({ path: path.join(shots, `fills-${where.replace(/\W+/g, "-")}-${look}-${w}.png`), fullPage: true });
+          }
+        }
+        // What tsx puts round a named function, which the page has not got.
+        await page.evaluate("globalThis.__name ??= (f) => f");
+        const theirs = await reached(page);
+        check(`${where}: no rule of the app reaches into a paper`, !theirs.length, theirs);
+        await page.setViewportSize({ width, height: 900 });
+      };
       await g.goto(`${app.base}/?p=evidence`);
       await g.locator("[data-start]").waitFor({ timeout: 40_000 });
       check("the start: two ways in, both apps by name", (await g.locator("[data-way]").count()) === 2 && /Claude/.test(await g.locator('[data-way="app"]').innerText()) && /ChatGPT/.test(await g.locator('[data-way="app"]').innerText()));
@@ -525,6 +571,8 @@ async function served() {
       const ground = await g.evaluate(() => { let e: Element | null = document.querySelector(".cst"); while (e && getComputedStyle(e).backgroundColor === "rgba(0, 0, 0, 0)") e = e.parentElement; return e ? getComputedStyle(e).backgroundColor : ""; });
       check("  the page is the cool ground", ground === "rgb(246, 248, 247)", ground);
       await shot("01-start", phone);
+      // The example has one look: the other two are put on the same paper, which is all a look is.
+      if (!phone) await fills(g, "start", (look) => g.evaluate((k) => document.querySelectorAll(".pp-doc").forEach((x) => (x.className = x.className.replace(/pp-(full|light|classic)/, `pp-${k}`))), look));
       await g.locator('[data-way="app"]').getByRole("button", { name: /ChatGPT/ }).click();
       await g.locator('[data-connect="chatgpt"]').waitFor();
       check("ChatGPT not connected: its own steps", /ChatGPT/.test(await g.locator('[data-connect="chatgpt"]').innerText()));
@@ -731,6 +779,7 @@ async function served() {
       await fp.locator("[data-hide] small").waitFor();
       check("  and hidden with one tap", !/Pinecrest/.test(await paper()) && (await fp.locator("[data-ready] .pp-doc").allTextContents()).every((t: string) => !/Pinecrest/.test(t)) && /29%/.test(await fp.locator("[data-ready]").innerText()));
       if (shots) await fp.screenshot({ path: path.join(shots, `22-free-made-${width}.png`), fullPage: true });
+      if (!phone) await fills(fp, "ready", async (look) => (await fp.locator(`[data-look="${look}"]`).click(), await fp.locator(`.cst-page .pp-${look}`).waitFor({ timeout: 10_000 })));
       await fp.locator("[data-use]").click();
       await fp.locator("[data-useit]").waitFor();
       if (shots) await fp.screenshot({ path: path.join(shots, `23-free-use-${width}.png`), fullPage: phone });

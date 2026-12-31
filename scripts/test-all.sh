@@ -874,6 +874,9 @@ run keepsakes npx tsx scripts/test-keepsakes.mts
 # member's tap, by the same Add as every seat, never a seat twice; the badge only to its owner; the portal's counts; the logs; the key never
 # in the browser's code. In process.
 run rnlink npx tsx scripts/test-rnlink.mts
+# RN_CASES=1 member by member (scripts/test-reviews-count.mts, lib/cases/who.ts): the number of reviews on a Revenue Nomad profile, the menu,
+# the page and the rest only for an admin, or a member Privacy 1.12 holds for whose Evidence Bank is open. In process, on its own clock.
+run reviews-count npx tsx scripts/test-reviews-count.mts
 # The Revenue Nomad profile link pasted in set-up (scripts/test-rnpaste.mts, lib/rnlink/pasted.ts, RN_PROFILE_LINK): the page opened once, whose it is, one row a client, the daily limit, the one-word log, and the review in a real browser at 1440 and 390 (a build), in both set-ups.
 run rnpaste env WALK=1 PORT="$PORT" npx tsx scripts/test-rnpaste.mts
 # The card Revenue Nomad shows a member on its Overview page (scripts/test-rn-card.mts, lib/card, POST /api/v1/integrations/members/card, RN_CARD): off is

@@ -141,6 +141,8 @@ import { NO } from "./moneyWords";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
 import { casesOn } from "./cases/flag";
+import { casesOpen } from "./cases/who";
+import { pulsePageOn } from "./pulse/flags";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
@@ -272,7 +274,7 @@ import type { StoredDocument } from "./documents/types";
 // inside the same change that sends, signs or declines. Registered once, when the server loads this module.
 import { proposalToPipeline, setPipelineHook } from "./proposals/pipelineHook";
 import { proposals2On } from "./proposals/flag";
-import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, soonOf, type SoonKey } from "./soon";
+import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, soonFor, soonOf, type SoonKey } from "./soon";
 import { ui2Me, ui2Setting } from "./ui2";
 import { comm3On, crystalMenuOn, msg2On, ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
@@ -6967,6 +6969,16 @@ export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m
 export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home4Env() && home4On(ownersOwn(seed, s, m));
 /** How Pipeline and Money begin (RN_PIPE_START, lib/pipeStart.ts), the same way. */
 export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
+/** Whether the two-page case studies may be this member's (lib/cases/who.ts), whatever RN_CASES says. */
+export const casesMay = (s: { grow?: State["grow"] }, m: Member, nowMs = Date.now()): boolean => casesOpen({ admin: isAdmin(m), soon: soonFor("evidence", m.email), agreed: s.grow?.agreed?.[m.id] }, process.env, nowMs);
+/** The two-page case studies (RN_CASES) are on for this member. Ask this for anything done to or kept about one, whoever's turn it runs in; casesOn alone says only that the switch is on. */
+export function casesFor(s: State, memberId: string): boolean {
+  if (!casesOn() || !seedCache) return false;
+  const m = memberIndex(seedCache.seed, s).byId.get(memberId);
+  return !!m && casesMay(s, m);
+}
+/** The case study page and the links for each buyer (RN_PULSE_CASE), or the two-page case studies, which stand on them, are on for this member. */
+export const pulseCaseFor = (s: State, memberId: string): boolean => pulsePageOn() || casesFor(s, memberId);
 /** Whether this member has the look their start pages are drawn on: RN_BI, for everyone, or for the owner and the test members the owner made. */
 const biFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && byTheirRules(m.id, getsOwners(seed, s, m), biOn);
 /** Whether they ever saved anything in Money: its start page is behind them. Only that, never what. */
@@ -8115,9 +8127,9 @@ const openedBy = (g: Graph, s: State, me: Member, companyId: string): boolean =>
  * out each time and written nowhere: the case never holds which company it is. Only while the record is no more than what they
  * typed: nobody's by name, the same name, no other website, and no seat or person on it.
  */
-export function caseCompanies(s: Pick<State, "evidence" | "companies" | "values" | "engagements" | "contacts">, memberId: string): Map<string, string> {
+export function caseCompanies(s: State, memberId: string): Map<string, string> {
   const out = new Map<string, string>();
-  const told = casesOn() ? (s.evidence?.[memberId] ?? []).filter((c) => c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && !c.drive && c.clientName?.trim()) : [];
+  const told = s.evidence?.[memberId]?.length && casesFor(s, memberId) ? s.evidence[memberId].filter((c) => c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && !c.drive && c.clientName?.trim()) : [];
   if (!told.length) return out;
   const nobodys = s.companies.filter((c) => c.by === UNNAMED_MEMBER);
   for (const c of told) {
@@ -11239,7 +11251,7 @@ async function fullView(
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
       // The two-page case studies (RN_CASES, lib/cases): left out while it is off.
-      ...(casesOn() ? { cases: true as const } : {}),
+      ...(casesFor(s, me.id) ? { cases: true as const } : {}),
       ...(s.proof?.by[me.id]?.leads?.length ? { pageLeads: true as const } : {}),
       // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, until Revenue Nomad's site was first heard from, and for someone Revenue Nomad
       // has no profile for. An admin's Data page has its card, with the site's line, from the switch on.

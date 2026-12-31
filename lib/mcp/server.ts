@@ -28,7 +28,7 @@ import { COMPANY_SAY, CREDIT_RULES, CONTACT_CONFIRMED_SAY, CONTACT_EARN_SAY, CON
 import { ALERT_EVERY, ALERT_TRIGGERS, LIST_KINDS } from "./alerts";
 import * as T from "./tools";
 import { registerProposalTools } from "./proposals";
-import { registerEvidenceTools } from "./evidence";
+import { registerEvidenceTools, registerStepsSoon } from "./evidence";
 import { registerPulseTools } from "./pulse";
 import { registerWinTools } from "./wins";
 import { pulseOn, pulseWinsOn } from "../pulse/flags";
@@ -664,6 +664,7 @@ function serverFor(ctx: T.Ctx): McpServer {
   // Evidence Bank (lib/mcp/evidence.ts): the member's own cases, matched to a company, saved only after they say so. Close.
   // Evidence Bank "Coming soon" for this member: none of its tools is offered.
   if (!soonFor("evidence", ctx.member.email)) registerEvidenceTools(server, ctx, run);
+  registerStepsSoon(server, ctx, run);
   // The record of wins (lib/mcp/wins.ts): a win the member's own Claude or ChatGPT adds. Only with RN_PULSE_WINS=1.
   if (pulseWinsOn() && !soonFor("evidence", ctx.member.email)) registerWinTools(server, ctx, run);
   // The weekly pulse (lib/mcp/pulse.ts): a client's week the member's own Claude or ChatGPT read. Only with RN_PULSE=1.
