@@ -12,7 +12,7 @@
  *   npx tsx scripts/test-past.mts     exits 1 on any failure
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -118,6 +118,47 @@ const one = (c: Any, t: string): Any => line(c, t)[0] ?? {};
   eq("  the same posting under another person's name is still that one job", F.timeline(c).filter((x: Any) => x.e || x.m).length, 0);
 }
 
+{
+  // One company whose leaders are on file, and one where nobody is.
+  const url = (x: string) => `https://jobs.example/kestrel/${x}`;
+  const names = ["Pat Quillmade", "Jo Li"];
+  const jobs = [
+    ["Chief of Staff (Pat Quillmade)", "1-chief-of-staff-pat-quillmade"], ["Assistant for Pat Quillmade", "2-assistant-for-pat-quillmade"], ["Pat Quillmade's Assistant", "pat-quillmades-assistant-3"],
+    ["Executive Assistant to the CEO, Pat Quillmade", "4-executive-assistant-to-the-ceo-pat-quillmade"], ["Executive Assistant - Pat Quillmade", "5"], ["Executive Assistant to CEO Pat Quillmade", "6"],
+    ["Recruiter", "7-recruiter-patquillmade"], ["VP Sales", "8-vp-sales"], ["Women's Health Lead (Austin, TX)", "9"], ["Account Executive, Enterprise", "10"], ["Driver for Night Shift", "11"], ["Controller (Part-time)", "12"],
+  ].map(([title, x]) => ({ title, url: url(x) }));
+  const kept = (n: string[] | undefined, xs = jobs) => {
+    const c = F.noPast();
+    F.noteLook(c, { id: "c", day: ago(20), k: "job", jobs: xs, ...(n ? { names: n } : {}) } as Any);
+    return c;
+  };
+  const known = kept(names);
+  const t = (c: Any) => [...c.facts.values()].map((f: Any) => f.t);
+  check("a leader on file named in a title or a link: no name and no link, and the job is still counted", !/quillmade|\bpat\b/i.test(JSON.stringify([...known.facts])) && known.facts.size === jobs.length && [...known.facts.values()].filter((f: Any) => !f.u).length === 7, [...known.facts]);
+  const plain = kept(undefined);
+  eq("nobody on file: only the role part of a title stays", t(plain).sort(), ["Account Executive, Enterprise", "Assistant", "Assistant", "Chief of Staff", "Controller (Part-time)", "Driver for Night Shift", "Executive Assistant", "Executive Assistant to CEO", "Executive Assistant to the CEO", "Recruiter", "VP Sales", "Women's Health Lead (Austin, TX)"]);
+  check("  and its link without the words that went", ![...plain.facts.values()].some((f: Any) => f.t !== "Recruiter" && /quillmade/i.test(f.u ?? "")), [...plain.facts.values()].map((f: Any) => f.u));
+  const own = kept(names, [["VP Sales", 1], ["Controller", 2]].map(([title, n]) => ({ title: String(title), url: `https://boards.example/quillmade/jobs/${n}` })));
+  eq("a company that has its founder's name keeps its jobs' links", [...own.facts.values()].map((f: Any) => !!f.u), [true, true]);
+  F.noteLook(plain, { id: "c", day: ago(10), k: "job", jobs, names } as Any);
+  check("a name learned later goes from what was kept before", !/quillmade/i.test(JSON.stringify([...plain.facts])) && plain.facts.size === jobs.length, [...plain.facts]);
+
+  const m = F.noPast();
+  const menu = [["Product", "/product"], ["Meet Pat Quillmade", "/meet"], ["Our Story", "/about/pat-quillmade"], ["Jo Li", "/jo"], ["Pricing", "/pricing"]].map(([t2, h]) => ({ t: t2, h }));
+  F.noteLook(m, { id: "c", day: ago(20), k: "home", page: "https://k.example/", menu, names } as Any);
+  eq("a menu item that names a leader is dropped", [...m.facts.values()].map((f: Any) => f.t), ["Product", "Pricing"]);
+  check("  names are compared and never kept", !/quillmade/i.test(JSON.stringify([...m.facts, m.looks, ...known.facts])));
+}
+
+{
+  // "For up to 24 months": still up, and older than that.
+  const c = F.noPast();
+  const jobs = [{ title: "VP Sales", url: "https://jobs.example/k/1", postedAt: dago(900) }];
+  F.noteLook(c, { id: "c", day: ago(10), k: "job", jobs, known: { [F.jobKey("VP Sales", "https://jobs.example/k/1")]: dago(880) } });
+  const edge = (ms: number) => { const d = new Date(ms); d.setUTCMonth(d.getUTCMonth() - 24); return d.toISOString().slice(0, 10); };
+  eq("a job up for longer than 24 months begins at the edge, marked so, with no older posted day", [one(c, "VP Sales").f, one(c, "VP Sales").o, one(c, "VP Sales").p], [edge(NOW - 10 * DAY), 1, undefined]);
+}
+
 /* ---------- 2. the team page ---------- */
 {
   const l = (name: string, title: string, more: Any = {}) => ({ name, title, level: "VP", kind: "full-time", how: "team page", url: "https://alder.example/team", seenAt: ago(1), ...more });
@@ -129,8 +170,8 @@ const one = (c: Any, t: string): Any => line(c, t)[0] ?? {};
     const x = L.seatLook(ago(d), o, prev, like && !!prev);
     if (x) F.noteLook(c, x), (prev = o);
   };
-  read(200, out({ Sales: l("Vera Tran", "VP Sales", { since: "2024-05" }), Marketing: l("Marcus Bell", "VP Marketing") }));
-  check("the first look is what was there", F.timeline(c).every((x) => x.b === 1) && one(c, "VP Sales").f === "2024-05-01" && c.facts.size === 3);
+  read(200, out({ Sales: l("Vera Tran", "VP Sales", { since: "2025-05" }), Marketing: l("Marcus Bell", "VP Marketing") }));
+  check("the first look is what was there", F.timeline(c).every((x) => x.b === 1) && one(c, "VP Sales").f === "2025-05-01" && c.facts.size === 3);
   const cfo = l("Dana Whitfield", "Fractional CFO", { kind: "fractional" });
   read(150, out({ Sales: l("Vera Tran", "Chief Revenue Officer"), Finance: cfo }));
   eq("someone new in a seat is an arrival, by seat", [one(c, "Fractional CFO").f, one(c, "Fractional CFO").b, one(c, "Fractional CFO").fn, one(c, "Fractional CFO").w], [dago(150), undefined, "Finance", ["fractional"]]);
@@ -250,6 +291,7 @@ const files = () => (existsSync(path.join(dir, "history")) ? readdirSync(path.jo
 
   await S.foldPast(same, NOW);
   check("inside 24 months it is kept", line(await S.pastOf("c_alder"), "Controller").length === 1);
+  await S.noteLooks([job("c_alder", 6, ["VP Sales"])]);
   await S.foldPast(same, NOW + 100 * DAY);
   check("past 24 months it goes, and what still stands stays", line(await S.pastOf("c_alder"), "Controller").length === 0 && line(await S.pastOf("c_alder"), "VP Sales").length === 1);
 
@@ -267,11 +309,97 @@ const files = () => (existsSync(path.join(dir, "history")) ? readdirSync(path.jo
   await S.dropJobs(["c_dun"]);
   eq("jobs of a board that was another company's go", (await S.pastOf("c_dun"))!.facts.size, 0);
 
+  /* Still up after 24 months: the day's folding moves its first day to the edge. */
+  await S.noteLooks([{ id: "c_edge", day: ago(700), k: "home", page: "https://edge.example/", menu: [{ t: "Product", h: "/product" }, { t: "Pricing", h: "/pricing" }] } as Any, { id: "c_edge", day: ago(700), k: "price", page: "https://edge.example/pricing", plans: "pro | $9" } as Any]);
+  await S.noteLooks([{ id: "c_edge", day: ago(5), k: "home", page: "https://edge.example/", menu: [{ t: "Product", h: "/product" }, { t: "Pricing", h: "/pricing" }] } as Any]);
+  await S.foldPast(same, NOW + 100 * DAY);
+  const old = (await S.pastOf("c_edge"))!;
+  const edge = "2025-06-09";
+  eq("a page still up after 24 months keeps no older day, and says 24 months or longer", [one(old, "Product").f, one(old, "Product").o], [edge, 1]);
+  check("  and a page nobody has read since then is let go", ![...old.facts.values()].some((f) => f.k === "price") && !old.looks.price);
+  check("no day before the edge is on the disk", !files().some((f) => { const b = readFileSync(path.join(dir, "history", f)); return (b[0] === 0x1f ? gunzipSync(b).toString() : b.toString()).split("\n").filter(Boolean).some((l) => [...l.matchAll(/\d{4}-\d\d-\d\d/g)].some((d) => d[0] < edge)); }));
+
+  /* One damaged file. */
+  await S.noteLooks([job("c_h1", 5, ["Controller"]), job("c_h2", 5, ["Head of People"]), job("c_h3", 5, ["Office Manager"])]);
+  await S.foldPast(same, NOW);
+  const packed = files().filter((f) => f.endsWith(".gz"));
+  const gz = path.join(dir, "history", packed[0]);
+  const good = readFileSync(gz);
+  writeFileSync(gz, good.subarray(0, good.length - 12));
+  const others = packed.length - 1;
+  const said: string[] = [];
+  const err = console.error;
+  console.error = (...a: Any[]) => void said.push(a.join(" "));
+  const after = await S.foldPast(same, NOW).catch((e) => String(e)) as Any;
+  await S.foldPast(same, NOW).catch(() => null);
+  console.error = err;
+  check("a packed file with its end cut off is put aside, said once, and the day goes on", typeof after === "object" && after.companies >= others && files().some((f) => f.startsWith("aside-") && f.endsWith(packed[0])) && said.filter((x) => x.includes("put aside")).length === 1, [after, files(), said]);
+  for (const f of files().filter((x) => x.startsWith("aside-"))) renameSync(path.join(dir, "history", f), path.join(dir, "history", f.replace(/\d{4}-\d\d-\d\d/, "2026-01-01")));
+  await S.foldPast(same, NOW).catch(() => null);
+  check("  and what was put aside goes after a week", !files().some((f) => f.startsWith("aside-")), files());
+  // A copy cut short, with nothing in the folder.
+  await S.foldPast(same, NOW);
+  const safe = path.join(dir, "history-safe", "all.jsonl.gz");
+  const keep = `${dir}-copy`;
+  const copyNow = readFileSync(safe);
+  writeFileSync(keep, copyNow);
+  writeFileSync(safe, copyNow.subarray(0, copyNow.length - 9));
+  rmSync(path.join(dir, "history"), { recursive: true });
+  S.forgetPast();
+  console.error = () => undefined;
+  await S.noteLooks([job("c_new", 4, ["Data Analyst"])]);
+  console.error = err;
+  eq("a weekly copy cut short stops nothing new from being kept", line((await S.pastOf("c_new")) ?? F.noPast(), "Data Analyst").length, 1);
+  check("  and what could be read of it is back", files().filter((f) => f.endsWith(".gz")).length > 1, files());
+  rmSync(path.join(dir, "history"), { recursive: true });
+  copyFileSync(keep, safe);
+  rmSync(keep);
+  S.forgetPast();
+
+  /* Joined: on the one that stays first. */
+  {
+    const { promises: fsp } = await import("node:fs");
+    const sh = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 2);
+    const from = Array.from({ length: 50 }, (_, i) => `c_from${i}`).find((x) => sh(x) < sh("c_stay"))!;
+    await S.noteLooks([job(from, 20, ["Office Manager"])]);
+    await S.foldPast(same, NOW);
+    const real = fsp.appendFile;
+    (fsp as Any).appendFile = async () => { throw Object.assign(new Error("stopped"), { code: "EIO" }); };
+    console.error = () => undefined;
+    await S.foldPast((id) => (id === from ? "c_stay" : id), NOW).catch(() => null);
+    console.error = err;
+    (fsp as Any).appendFile = real;
+    eq("a stop while two companies join loses nothing", line((await S.pastOf(from)) ?? F.noPast(), "Office Manager").length, 1);
+    await S.foldPast((id) => (id === from ? "c_stay" : id), NOW);
+    await S.foldPast((id) => (id === from ? "c_stay" : id), NOW);
+    eq("  and the next day it is on the one that stays, once", [line((await S.pastOf("c_stay"))!, "Office Manager").length, await S.pastOf(from)], [1, null]);
+  }
+
+  /* The weekly copy is in the cap, and has to fit beside the state's reserve. */
+  {
+    const fill = path.join(dir, "history", "zz.gz");
+    writeFileSync(fill, Buffer.alloc((T.PAST_DISK_MAX_MB / 2 + 5) * 1024 * 1024));
+    S.forgetPast();
+    const before = S.pastStatus().skipped;
+    await S.noteLooks([job("c_cap", 5, ["Controller"])]);
+    eq("the weekly copy has its place inside the most: past half of it nothing new is written", S.pastStatus().skipped - before, 1);
+    rmSync(fill);
+    S.forgetPast();
+    const { useFreeBytes, RESERVE_MB } = await import("../lib/keptDir");
+    rmSync(safe);
+    useFreeBytes(() => RESERVE_MB * 1024 * 1024 + 100);
+    await S.foldPast(same, NOW);
+    check("no copy is made where it would leave less free than the state's reserve", !existsSync(safe));
+    useFreeBytes(null);
+    await S.foldPast(same, NOW);
+    check("  and with room it is", existsSync(safe) && (await S.foldPast(same, NOW)).bytes >= statSync(safe).size);
+  }
+
   const big = path.join(dir, "history", "zz.bin");
   writeFileSync(big, Buffer.alloc((T.PAST_DISK_MAX_MB + 1) * 1024 * 1024));
   S.forgetPast();
   await S.noteLooks([job("c_harbor", 5, ["Controller"])]);
-  eq("past its share of the disk nothing new is written, and the read it came with is fine", [await S.pastOf("c_harbor"), S.pastStatus().skipped], [null, 1]);
+  eq("past its share of the disk nothing new is written, and the read it came with is fine", [await S.pastOf("c_harbor"), S.pastStatus().skipped > 0], [null, true]);
   rmSync(big);
   S.forgetPast();
 }
@@ -318,6 +446,13 @@ const files = () => (existsSync(path.join(dir, "history")) ? readdirSync(path.jo
     s.funding = { ...s.funding, raises: [{ companyId: "c_harbor", fileNum: "021-1", accessions: ["a1"], filed: dago(100), lastFiled: dago(100), firstSale: null, sold: 3e6, offered: null, band: "$1M\u2013$5M", round: null, industry: null, rule: "name", at: ago(100), via: "daily", source: "SEC" }], events: [] };
   });
   check("not before Monday noon", (await Lists.freezeWeek(Date.parse("2027-03-01T09:00:00Z"))) === null && (await Lists.weeks()).length === 0);
+  const began = path.join(dir, "history-safe", "began.json");
+  const wasBegan = existsSync(began) ? readFileSync(began) : null;
+  writeFileSync(began, JSON.stringify({ at: ago(6) }));
+  check("no lists while the history is younger than a week", (await Lists.freezeWeek(NOW)) === null && (await Lists.weeks()).length === 0, await Lists.weeks());
+  for (const w0 of await Lists.weeks()) rmSync(path.join(dir, "history-safe", "lists", `${w0}.json.gz`));
+  if (wasBegan) writeFileSync(began, wasBegan);
+  check("the day it began is kept, and goes off-site", !!wasBegan && safeRel("history-safe/began.json"));
   const r = await Tick.pastTick(NOW);
   check("the day folds and Monday's lists are made", !!r && (await Lists.weeks()).join() === "2027-03-01", [r, await Lists.weeks()]);
   const w = (await Lists.readWeek("2027-03-01"))!;

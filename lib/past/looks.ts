@@ -7,8 +7,9 @@ import { raiseDay } from "../funding/types";
 import { raisesInState } from "../funding/raises";
 import { companyOf } from "../investors/types";
 import type { LeaderFn, LeadersOutcome, LeadersRecord } from "../leaders/types";
-import { LEADERS_MORE_MAX, pageKey } from "../leaders/types";
+import { LEADERS_MORE_MAX } from "../leaders/types";
 import { sameName } from "../personName";
+import { plainPage, spells } from "./plain";
 import { menuOf, plansOf } from "./read";
 import type { Look, MenuItem, SeatSeen } from "./types";
 
@@ -31,36 +32,18 @@ export function pagePast(domain: string, home: Got, pricing?: { url: string; htm
   // A page cut short says nothing of the software after the cut.
   return { page: home.url, ...(menu ? { menu } : {}), ...(home.truncated ? {} : { soft: stackOf(home.html) }), ...(plans ? { price: { page: pricing!.url, plans } } : {}) };
 }
-export const pageLooks = (id: string, day: string, p: PagePast | undefined): Look[] =>
+/** `names`: the company's leaders on file. */
+export const pageLooks = (id: string, day: string, p: PagePast | undefined, names: string[] = []): Look[] =>
   p
     ? [
-        ...(p.menu || p.soft ? [{ id, day, k: "home" as const, page: p.page, ...(p.menu ? { menu: p.menu } : {}), ...(p.soft ? { soft: p.soft } : {}) }] : []),
+        ...(p.menu || p.soft ? [{ id, day, k: "home" as const, page: p.page, names, ...(p.menu ? { menu: p.menu } : {}), ...(p.soft ? { soft: p.soft } : {}) }] : []),
         ...(p.price ? [{ id, day, k: "price" as const, ...p.price }] : []),
       ]
     : [];
 
-const letters = (s: string) => s.normalize("NFD").replace(/[^A-Za-z]/g, "").toLowerCase();
-const nameWords = (n: string) => n.split(/[\s.,'\u2019-]+/).map(letters).filter((w) => w.length > 2);
-/** Words that spell this person's name: their last name on its own, or the whole of it written together. */
-const spells = (text: string, name: string): boolean => {
-  const own = nameWords(name);
-  const words = text.split(/[^\p{L}]+/u).map(letters);
-  return own.length > 0 && (words.includes(own[own.length - 1]) || (own.length > 1 && letters(text).includes(own.join(""))));
-};
-/** A page's address without the part that is somebody's name: "x.example/team/*". */
-function plainPage(url: string | null | undefined, names: readonly string[]): string | undefined {
-  const key = url ? pageKey(url) : null;
-  if (!key) return undefined;
-  const [host, ...path] = key.split("/");
-  const at = path.findIndex((p) => {
-    let word = p;
-    try { word = decodeURIComponent(p); } catch { /* read as it stands */ }
-    return names.some((n) => spells(word, n));
-  });
-  return [host, ...(at < 0 ? path : [...path.slice(0, at), "*"])].join("/");
-}
 type Read = Pick<LeadersRecord, "functions" | "top" | "more">;
-const namesOf = (r: Read): string[] => [...Object.values(r.functions), r.top, ...(r.more ?? [])].flatMap((l) => (l?.name ? [l.name] : []));
+/** The names a team page's record holds. Compared, never kept. */
+export const namesOf = (r: Read): string[] => [...Object.values(r.functions), r.top, ...(r.more ?? [])].flatMap((l) => (l?.name ? [l.name] : []));
 /** The seats a team page shows, each by its place: a function's leader, the top leader, and the others by their title. */
 function seatsOf(r: Read): SeatSeen[] {
   const names = namesOf(r);
@@ -90,7 +73,7 @@ export function seatLook(day: string, o: Pick<LeadersOutcome, "companyId" | "sta
   const names = namesOf(o);
   const shown = [...new Set((o.shown ?? []).map((u) => plainPage(u, names) ?? ""))].filter(Boolean);
   const page = plainPage(o.teamUrl, names);
-  return { id: o.companyId, day, k: "seat", ...(page ? { page } : {}), before, now, like, shown, ...((o.more?.length ?? 0) >= LEADERS_MORE_MAX ? { full: true } : {}) };
+  return { id: o.companyId, day, k: "seat", names: [...new Set([...names, ...(prev ? namesOf(prev) : [])])], ...(page ? { page } : {}), before, now, like, shown, ...((o.more?.length ?? 0) >= LEADERS_MORE_MAX ? { full: true } : {}) };
 }
 
 /** A release's address is its headline, so only its site is kept. */

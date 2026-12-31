@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { evergreenTitle } from "../openings";
 import { readPosting, type RawRole } from "../read/careers";
+import { anySpelled, linkSpells, plainLink, plainTitle, sharedParts } from "./plain";
 import { jobWords, softwareIn } from "./read";
 import { PAST_DAY as DAY, PAST_FACTS_MAX, PAST_GONE_MS, PAST_JOBS_MAX, PAST_KEEP_MONTHS, PAST_REPOST_DAYS, type Look, type PastEnd, type PastFact, type PastKind, type PastLook, type SeatSeen } from "./types";
 
@@ -31,7 +32,7 @@ class Turn {
     public at: string,
   ) {}
   put(id: string, f: PastFact): void {
-    this.c.facts.set(id, f);
+    this.c.facts.set(id, withinEdge(f, edgeOf(Date.parse(this.at))));
     this.changed.add(id);
   }
   /** A new fact under a mark of its own: one that was here before and ended keeps its own line. */
@@ -66,12 +67,25 @@ export function noteLook(c: CoPast, x: Look): Set<string> {
   const kinds: PastKind[] = x.k === "home" ? ["menu", "soft"] : [x.k];
   if (x.k !== "event" && kinds.some((k) => c.looks[k] && c.looks[k]!.at >= x.day)) return new Set();
   const t = new Turn(c, x.day);
+  if (x.names?.length) unname(t, x.names, x.k === "job" ? x.jobs.map((j) => jobLink(j.url)) : []);
   if (x.k === "job") jobs(t, x);
   else if (x.k === "seat") seats(t, x);
   else if (x.k === "home") home(t, x);
   else if (x.k === "price") price(t, x);
   else events(t, x);
   return t.changed;
+}
+/** A name learned after a job or a menu item was kept goes from it too. */
+function unname(t: Turn, names: readonly string[], links: readonly string[]): void {
+  const shared = sharedParts([...links, ...[...t.c.facts.values()].map((f) => (f.k === "job" ? f.u : undefined))]);
+  for (const [id, f] of [...t.c.facts]) {
+    if (f.k === "menu" && (anySpelled(f.t, names) || anySpelled(f.at ?? "", names))) t.c.facts.delete(id), t.changed.add(id);
+    if (f.k !== "job") continue;
+    const said = anySpelled(f.t, names);
+    if (!said && !(f.u && linkSpells(f.u, names, shared))) continue;
+    const { u: _u, ...rest } = f; // eslint-disable-line @typescript-eslint/no-unused-vars
+    t.put(id, { ...rest, t: said ? f.fn ?? "Other" : f.t });
+  }
 }
 const looked = (t: Turn, k: PastKind, u: string | undefined, n: number, over = false) => void (t.c.looks[k] = { at: t.at, ...(u ? { u } : {}), n, ...(over ? { over: 1 as const } : {}) });
 
@@ -85,37 +99,34 @@ export function jobLink(u: string): string {
 }
 export const jobKey = (title: string, url: string) => `${low(title)}|${jobLink(url).toLowerCase()}`;
 
-/** After "to" in a title: a role, a team or a plain word of work. Anything else may be somebody's name. */
-const ROLE_OR_TEAM = /\b(?:the|our|a|an|all|market|cash|pay|hire|retire|end|business|consumers?|customers?|clients?|c?[efmortphi]o|c[a-z]o|ceo|chiefs?|c-?suite|founders?|co-?founders?|president|presidency|chair(?:man|woman|person)?|board|partners?|principals?|owners?|vps?|s?evps?|avp|vice|heads?|directors?|managers?|management|leads?|leaders?|leadership|executives?|officers?|deans?|general|counsel|team|teams|office|department|division|group|staff|sales|marketing|finance|legal|people|hr|product|engineering|technology|operations|success|support|revenue|growth|partnerships?|design|data|security|research|clinical|medical)\b/i;
-const TO = /^(.*?\S)\s+to\s+([^(),|/\u2013\u2014]+?)(?=\s*(?:[(),|/\u2013\u2014]|\s-\s|$))/i;
-/** A job as it is kept: "Assistant to Pat Quillmade" is "Assistant", and its link ends where the name would begin. */
-function plainJob(title: string, link: string): { title: string; link: string } {
-  const m = TO.exec(title);
-  if (!m || ROLE_OR_TEAM.test(m[2])) return { title, link };
-  return { title: flat(m[1] + title.slice(m[0].length).replace(/^(?=\S)/, title[m[0].length] === "," ? "" : " ")), link: link.replace(/([-_]to[-_])[^/?#]+/i, "$1*") };
-}
-
 function jobs(t: Turn, x: Look & { k: "job" }): void {
   const today = dayOf(t.at);
   const was = t.c.looks.job;
   const last = was && dayOf(was.at);
-  const listed = new Map<string, { j: (typeof x.jobs)[number]; r: ReturnType<typeof readPosting>; link: string; title: string }>();
+  const listed = new Map<string, { j: (typeof x.jobs)[number]; r: ReturnType<typeof readPosting>; link: string | undefined; title: string }>();
   const perLink = new Map<string, number>();
+  const names = x.names ?? [];
+  const shared = sharedParts(x.jobs.map((j) => jobLink(j.url)));
   for (const j of x.jobs) {
     const r = readPosting(j as RawRole);
     if (!r.t || evergreenTitle(r.t)) continue;
     const id = `j${mark(jobKey(r.t, r.u))}`;
     if (listed.has(id)) continue;
-    const { title, link } = plainJob(r.t, jobLink(r.u));
+    // A leader on file by name: the function is all that stays of the title, and no link.
+    const said = anySpelled(r.t, names);
+    const plain = plainTitle(r.t);
+    const title = said ? r.f ?? "Other" : plain.title || r.f || "Other";
+    const link = said || linkSpells(jobLink(r.u), names, shared) ? undefined : plainLink(jobLink(r.u), plain.gone);
     listed.set(id, { j, r, link, title });
-    perLink.set(link, (perLink.get(link) ?? 0) + 1);
+    if (link) perLink.set(link, (perLink.get(link) ?? 0) + 1);
   }
   const open = t.open("job");
   const base = (id: string) => id.replace(/\.\d+$/, "");
   // Every link on another host than before: the company moved its board. Nothing closed and nothing is new.
-  const hosts = new Set([...listed.values()].map((l) => hostOf(l.link)));
-  const moved = open.length > 0 && listed.size > 0 && open.every(([, f]) => f.u && !hosts.has(hostOf(f.u)));
-  const byLink = new Map([...listed].filter(([, l]) => perLink.get(l.link) === 1).map(([id, l]) => [l.link, id]));
+  const hosts = new Set([...listed.values()].flatMap((l) => (l.link ? [hostOf(l.link)] : [])));
+  const linked = open.filter(([, f]) => f.u);
+  const moved = linked.length > 0 && hosts.size > 0 && linked.every(([, f]) => !hosts.has(hostOf(f.u!)));
+  const byLink = new Map([...listed].flatMap(([id, l]) => (l.link && perLink.get(l.link) === 1 ? [[l.link, id] as const] : [])));
   const held = new Set<string>();
   let n = 0;
   for (const [id, f] of open) {
@@ -141,7 +152,7 @@ function jobs(t: Turn, x: Look & { k: "job" }): void {
     const known = x.known?.[jobKey(l.r.t, l.r.u)];
     const s = softwareIn(l.j.description);
     t.begin(l.id, {
-      k: "job", f: known && known < today ? known : today, ...(!was || moved || (was.over && !(p && last && p >= last)) ? { b: 1 as const } : {}), u: l.link, t: l.title, ...(l.r.f ? { fn: l.r.f } : {}), ...(l.r.l ? { lead: 1 as const } : {}),
+      k: "job", f: known && known < today ? known : today, ...(!was || moved || (was.over && !(p && last && p >= last)) ? { b: 1 as const } : {}), ...(l.link ? { u: l.link } : {}), t: l.title, ...(l.r.f ? { fn: l.r.f } : {}), ...(l.r.l ? { lead: 1 as const } : {}),
       ...(l.words.length ? { w: l.words } : {}), ...(p ? { p } : {}), ...(s.length ? { s } : {}),
     });
   }
@@ -193,12 +204,14 @@ function seats(t: Turn, x: Look & { k: "seat" }): void {
 
 function home(t: Turn, x: Look & { k: "home" }): void {
   const today = dayOf(t.at);
-  if (x.menu) {
+  // An item that names one of its leaders ("Meet ...", "/about/...") is none.
+  const items = x.menu?.filter((i) => !anySpelled(i.t, x.names ?? []) && !anySpelled(i.h, x.names ?? []));
+  if (items) {
     const was = t.c.looks.menu;
     const last = was && dayOf(was.at);
     const open = t.open("menu");
-    const paths = new Set(x.menu.map((i) => i.h));
-    const words = new Set(x.menu.map((i) => low(i.t)));
+    const paths = new Set(items.map((i) => i.h));
+    const words = new Set(items.map((i) => low(i.t)));
     // The same address or the same words: a new name for a page, or a page that moved, is no change of the menu.
     const stays = open.filter(([, f]) => paths.has(f.at!) || words.has(low(f.t)));
     // Most of it is another menu: a new site. It begins again, and no single item is news.
@@ -209,8 +222,8 @@ function home(t: Turn, x: Look & { k: "home" }): void {
       else t.missed(id, f, last);
     }
     const had = (i: { t: string; h: string }) => stays.some(([, f]) => f.at === i.h || low(f.t) === low(i.t));
-    for (const i of x.menu) if (!had(i)) t.begin(`m${mark(i.h)}`, { k: "menu", f: today, ...(!was || again ? { b: 1 as const } : {}), u: x.page, t: i.t, at: i.h });
-    looked(t, "menu", x.page, x.menu.length);
+    for (const i of items) if (!had(i)) t.begin(`m${mark(i.h)}`, { k: "menu", f: today, ...(!was || again ? { b: 1 as const } : {}), u: x.page, t: i.t, at: i.h });
+    looked(t, "menu", x.page, items.length);
   }
   if (x.soft) {
     const was = t.c.looks.soft;
@@ -246,12 +259,36 @@ function events(t: Turn, x: Look & { k: "event" }): void {
 
 /** The day a fact's time runs from: when it ended, or when an event happened. Null while it stands. */
 const done = (f: PastFact): string | null => f.e ?? (f.k === "event" ? f.p ?? f.f : null);
-/** Marks of the facts past 24 months, and past the most kept at one company: the longest gone first, never one that stands. */
-export function tooOld(c: CoPast, nowMs: number): string[] {
+/** The oldest day that is kept. */
+export function edgeOf(nowMs: number): string {
   const cut = new Date(nowMs);
   cut.setUTCMonth(cut.getUTCMonth() - PAST_KEEP_MONTHS);
-  const from = cut.toISOString().slice(0, 10);
-  const over = [...c.facts].filter(([, f]) => (done(f) ?? "9") < from).map(([id]) => id);
+  // 31 August less six months is no 31 February: never a day before the edge.
+  return cut.toISOString().slice(0, 10);
+}
+/** A fact without any day before the edge: it begins there, marked "24 months or longer". The same fact when it has none. */
+function withinEdge(f: PastFact, edge: string): PastFact {
+  if (f.f >= edge && !(f.p && f.p < edge) && !(f.l && f.l < edge) && !f.r?.some((d) => d < edge)) return f;
+  const { p, r, ...rest } = f;
+  const later = r?.filter((d) => d >= edge);
+  return { ...rest, ...(f.f < edge ? { f: edge, o: 1 as const } : {}), ...(f.l && f.l < edge ? { l: edge } : {}), ...(p && p >= edge ? { p } : {}), ...(later?.length ? { r: later } : {}) };
+}
+/** Every fact brought inside the edge, and a page not read since then forgotten. True when something changed. */
+export function atEdge(c: CoPast, nowMs: number): boolean {
+  const edge = edgeOf(nowMs);
+  let n = false;
+  for (const [id, f] of c.facts) {
+    const now = withinEdge(f, edge);
+    if (now !== f) c.facts.set(id, now), (n = true);
+  }
+  for (const [k, l] of Object.entries(c.looks)) if (l.at.slice(0, 10) < edge) delete c.looks[k as PastKind], (n = true);
+  return n;
+}
+/** Marks of the facts past 24 months, and past the most kept at one company: the longest gone first, never one that stands. */
+export function tooOld(c: CoPast, nowMs: number): string[] {
+  const from = edgeOf(nowMs);
+  // One that stands on a page nobody has read since the edge was last seen before it.
+  const over = [...c.facts].filter(([, f]) => (done(f) ?? c.looks[f.k]?.at ?? "9") < from).map(([id]) => id);
   const left = [...c.facts].filter(([id, f]) => done(f) && !over.includes(id)).sort((a, b) => done(a[1])!.localeCompare(done(b[1])!));
   const extra = c.facts.size - over.length - PAST_FACTS_MAX;
   return extra > 0 ? [...over, ...left.slice(0, extra).map(([id]) => id)] : over;

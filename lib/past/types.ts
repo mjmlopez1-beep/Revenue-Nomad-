@@ -28,6 +28,8 @@ export interface PastFact {
   f: string;
   /** It was there when Merlin first looked at that page (or first read it this way): `f` is not the day it began. */
   b?: 1;
+  /** 24 months or longer: it was there before the oldest day that is kept, and `f` is that day. */
+  o?: 1;
   /** The page it was read on. */
   u?: string;
   /** job, seat: the title. menu: the item's words. soft: its name. price: the plans and prices. event: what happened. */
@@ -67,13 +69,13 @@ export interface PastLook {
 export const PAST_DAY = 86_400_000;
 /** A job, a menu item or software is gone after two looks at least this far apart did not show it (the scan's own rule for open roles). */
 export const PAST_GONE_MS = 12 * 3_600_000;
-/** Kept this long after a fact ended, or an event happened. */
+/** No day older than this is kept: a fact that ended before it goes, and one that still stands begins at the edge (`o`). */
 export const PAST_KEEP_MONTHS = 24;
 /** Open jobs followed at one company, leaders' and part-time ones first, and facts kept at one company, the longest gone let go first. */
 export const PAST_JOBS_MAX = 60;
 export const PAST_FACTS_MAX = 300;
 export const PAST_MENU_MAX = 40;
-/** The whole history on the disk, at most. Past it, nothing new is written and the log says so. */
+/** The whole history on the disk, its weekly copy and the frozen lists with it, at most. Past it, nothing new is written and the log says so. */
 export const PAST_DISK_MAX_MB = 90;
 /** A company no longer on file loses its history after this many days: long enough for a record that was only away for a moment. */
 export const PAST_ORPHAN_DAYS = 7;
@@ -94,7 +96,7 @@ export interface SeatSeen {
   /** Since when it is on file, from the leaders' record. */
   since?: string;
 }
-export type Look = { id: string; day: string } & (
+export type Look = { id: string; day: string; /** The company's leaders on file, to find their names in what is about to be kept. Never kept. */ names?: string[] } & (
   | { k: "job"; jobs: readonly JobSeen[]; /** First days already on file (lib/read/careers.ts), by title and link. */ known?: Record<string, string> }
   | { k: "seat"; page?: string; before: SeatSeen[]; now: SeatSeen[]; /** The last read was by the same reader and showed a team page. */ like: boolean; /** The pages this read showed people on. */ shown: string[]; full?: boolean }
   | { k: "home"; page: string; menu?: MenuItem[]; soft?: string[] }
