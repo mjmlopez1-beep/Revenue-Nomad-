@@ -12,7 +12,7 @@
  *    me", either "Not now", a closed deal or a firm that places fractionals
  *  - on Free only the companies their Crystal Ball lists, described and never named
  *  - a confirmed fractional hire is a Fractional seat that started, and nothing else
- *  - "Same" takes two facts that match, one of them the work
+ *  - "Same" takes the work itself, at the same kind of buyer
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import Module, { register } from "node:module";
@@ -348,8 +348,9 @@ const label = (co: Any, strict: boolean, c: Any = kase) => E.scoreCase(c, at(co)
 check("one shared fact: Same before, no match now", label({ industry: "SaaS" }, false) === "Same" && label({ industry: "SaaS" }, true) === "Different");
 check("two facts about the company and none about the work: no match, three the same: Close", label({ industry: "SaaS", size: "51–200" }, false) === "Same" && label({ industry: "SaaS", size: "51–200" }, true) === "Different" && label({ industry: "SaaS", size: "51–200", revenue: kase.revenue || "$5M–$20M" }, true, { ...kase, revenue: kase.revenue || "$5M–$20M" }) === "Close");
 check("one about the work alone: no match, with a similar size: Close", label({ openFns: ["Sales"] }, true) === "Different" && label({ openFns: ["Sales"], size: "201–500" }, true) === "Close");
-check("the industry and the function: Same", label({ industry: "SaaS", openFns: ["Sales"] }, true) === "Same" && label({ industry: "SaaS", endedFns: ["Sales"] }, true) === "Same");
-check("the size and the problem: Same", label({ size: "51–200", reasons: ["Move off founder-led sales"] }, true) === "Same");
+check("the work, and only one fact about the buyer: Close, never Same", ["Close", "Close", "Close"].join() === [{ industry: "SaaS", openFns: ["Sales"] }, { industry: "SaaS", endedFns: ["Sales"] }, { size: "51–200", reasons: ["Move off founder-led sales"] }].map((x) => label(x, true)).join());
+check("the work and the same kind of buyer: Same", label({ industry: "SaaS", size: "51–200", openFns: ["Sales"] }, true) === "Same" && label({ industry: "SaaS", size: "201–500", reasons: ["Move off founder-led sales"] }, true) === "Same");
+check("the work, the size and the revenue at another kind of company: Close", label({ industry: "Retail", size: "51–200", revenue: "$5M–$20M", motion: "Inside sales", openFns: ["Sales"] }, true, { ...kase, revenue: "$5M–$20M", motion: "Sales-led" }) === "Close");
 check("a similar size is not the same", label({ size: "201–500", openFns: ["Sales"] }, true) !== "Same");
 check("founder-led work said twice is one fact", label({ founderLed: true, reasons: ["Move off founder-led sales"] }, true, { ...kase, motion: "Founder-led" }) === "Different");
 check("off, Close and Different are as they were; on, the same size at another kind of company is no match", label({ industry: "Retail", size: "51–200" }, false) === "Close" && label({ industry: "Retail", size: "51–200" }, true) === "Different" && label({ industry: "Retail" }, true) === "Different");
