@@ -7,9 +7,9 @@
  * Stripe ids stay on the server; the browser only ever gets a Checkout or Portal address.
  */
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
-import { billingLive, liveSubStatus, planOf, upgradeUrl } from "../plan";
+import { billingLive, liveSubStatus, planOf, renewalHold, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
-import { applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
+import { addMonths, applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
 import * as stripe from "./stripe";
 import { closeEndingEmail, paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
 import { emailEnabled, sendEmail } from "../email";
@@ -232,6 +232,8 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         await stripe.setCancel(rec.subscriptionId, op === "cancel");
         // Bought during the trial and not charged yet: cancelling ends it with the trial, and nothing is charged.
         const waiting = proStartsLater(rec, nowMs) ? rec.proStartsAt! : null;
+        // A renewal is on its way (lib/plan.ts renewalHold): Stripe still charges it, so Pro ends with the month it pays for.
+        const renewing = op === "cancel" && renewalHold(rec, nowMs) && rec.proUntil ? addMonths(rec.proUntil, rec.interval === "year" ? 12 : 1) : null;
         await T.mutate((d) => {
           const r = d.billing?.members[me.id];
           if (!r) return;
@@ -241,7 +243,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
               delete r.cancelAt;
               r.proUntil = new Date(Date.parse(waiting) + FIRST_CHARGE_GRACE_MS).toISOString();
             }
-          } else if (op === "cancel") r.cancelAt = r.proUntil ?? new Date(nowMs).toISOString();
+          } else if (op === "cancel") r.cancelAt = renewing ?? r.proUntil ?? new Date(nowMs).toISOString();
           else delete r.cancelAt;
           // Kept after all: a reason given when they cancelled (lib/leaving.ts) no longer says they left.
           const prof = d.profiles[me.id];
@@ -253,6 +255,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           return {
             message: op === "cancel" ? `Cancelled. Nothing is charged. You keep ${name} until ${dayWords(waiting)}, then you're on Free.` : `${name} carries on. The first charge comes on ${dayWords(waiting)}.`,
           };
+        if (renewing) return { message: `Cancelled. This ${rec.interval === "year" ? "year" : "month"}'s payment is already on its way. You keep ${name} until ${dayWords(renewing)}, then you're on Free.` };
         const until = rec.proUntil ? dayWords(rec.proUntil) : "the end of this period";
         return { message: op === "cancel" ? `Cancelled. You keep ${name} until ${until}, then you're on Free. Nothing more is charged.` : `${name} carries on.` };
       }

@@ -29,7 +29,7 @@
  *          end (PlanRecord.proStartsAt), so the member keeps the days left and the first charge, with
  *          its 100 credits, lands when the trial ends. With less left it is charged at once.
  */
-import { billingLive, planOf, pausedAt, type PlanRecord } from "../plan";
+import { billingLive, planOf, pausedAt, renewalHold, type PlanRecord } from "../plan";
 import { SOON_TAG, closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
 
 export const PRICES = { month: 59, year: 590, closeMonth: 79, closeYear: 790, topup: 19, aiPack: 15 } as const;
@@ -390,7 +390,8 @@ export function pauseDates(rec: PlanRecord | undefined, nowMs: number): { from: 
  * months and the trial get none. The ledger keeps the ref, so it is paid once.
  */
 export function dueGrantRef(rec: PlanRecord | undefined, nowMs: number): string | null {
-  if (!rec?.invoiceId || !rec.periodStart || planOf(rec, nowMs) !== "pro") return null;
+  // A renewal on its way brings its credits when it is paid.
+  if (!rec?.invoiceId || !rec.periodStart || planOf(rec, nowMs) !== "pro" || renewalHold(rec, nowMs)) return null;
   const k = rec.interval === "year" ? Math.min(11, monthsBetween(rec.periodStart, nowMs)) : 0;
   return `plan.${rec.invoiceId}.${k}`;
 }

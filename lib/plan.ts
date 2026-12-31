@@ -137,11 +137,27 @@ export const liveSubStatus = (status: string | null | undefined): boolean => !st
 export const pastDueHold = (rec: PlanRecord | undefined, nowMs: number): boolean =>
   !!rec?.subscriptionId && rec.subStatus === "past_due" && Number.isFinite(t(rec.proUntil)) && nowMs < t(rec.proUntil) + PAST_DUE_HOLD_MS;
 
+/**
+ * A renewal on its way: Stripe charges about an hour after the paid period ends, and waits up to 3 days when Merlin can't be
+ * reached. This is how long Pro goes on without word of a payment; a payment that failed says so itself (pastDueHold).
+ */
+export const RENEW_HOLD_MS = 4 * 86_400_000;
+/**
+ * The paid period is over and its renewal isn't paid yet: the subscription goes on in good standing (or its status was never kept),
+ * nothing cancelled it for that day, and no payment failed. No Stripe event is needed for it, so a late or lost one takes nothing away.
+ */
+export function renewalHold(rec: PlanRecord | undefined, nowMs: number): boolean {
+  const end = t(rec?.proUntil);
+  if (!rec?.subscriptionId || !Number.isFinite(end) || nowMs < end || nowMs >= end + RENEW_HOLD_MS) return false;
+  if ((rec.subStatus && rec.subStatus !== "active") || rec.payFailedAt || pausedAt(rec, nowMs)) return false;
+  return !rec.cancelAt || (t(rec.cancelAt) > end && nowMs < t(rec.cancelAt));
+}
+
 export function planOf(rec: PlanRecord | undefined, nowMs: number): PlanName {
   if (!billingOn() || !rec) return "free";
   if (pausedAt(rec, nowMs)) return "free";
   if (Number.isFinite(t(rec.proUntil)) && nowMs < t(rec.proUntil)) return "pro";
-  if (pastDueHold(rec, nowMs)) return "pro";
+  if (pastDueHold(rec, nowMs) || renewalHold(rec, nowMs)) return "pro";
   if (Number.isFinite(t(rec.trialEndsAt)) && nowMs < t(rec.trialEndsAt)) return "trial";
   return "free";
 }
