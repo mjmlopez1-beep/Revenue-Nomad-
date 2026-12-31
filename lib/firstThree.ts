@@ -15,7 +15,8 @@
  *             of 5" is never the best move)
  * Fewer than three pass: fewer show. Nothing pads the list with weaker ones.
  *
- * One of Merlin's whole picks (RN_NEED) passes the last two gates by its own six parts, and leads.
+ * One of Merlin's whole picks (RN_NEED) passes the last two gates by its own six parts, and leads. With RN_NEED on, the rest follow by
+ * what happened there (F3In.place), and the order below decides between equals.
  *
  * Order (owner, Dec 21, 2026, the daily loop: "ICP fit, a signal and a warm path is the perfect pick, then walk back"):
  * every company here fits and shows a signal (the gates), so one with a warm path too comes first (F3In.warm), then one
@@ -50,6 +51,8 @@ export interface F3In<X = unknown> {
   warm?: boolean;
   /** One of Merlin's whole picks (lib/picks/engine.ts): higher is better. Its six parts are the evidence and the floor. */
   pick?: number;
+  /** Where it stands in every list (lib/picks/engine.ts placeOf, RN_NEED): before all else here. */
+  place?: number;
   /** Anything the caller carries along (the move it builds). */
   x?: X;
 }
@@ -113,7 +116,7 @@ function wayScore(w: OppWay): number {
 /** The order key, more is better. */
 export function f3Order(x: F3In, icp: Icp | null | undefined, kind: F3Verdict["kind"]): number[] {
   const p = practiceFit(icp, x.facts);
-  return [x.pick ?? 0, x.warm ? 1 : 0, kind ? KIND_RANK[kind] : 0, lv(x.opp, "timing"), wayTier(x.way), BAND_RANK[x.row?.band ?? ""] ?? 0, wayScore(x.way), lv(x.opp, "why"), x.opp.strong, p.matched, -x.k];
+  return [x.place ?? x.pick ?? 0, x.warm ? 1 : 0, kind ? KIND_RANK[kind] : 0, lv(x.opp, "timing"), wayTier(x.way), BAND_RANK[x.row?.band ?? ""] ?? 0, wayScore(x.way), lv(x.opp, "why"), x.opp.strong, p.matched, -x.k];
 }
 
 /**

@@ -25,8 +25,8 @@ import type { Steps } from "../stepping";
 import { warmPathAt } from "../paths/ways";
 import { loadSeed, loadState, memberByToken, needFor, storyProofOf, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { MemberProof } from "../outreachStory";
-import { factsCtx, factsOf, type CoFacts, type FactsCtx } from "./facts";
-import { pickSign } from "./say";
+import { OLD_POSTING_DAYS, factsCtx, factsOf, type CoFacts, type FactsCtx } from "./facts";
+import { factSign, pickSign, type MayName } from "./say";
 import type { RadarSigView } from "../radar/types";
 import { ANSWERS_TO, PICK_ROWS, secondSigns } from "./rows";
 import type { Moment, NearRead, PartKey, PickFact, PickRead, PickRow, WhyLevel, Wish } from "./types";
@@ -75,9 +75,27 @@ export function momentFor(fn: string, co: Pick<CoFacts, "facts" | "know">, nowMs
   }
   return best;
 }
+/** The change is one that a row of the function reads, and still new enough for it. */
+const counts = (fn: string, f: PickFact, nowMs: number): boolean =>
+  !f.state && (ROWS_OF.get(fn) ?? []).some((r) => ageOf(f.on, nowMs) <= r.days && (r.first.includes(f.k) || SECOND.get(r.id)!.has(f.k)));
 /** One change that a row starts with, still waiting for its second. */
-export const halfFor = (fn: string, co: Pick<CoFacts, "facts" | "know">, nowMs: number): boolean =>
-  (ROWS_OF.get(fn) ?? []).some((r) => co.facts.some((f) => !f.state && ageOf(f.on, nowMs) <= r.days && (r.first.includes(f.k) || SECOND.get(r.id)!.has(f.k))));
+export const halfFor = (fn: string, co: Pick<CoFacts, "facts" | "know">, nowMs: number): boolean => co.facts.some((f) => counts(fn, f, nowMs));
+
+/** Changes that are for every function: beside another they count, alone they say nothing of this one. So does a job in another function. */
+const NEVER_ALONE = /^(?:raise|raise-2|owner|joined)$/;
+const OTHER_JOB = /^(?:job|first|surge|hiring|managers):/;
+/** What happened there that says something for the function, newest first, each from a record of its own. */
+export function changesFor(fn: string, co: Pick<CoFacts, "facts" | "know">, nowMs: number): PickFact[] {
+  const out: PickFact[] = [];
+  for (const f of co.facts.filter((x) => counts(fn, x, nowMs)).sort((a, b) => b.on.localeCompare(a.on))) if (out.every((x) => apart(x, f))) out.push(f);
+  return out.some((f) => !NEVER_ALONE.test(f.k) && !(OTHER_JOB.test(f.k) && f.fn !== fn)) ? out : [];
+}
+/**
+ * Where a company stands in every list of companies to go after (Opportunities, Home, find_clients): whole picks best first, then two
+ * dated changes, then one, then what is only true of it. Between equals, the one with more of the six parts. Higher is first, and it is
+ * never shown. `whole`: its place among the whole picks, from the last. `changes`: how many dated changes a row there can name.
+ */
+export const placeOf = (x: { whole?: number; changes: number; parts: number }): number => (x.whole ? 100 + x.whole : Math.min(2, x.changes) * 10 + Math.min(9, x.parts));
 
 /* ---------- the other parts ---------- */
 
@@ -241,6 +259,8 @@ export interface MemberPicks {
   near: { read: PickRead; needs: NearRead }[];
   /** How many parts each company that fits them has, by company: it orders a list and is never shown. */
   count: ReadonlyMap<string, number>;
+  /** Companies with a leader's role in their function open to a fractional, by the day it was posted. */
+  roles: ReadonlyMap<string, string>;
   /** A company's parts, any company: the count orders a list and is never shown. */
   parts: (companyId: string) => PickRead;
   /** What the admin's page (lib/picks/dry.ts) says more of: the member's side, and whether a company is not one to suggest to them. */
@@ -297,7 +317,7 @@ export async function picksOf(seed: Seed, s: State, m: Member, nowMs = Date.now(
     .filter((r) => r.has.length < 6 && (r.has.length === 5 || told(r)))
     .sort((a, b) => Number(!!b.moment) - Number(!!a.moment) || pickOrder(a, b))
     .flatMap((r) => ((needs) => (needs ? [{ read: r, needs }] : []))(needsOf(r, e.at(r.companyId))));
-  return { fn, whole, near, count, parts, side, away: (id) => away(id, parts(id).moment?.on ?? newestOf(e.at(id))), e };
+  return { fn, whole, near, count, parts, side, roles: T.openLeadRoles(seed, s, fn), away: (id) => away(id, parts(id).moment?.on ?? newestOf(e.at(id))), e };
 }
 /** The moment and why them: a team page says who leads it, whom to write to and so how, all at once. */
 const told = (r: PickRead) => !!r.moment && !!r.why;
@@ -321,13 +341,47 @@ async function warm(seed: Seed, s: State, m: Member, ids: string[], nowMs: numbe
 
 /** The line a whole pick has for this member (say.ts), naming only what they can see. */
 export function signOf(x: { m: Member; s: State; seed: Seed; picks: MemberPicks }, r: PickRead, nowMs: number): RadarSigView | null {
-  if (!r.moment) return null;
-  const { c } = x.picks.e;
-  return pickSign(c, r.companyId, r.moment, {
-    locked: T.lockedTo(x.seed, x.s, x.m, r.companyId),
-    company: (id) => ((n) => (n && !T.lockedTo(x.seed, x.s, x.m, id) ? T.live(n, x.s, "name") : null))(c.g.companies.get(id)),
-    investor: (id) => (x.picks.side.p.investors?.has(id) ? x.s.investors?.firms?.[id]?.name ?? null : null),
-  }, nowMs);
+  return r.moment ? pickSign(x.picks.e.c, r.companyId, r.moment, mayName(x, r.companyId), nowMs) : null;
+}
+type Got = { m: Member; s: State; seed: Seed; picks: MemberPicks };
+const mayName = (x: Got, companyId: string): MayName => ({
+  locked: T.lockedTo(x.seed, x.s, x.m, companyId),
+  company: (id) => ((n) => (n && !T.lockedTo(x.seed, x.s, x.m, id) ? T.live(n, x.s, "name") : null))(x.picks.e.c.g.companies.get(id)),
+  investor: (id) => (x.picks.side.p.investors?.has(id) ? x.s.investors?.firms?.[id]?.name ?? null : null),
+});
+/** The newest change there that has a line of its own, for a company that is no whole pick. Null: none happened, or none has a line. */
+export const changeSaid = (x: Got, companyId: string, nowMs: number): RadarSigView | null => {
+  const all = changesFor(x.picks.fn, x.picks.e.at(companyId), nowMs);
+  return all.length ? factSign(x.picks.e.c, companyId, all.filter((f) => !NEVER_ALONE.test(f.k)), mayName(x, companyId), nowMs) : null;
+};
+const twosKept = new WeakMap<MemberPicks, [string, RadarSigView][]>();
+/** Companies that are no whole pick where two things happened, and the line for one of them, best first: in every list, whatever day it was. None they put away. */
+export function twoChanges(x: Got, nowMs: number): [string, RadarSigView][] {
+  let v = twosKept.get(x.picks);
+  if (v) return v;
+  const whole = new Set(x.picks.whole.map((r) => r.companyId));
+  const out: { id: string; g: RadarSigView; at: number }[] = [];
+  for (const id of x.picks.count.keys()) {
+    if (whole.has(id) || changesFor(x.picks.fn, x.picks.e.at(id), nowMs).length < 2 || x.picks.away(id)) continue;
+    const g = changeSaid(x, id, nowMs);
+    if (g) out.push({ id, g, at: placeAt(x, id, true, nowMs) });
+  }
+  twosKept.set(x.picks, (v = out.sort((a, b) => b.at - a.at || (b.g.at ?? "").localeCompare(a.g.at ?? "") || (a.id < b.id ? -1 : 1)).map((y) => [y.id, y.g])));
+  return v;
+}
+/**
+ * placeOf for one company of this member's: 0 for one outside their ideal client. `dated`: the row has a dated sign from Crystal Ball. A
+ * change with no line anywhere is no reason a row can give, so it doesn't lift one.
+ */
+export function placeAt(x: Got, companyId: string, dated: boolean, nowMs: number): number {
+  const parts = x.picks.count.get(companyId);
+  if (parts === undefined) return 0;
+  const k = x.picks.whole.findIndex((r) => r.companyId === companyId);
+  if (k >= 0) return placeOf({ whole: x.picks.whole.length - k, changes: 2, parts });
+  const role = x.picks.roles.get(companyId);
+  const open = !!role && ageOf(role, nowMs) <= OLD_POSTING_DAYS;
+  const n = changesFor(x.picks.fn, x.picks.e.at(companyId), nowMs).length;
+  return placeOf({ changes: dated || open || (n && changeSaid(x, companyId, nowMs)) ? Math.max(1, n + Number(open)) : 0, parts });
 }
 
 const memberKept = new WeakMap<State, Map<string, Promise<MemberPicks | null>>>();

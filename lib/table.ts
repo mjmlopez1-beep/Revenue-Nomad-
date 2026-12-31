@@ -7829,6 +7829,18 @@ function demandRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: T
 function hiringRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): boolean {
   return isOpenRole(e, s, tracks) && companyNow({ ...openFacts(e, s, tracks), kind: oppOf(g, e, s, tracks).kind }, Date.now());
 }
+/** Companies with a leader's role in `fn` open now to a fractional, by the day it was posted (the day Merlin found it, where the board gives none). */
+function openLeadRoles(seed: Seed, s: State, fn: string): Map<string, string> {
+  const g = viewGraph(seed, s);
+  const tracks = tracksOf(seed, s);
+  const out = new Map<string, string>();
+  for (const e of g.engagements.values()) {
+    if (fnOf(e, s) !== fn || !hiringRole(g, e, s, tracks) || roleLevel(live(e, s, "role"), live(e, s, "type")) === "support") continue;
+    const day = openFacts(e, s, tracks).day?.slice(0, 10);
+    if (day && day > (out.get(e.companyId) ?? "")) out.set(e.companyId, day);
+  }
+  return out;
+}
 /**
  * An open role the scan added that fails the seniority bar (lib/seniority.ts): outside GTM and
  * below Director. The next scan takes it off the table (lib/scan/remove.ts, the same test); until
@@ -17351,7 +17363,7 @@ export const tableInternals = {
   // Alerts (lib/notify/events.ts) match new open roles the way the weekly email does.
   fnOf, hqRegion, isOpenRole, friendliness,
   // Active demand (lib/oppKind.ts): only a direct client or a confirmed engagement through an intermediary counts as hiring now.
-  demandRole, hiringRole, oppOf,
+  demandRole, hiringRole, oppOf, openLeadRoles,
   // A role's country and region (lib/geo.ts), and the firms kept for review, as digestList reads them.
   geoOf, namesGeo, firmsInReview,
   // Plans (lib/billing): the value moment that extends a trial, the saved views Free alerts on, Free's limits, the member's opaque billing ref.

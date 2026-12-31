@@ -236,7 +236,7 @@ export function fitWhy(i: CoInfo): string {
     case "Hiring now":
       return f.fractional
         ? `Hiring now, with ${f.fractional} past fractional hire${f.fractional > 1 ? "s" : ""} on file, so it has worked with fractionals before.`
-        : "Hiring now, but an open role alone ranks low until a past fractional hire is on file.";
+        : "Hiring now.";
     case "Repeat hirer":
       return `Repeat hirer: ${f.fractional} fractional hire${f.fractional === 1 ? "" : "s"} on file${fns > 1 ? ` across ${fns} functions` : ""}.`;
     case "Recent seat":
@@ -462,7 +462,7 @@ export function seatOut(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
     ...(open && !isDemandRole(e) ? { status: roleStateWords(e) } : {}),
     // A seat holder's name nobody has verified yet (the person hasn't claimed the seat, and two members or an admin haven't confirmed it).
     ...(holder?.s === "value" && holder.unverified ? { holder_verified: false } : {}),
-    ...(e.opened ? { listed_since: dayOfIso(e.openedAt ?? e.opened) } : {}),
+    ...((d) => (d ? { listed_since: d } : {}))(listedDay(e)),
     ...(e.posted ? { posted: e.posted } : {}),
     ...(open && e.lastSeen ? { last_listed: dayOfIso(e.lastSeen) } : {}),
     ...(e.reportsTo ? { reports_to: e.reportsTo } : {}),
@@ -975,6 +975,9 @@ function* roleSteps(mv: MemberView, a: RoleArgs): Steps<OpenRoles> {
   return { roles: out, network, criteria, days };
 }
 
+/** The day a job went up: the board's own, else the day Merlin found it. One day for one job, wherever it is said. */
+export const listedDay = (e: Pick<EngagementRec, "posted" | "opened" | "openedAt">): string | null => e.posted ?? (e.opened ? dayOfIso(e.openedAt ?? e.opened) ?? null : null);
+
 export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
   const lockedRole = i.c.hidden ? LOCKED_WITH_COMPANY : LOCKED_ROLE;
   const facts = readAll(e.cells, { function: "function", role: "role", type: "type", status: "status", posted_rate: "rate", posted_hours: "hours", posting: "posting" }, (f) =>
@@ -998,7 +1001,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
     // What kind of opportunity it is when not a direct client's (lib/oppKind.ts): "Through {intermediary}" on a confirmed
     // engagement, else the network, firm, marketplace or staffing firm that posted it. Added fields only.
     ...(e.kind ? { kind: e.kind, kind_label: kindLabel(e.kind, i.c.hidden ? null : e.through), counts_as_hiring: companyHiring(e.kind), ...(e.kindWhy ? { kind_reason: e.kindWhy } : {}) } : {}),
-    ...(e.opened ? { listed_since: dayOfIso(e.openedAt ?? e.opened) } : {}),
+    ...((d) => (d ? { listed_since: d } : {}))(listedDay(e)),
     ...(e.posted ? { posted: e.posted } : {}),
     ...(e.unseen ? { note: "Not seen in the last scan of its job board, so it may have closed." } : {}),
     ...(i.c.friendly.fractional ? { past_fractional_hires: i.c.friendly.fractional } : {}),

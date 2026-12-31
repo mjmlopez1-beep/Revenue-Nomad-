@@ -26,7 +26,8 @@ import { runSliced } from "./radar/steps";
 import type { CompanyRec, Me } from "./tableTypes";
 import type { RadarRow, RadarView } from "./radar/types";
 import { MOVE_CANDIDATES, MOVES_LIVE_MAX, MOVES_MAX, buildMove, crystalList, freeFirst, hiringFirst, knowFrom, pickMoves, type KnowPerson, type Move, type MoveCandidate, type MoveWire, type MovesWire } from "./moves";
-import { picksFor, signOf } from "./picks/engine";
+import { changeSaid, picksFor, placeAt, signOf, twoChanges } from "./picks/engine";
+import { needSign } from "./need";
 import { opportunity, wayOfMove } from "./opportunity";
 import { rankFirstThree, type F3In } from "./firstThree";
 import { coFitFacts } from "@/app/post/model";
@@ -85,8 +86,8 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   // A pick the member added to their targets today is still ranked, so Home can show it in its place; it is never a move.
   const seen = (r: { id: string }) => !st.hidden.has(r.id) || st.picked.has(r.id);
   // Merlin's whole picks lead them all (RN_NEED, lib/picks/engine.ts). On Free they only order what is there already.
-  const { pick, extra } = await picksHere(token, nowMs);
-  const leadFirst = <R extends { id: string }>(xs: R[]): R[] => (pick.size ? [...xs].sort((a, b) => (pick.get(b.id) ?? 0) - (pick.get(a.id) ?? 0)) : xs);
+  const { pick, extra, place: stands, say } = await picksHere(token, nowMs);
+  const leadFirst = (xs: RadarRow[]): RadarRow[] => (stands ? [...xs].sort((a, b) => stands(b) - stands(a)) : xs);
   const open = leadFirst(hiringFirst(rv.rows.filter(seen)));
   let rows = open.filter((r) => !r.live).slice(0, MOVE_CANDIDATES);
   // Pro and the trial: what arrived during the day, a new move after the first three (Free gets it in tomorrow's list).
@@ -144,9 +145,10 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   const byId = new Map((patch.companies ?? []).map((c) => [c.id, c]));
   const warm = await warmFor(token, [...byId.keys()], nowMs);
   const candsOf = (rs: RadarRow[]) =>
-    rs.flatMap((row) => {
+    rs.flatMap((row0) => {
+      const row = say(row0);
       const rec = byId.get(row.id);
-      return rec ? [{ row, rec, know: know.get(row.id), warm: warm.has(row.id) || know.has(row.id), ...(pick.has(row.id) ? { pick: pick.get(row.id) } : {}) }] : [];
+      return rec ? [{ row, rec, know: know.get(row.id), warm: warm.has(row.id) || know.has(row.id), ...(pick.has(row.id) ? { pick: pick.get(row.id) } : {}), ...(stands ? { place: stands(row0) } : {}) }] : [];
     });
   // One ranking for the picks still open and the ones added today; each added one keeps its place, so the day's list is
   // MOVES_MAX long in all: adding a company never slides a fourth in (Not now does).
@@ -171,7 +173,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
     // A day whose moves are all open already has nothing to give: no free move is pinned (the moves are open in full).
     // Hiring now preferred (owner, Dec 16, 2026): a hiring company with something to open, before any other.
     const opens = (x: (typeof picked)[number]) => x.move.hidden || locked(x.wire.id);
-    free = (picked.find((x) => x.move.hiring && opens(x)) ?? picked.find((x) => x.move.hidden) ?? picked.find((x) => locked(x.wire.id)))?.wire.id ?? null;
+    free = ((stands ? picked.find(opens) : picked.find((x) => x.move.hiring && opens(x))) ?? picked.find((x) => x.move.hidden) ?? picked.find((x) => locked(x.wire.id)))?.wire.id ?? null;
     if (free) await pinFreeMove(token, free, nowMs).catch(() => {});
   }
   picked = freeFirst(picked, free);
@@ -227,7 +229,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
 }
 
 /** Merlin's best whole picks for the member, by public id, and a row for each as Crystal Ball would have it: the ones whose change is older than its range. Nothing while RN_NEED is off. */
-async function picksHere(token: string | null, nowMs: number): Promise<{ pick: Map<string, number>; extra: RadarRow[] }> {
+async function picksHere(token: string | null, nowMs: number): Promise<{ pick: Map<string, number>; extra: RadarRow[]; place: ((r: RadarRow) => number) | null; say: (r: RadarRow) => RadarRow }> {
   const pick = new Map<string, number>();
   const extra: RadarRow[] = [];
   const got = await picksFor(token, nowMs).catch((e) => (console.error("picks not read for today", e), null));
@@ -237,7 +239,26 @@ async function picksHere(token: string | null, nowMs: number): Promise<{ pick: M
     const g = signOf(got, r, nowMs);
     if (g) extra.push({ id, kinds: [g.kind], lines: [g.line], sigs: [g] });
   });
-  return { pick, extra };
+  if (!got) return { pick, extra, place: null, say: (r) => r };
+  for (const [id, g] of twoChanges(got, nowMs).slice(0, MOVE_CANDIDATES)) extra.push({ id: T.pubId(id), kinds: [g.kind], lines: [g.line], sigs: [g] });
+  const co = (r: RadarRow) => T.companyOf(T.graph(got.seed, got.s), r.id);
+  const sign = (r: RadarRow) => needSign(r, () => true);
+  const at = new Map<string, number>();
+  return {
+    pick, extra,
+    place: (r) => {
+      const id = at.has(r.id) ? null : co(r);
+      const g = id && sign(r);
+      if (id) at.set(r.id, placeAt(got, id, !!g && !g.state, nowMs));
+      return at.get(r.id) ?? 0;
+    },
+    // Only true of it, while something happened there too: the card says what happened.
+    say: (r) => {
+      const id = sign(r)?.state ? co(r) : null;
+      const g = id && changeSaid(got, id, nowMs);
+      return g ? { ...r, kinds: [g.kind, ...r.kinds.filter((k) => k !== g.kind)], lines: [g.line, ...r.lines], ...(r.notes ? { notes: ["", ...r.notes] } : {}), sigs: [g, ...(r.sigs ?? [])] } : r;
+    },
+  };
 }
 
 /** The companies among these (public ids) with a warm path in (lib/paths/ways.ts warmPathAt). None when it can't be read: the picks then rank by fit and signal. */
@@ -270,7 +291,7 @@ export function rankedMoves(cands: MoveCandidate[], me: Me, nowMs: number, max =
     const facts = coFitFacts(c.rec);
     const opp = opportunity({ c: c.rec, facts, row: c.row, way, me: { function: me.function ?? null, icp: me.icp ?? null, proof: me.proof ?? null, clients: me.clients ?? null }, name: c.rec.hidden ? c.row.name ?? c.rec.shownName ?? null : c.rec.name, now: nowMs, tz });
     const wire = { id: c.rec.id, row: c.row, ...(c.know && !c.rec.hidden ? { know: c.know } : {}), ...(c.warm ? { warm: true } : {}) } as MoveWire;
-    ins.push({ id: c.rec.id, rec: c.rec, facts, row: c.row, way, opp, k, ...(c.warm ? { warm: true } : {}), ...(c.pick ? { pick: c.pick } : {}), x: { move, wire } });
+    ins.push({ id: c.rec.id, rec: c.rec, facts, row: c.row, way, opp, k, ...(c.warm ? { warm: true } : {}), ...(c.pick ? { pick: c.pick } : {}), ...(c.place !== undefined ? { place: c.place } : {}), x: { move, wire } });
   });
   const r = rankFirstThree(ins, me.icp ?? null, max);
   return r.list.map((e) => e.x!);

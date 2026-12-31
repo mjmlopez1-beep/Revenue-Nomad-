@@ -566,6 +566,8 @@ export interface RadarSigView {
   at?: string;
   /** A state with no event date (a leadership gap a team page shows): "Ongoing", never new this week, never at Now. */
   ongoing?: true;
+  /** It is only true of the company: nothing happened, and it has no day (lib/need.ts noDay). Set where a list reads its reason. */
+  state?: true;
   /** An ongoing state: the day Merlin last saw it still true (its team page's last read, else the day it was listed), so the page says "Still true as of Nov 28", never a bare "Ongoing". */
   checked?: string;
   /**

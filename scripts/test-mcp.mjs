@@ -608,7 +608,7 @@ async function main() {
   check("before unlocking, the posted hours, rate and posting say only that they are on file", ourRole?.posted_hours === LOCKED_CO && ourRole.posted_rate === LOCKED_CO && ourRole.posting === LOCKED_CO, ourRole);
   check("and the unlock says it opens the posted rate (one is on file)", /posted rate/.test(ourRole?.unlock?.cost ?? "") && !/No rate/.test(ourRole?.unlock?.cost ?? ""), ourRole?.unlock);
   check("every open role carries its fit and a one-line reason", (lr.out?.roles ?? []).length > 0 && lr.out.roles.every((r) => r.company_fit && typeof r.fit_reason === "string" && r.fit_reason.length > 10), lr.out?.roles?.[0]);
-  check("an open role at a company with no past hire says why it ranks low", /open role alone ranks low until a past fractional hire is on file/.test(ourRole?.fit_reason ?? ""), ourRole?.fit_reason);
+  check("an open role at a company with no past hire says it is hiring, and nothing on how it ranks", /hiring/i.test(ourRole?.fit_reason ?? "") && !/ranks low/.test(ourRole?.fit_reason ?? ""), ourRole?.fit_reason);
   const lrRev = await tool(at, "list_open_roles", { since_days: 7, function: "RevOps" });
   const noRate = lrRev.out?.roles?.find((r) => r.role === "Fractional Head of RevOps" && r.company === "Locked company");
   check("a role with no rate says No rate posted before paying", noRate?.posted_rate === "No rate posted" && !("posted_hours" in noRate), noRate);

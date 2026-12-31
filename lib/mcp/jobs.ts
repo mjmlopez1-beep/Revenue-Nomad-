@@ -218,15 +218,15 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       // A board that dates it further back than this: no reason to write now, whenever Merlin found it (RN_NEED, for whom it is on).
       if (strict && e.posted && Date.now() - Date.parse(e.posted) > OLD_POSTING_DAYS * 86_400_000) continue;
       const title = shown(e.cells.role) ?? `${fn} role`;
-      picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `${roleLabel(title, workOfRec(e))}: ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
+      picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `${roleLabel(title, workOfRec(e))}: ${title}${((d) => (d ? ` listed ${day(d)}` : ""))(T.listedDay(e))}. ${T.fitWhy(i)}` });
     }
   }
   // Beside those (RN_NEED): a dated sign in Crystal Ball that they need the member's function, hired a fractional before or not, in its own
   // words. The member's ideal client applies, as on their page. Only for their own function: it is what Crystal Ball reads.
   const need = fn && fn === me.function ? await readNeed(ctx.member.token, Date.now(), await leftOutNow()) : null;
   const signs = need?.said ?? null;
-  // Merlin's whole picks lead (lib/picks/engine.ts), in their own order.
-  const lead = new Map((need?.whole ?? []).map((id, k, all) => [id, all.length - k] as const));
+  // The one order of every list (lib/picks/engine.ts placeOf): whole picks, then by what happened there. One they left out is last.
+  const place = (id: string) => need?.ranks[id] ?? 0;
   for (const [id, sign] of signs ?? []) {
     const i = mv.byId.get(id);
     if (!i || picked.has(id) || own.has(id) || isFirm(i.c) || hiringFit(me.icp, coFitFacts(i.c)) !== "fit" || !T.inAsk(i, { ...narrow, hq: a.hq })) continue;
@@ -252,15 +252,16 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
     const i = mv.byId.get(String(c.id));
     if (!i || picked.has(i.c.id) || own.has(i.c.id)) continue;
     const others = i.fnState.hired.filter((f) => f !== fn);
+    const now = place(i.c.id) > 0 ? need?.change(i.c.id) : null;
     picked.set(i.c.id, {
       i,
       bucket: fn ? `Hired fractionals, no ${fn} yet` : "Hires fractionals",
-      reason: `${others.length ? `Hired fractional ${others.slice(0, 3).join(", ")}${fn ? `, no fractional ${fn} on file yet` : ""}. ` : ""}${T.fitWhy(i)}${c.no_function_yet_note ? ` ${c.no_function_yet_note}.` : ""}`,
+      reason: `${now ? `${now.line.replace(/\.$/, "")}. ` : ""}${others.length ? `Hired fractional ${others.slice(0, 3).join(", ")}${fn ? `, no fractional ${fn} on file yet` : ""}. ` : ""}${T.fitWhy(i)}${c.no_function_yet_note ? ` ${c.no_function_yet_note}.` : ""}`,
     });
   }
   // The member's ideal client first, across both: then companies with nothing on file against it, then the rest. In each, hiring now first.
   const asked: IcpKey[] = [...(narrow.industry ? (["industries"] as const) : []), ...(narrow.employees ? (["employees"] as const) : []), ...(narrow.revenue ? (["revenue"] as const) : []), ...(a.hq ? (["countries"] as const) : [])];
-  const top = [...picked.values()].map((x) => ({ x, o: clientOrder(icp, coFitFacts(x.i.c), asked) })).sort((p, q) => (lead.get(q.x.i.c.id) ?? 0) - (lead.get(p.x.i.c.id) ?? 0) || p.o - q.o).slice(0, limit).map((y) => y.x);
+  const top = [...picked.values()].map((x) => ({ x, o: clientOrder(icp, coFitFacts(x.i.c), asked) })).sort((p, q) => place(q.x.i.c.id) - place(p.x.i.c.id) || p.o - q.o).slice(0, limit).map((y) => y.x);
   const out: T.ToolOut[] = [];
   for (const x of top) {
     let way: T.ToolOut | null = null;
@@ -286,7 +287,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
     total_found: picked.size,
     clients: out,
     ...(out.length ? {} : { note: "Nothing matched. Try fewer filters, or another function." }),
-    how_to_use: `Ranked: ${top.some((x) => lead.has(x.i.c.id)) ? "the companies with the most reasons to write to now first, then " : ""}companies that fit the member's ideal client first, and in each group the ones hiring now in the member's function first, then ${signs?.size ? `companies with a dated sign in ${FEATURE_NAME} that they need that function, whether or not they hired a fractional before, then ` : ""}companies that hired fractionals in other functions but not theirs yet. Pass each reason on as it is. A locked company is described by its facts and id, never named. prep_meeting gives the full brief on any of them.`,
+    how_to_use: `Ranked: ${need ? "the companies with the most reasons to write to now first, then the ones where two things happened lately, then one, then the rest. Between equals, " : ""}companies that fit the member's ideal client first, and in each group the ones hiring now in the member's function first, then ${signs?.size ? `companies with a dated sign in ${FEATURE_NAME} that they need that function, whether or not they hired a fractional before, then ` : ""}companies that hired fractionals in other functions but not theirs yet. Pass each reason on as it is. A locked company is described by its facts and id, never named. prep_meeting gives the full brief on any of them.`,
   };
 }
 
