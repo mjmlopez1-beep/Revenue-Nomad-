@@ -117,7 +117,7 @@ export interface Journey {
 }
 
 export type JourneyMe = Pick<Me, "started" | "added" | "invited"> &
-  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "setup3" | "draft" | "asks" | "home3">>;
+  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "setup3" | "draft" | "asks" | "home3" | "home4">>;
 
 /** What the page knows beyond Me, read live so a step ticks the moment the member does it. */
 export interface JourneyLive {
@@ -252,7 +252,8 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       label: "Add it to your targets",
       why: "Target is the first stage.",
       go: "Add to targets",
-      done: targetsOn,
+      // The new Home: a deal that was lost doesn't undo the step.
+      done: targetsOn || (!!me.home4 && !!st.pipeline),
       result: live.targets ? `${many(live.targets, "company", "companies")} in your pipeline.` : "Your pipeline has started.",
     },
     {

@@ -54,7 +54,7 @@ import { Ic } from "../icons";
 import { JourneyPanel } from "../Journey";
 import { HomeCard, HomeLead } from "../look2/HomeCard";
 import { useHomeNews, useLead, type HomeNews } from "../look2/homeNew";
-import { useNotNow, useSlot } from "../look2/useSlot";
+import { useAsks, useNotNow, useSlot } from "../look2/useSlot";
 import { openMarket } from "../Market";
 import { lockedWarm, warmList, warmTotal } from "../model";
 import { NextStepSheet } from "../NextStep";
@@ -62,7 +62,7 @@ import { PlanSaid } from "../planSaid";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { CaseOpens } from "../work/evidence/share/CaseOpens";
 import { Mountain, Next, Paper, Poster, Reach, Sky, type Stone } from "./art";
-import { cardsHead, dayName, firstOf, followWords, kindOf, leadCo, leadOf, mapWords, moreToday, reasonOf, restOf, sayWay, stepsHead, trialCardUp, whoOf, type Lead, type Sent } from "./plan";
+import { cardsHead, dayName, firstOf, followWords, kindOf, leadCo, leadOf, mapWords, moreToday, networkAway, reasonOf, restOf, sayWay, stepsAway, stepsHead, trialCardUp, whoOf, type Lead, type Sent } from "./plan";
 import { Home4Bones } from "./Bones";
 import "../homeLoop.css";
 import "../../session/session.css";
@@ -81,8 +81,10 @@ export function Home4() {
   const lead = useLead(news);
   const day = useMemo(() => whole && withoutLead(whole, lead.deal), [whole, lead.deal]);
   const slot = useSlot(news);
-  const guided = sessionHome(me);
-  const firstOn = me.firstday === "home" && (!guided || ("ask" in guided && guided.ask === "note"));
+  const asked = sessionHome(me);
+  const off = useAsks()?.off ?? [];
+  const warm = useWarmShared().data;
+  const firstOn = me.firstday === "home" && (!asked || ("ask" in asked && asked.ask === "note"));
   const { d: first, wait: firstWait, read: readFirst } = useFirst(firstOn);
 
   // A note marked sent in its sheet, or a move on Pipeline: the day follows at once (HomeLoop.tsx does the same).
@@ -132,6 +134,8 @@ export function Home4() {
     );
   if (!day || !pipe || !looked.current || firstWait) return <PageShell template="summary"><Home4Bones /></PageShell>;
 
+  // The website: only while it is still offered (not added, not put away on any card).
+  const guided = asked && "site" in asked && looked.current.news?.next.offer?.is !== "site" ? null : asked;
   const zone = memberTimeZone();
   const sentDay = (e: Sent) => (e.dates.sent ? localDay(Date.parse(e.dates.sent), zone) : null);
   const said = leadOf(day, pipe.entries, sentDay);
@@ -164,6 +168,8 @@ export function Home4() {
   const away = awayWords(day.away);
   // The first note out and the first reply: the card that says so has the party, and no second line about it.
   const marked = marks(mark.current, said);
+  // No example map while the first card asks for their network, or once they put that away.
+  const noMap = (!!guided && "ask" in guided && guided.ask === "people") || (!!warm && !warmTotal(warm) && networkAway(off, me.session));
   return (
     <PageShell template="summary">
       <div className="h4" data-home4={lead.lead ? "talk" : fl ? "first" : guided ? "guided" : showLook ? "looked" : said.k} data-day={day.day}>
@@ -176,9 +182,9 @@ export function Home4() {
         {plan}
         <div className="h4-two">
           <Trail day={day} />
-          {/* The first card asks for their network already. */}
-          {guided && "ask" in guided && guided.ask === "people" ? null : <Map day={day} />}
+          {noMap ? null : <Map day={day} />}
         </div>
+        {noMap ? <div className="h4-lone"><Net day={day} /></div> : null}
       </div>
     </PageShell>
   );
@@ -573,6 +579,7 @@ function Trail({ day }: { day: HomeDay }) {
   const c = useApp();
   const [open, setOpen] = useState(false);
   const s = c.me.session;
+  const off = useAsks()?.off ?? [];
   const j = c.start.journey;
   if (s && !s.done && s.next) {
     const left = s.stops.filter((x) => x.s !== "done").length;
@@ -580,7 +587,7 @@ function Trail({ day }: { day: HomeDay }) {
       <Way h={stepsHead(s.stops.length - left, s.stops.length)} go={STOP_GETS[s.next]} onGo={() => openStop(s.next)} stones={climb(s.stops.length, s.stops.length - left)} data="session" />
     );
   }
-  if (j.next) {
+  if (j.next && !stepsAway(j, off)) {
     return (
       <>
         <Way h={stepsHead(j.done, j.of)} go="See the steps" onGo={() => setOpen(true)} stones={climb(j.of, j.done)} data={`${j.done}/${j.of}`} />
@@ -595,12 +602,12 @@ function Trail({ day }: { day: HomeDay }) {
       </>
     );
   }
-  // Every step done: the way up is the member's own pipeline.
+  // Every step done or put away: the way up is the member's own pipeline.
   const deals = day.pipeline.some((x) => x.deals.length);
   const top = [...day.pipeline].reverse().find((x) => x.deals.length)?.key;
   const stones: Stone[] = day.pipeline.map((x) => ({ n: x.deals.length, s: x.key === top ? "now" : "todo" }));
   return (
-    <Way h={deals ? pipelineHead(day.pipeline) : "You've done every step."} go="See your pipeline" onGo={() => c.openPage("pipeline")} stones={deals ? stones : j.steps.map((x) => ({ n: x.n, s: "done" }))} labels={deals ? day.pipeline.map((x) => STAGE_WORDS[x.key]) : undefined} flag={!deals} data="pipeline" />
+    <Way h={deals ? pipelineHead(day.pipeline) : j.next ? "Your pipeline" : "You've done every step."} go="See your pipeline" onGo={() => c.openPage("pipeline")} stones={deals || j.next ? stones : j.steps.map((x) => ({ n: x.n, s: "done" }))} labels={deals || j.next ? day.pipeline.map((x) => STAGE_WORDS[x.key]) : undefined} flag={!deals} data="pipeline" />
   );
 }
 /** As far up as they are: what is done behind them, the next one lit. Steps are done in any order, so a place is how many, not which. */
@@ -625,18 +632,40 @@ const EX: { name: string; at: string }[] = [
   { name: "Harborline Data", at: "Marcus Bell" },
   { name: "Juniper Field", at: "Dana Whitfield" },
 ];
+/** The fractionals to connect with: under the map, or under the path when there is no map. */
+function Net({ day }: { day: HomeDay }) {
+  const [net, setNet] = useState(false);
+  const n = day.network;
+  const link = !n ? null : n.joins.length ? joinsHead(n.joins) : n.connect.length ? networkHead(n.connect.length) : n.pod ? podTitle(n.pod) : null;
+  return (
+    <>
+      {link ? (
+        <button type="button" className="h4-net" onClick={() => setNet(true)} data-home4-net>
+          {link}
+        </button>
+      ) : null}
+      {net ? (
+        <Sheet title="Your Fractional Network" onClose={() => setNet(false)} className="h4-sheet">
+          <div className="u3 dl">
+            <InviteJoins />
+            {n ? <Network net={n} n={0} /> : null}
+            <PodCard unless={!!n?.pod} />
+          </div>
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
+
 function Map({ day }: { day: HomeDay }) {
   const c = useApp();
   const v = useWarmShared().data;
-  const [net, setNet] = useState(false);
   const rows = useMemo(() => warmList(v), [v]);
   if (!v) return <section className="h4-t map" aria-busy="true" data-home4-map="wait" />;
   const locked = lockedWarm(v);
   const w = mapWords({ rows, locked, total: warmTotal(v), own: v.own });
   // A locked company here is a lock and nothing else: no kind, no size, nothing a card above could be matched by.
   const nodes: { id: string; name: string | null }[] = w.kind === "example" ? EX.map((x) => ({ id: x.name, name: x.name })) : [...rows.slice(0, 3).map((r) => ({ id: r.id, name: r.name })), ...(rows.length < 3 && locked ? Array.from({ length: Math.min(3 - rows.length, locked) }, (_, i) => ({ id: `lock${i}`, name: null })) : [])];
-  const n = day.network;
-  const link = !n ? null : n.joins.length ? joinsHead(n.joins) : n.connect.length ? networkHead(n.connect.length) : n.pod ? podTitle(n.pod) : null;
   return (
     <section className="h4-t map" data-home4-map={w.kind}>
       <svg className="h4-mt" viewBox="0 0 480 270" preserveAspectRatio="none" aria-hidden="true">
@@ -670,20 +699,7 @@ function Map({ day }: { day: HomeDay }) {
       <span className="h4-me">
         <MyFace me={c.me} s={66} />
       </span>
-      {link ? (
-        <button type="button" className="h4-net" onClick={() => setNet(true)} data-home4-net>
-          {link}
-        </button>
-      ) : null}
-      {net ? (
-        <Sheet title="Your Fractional Network" onClose={() => setNet(false)} className="h4-sheet">
-          <div className="u3 dl">
-            <InviteJoins />
-            {n ? <Network net={n} n={0} /> : null}
-            <PodCard unless={!!n?.pod} />
-          </div>
-        </Sheet>
-      ) : null}
+      <Net day={day} />
     </section>
   );
 }

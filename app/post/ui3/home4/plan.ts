@@ -7,6 +7,9 @@
 import type { DayFollow, DayNote, DayPick, DayTarget, HomeDay } from "@/lib/dayTypes";
 import type { PipelineRec } from "@/lib/pipeline";
 import type { WarmRow } from "@/lib/paths/types";
+import type { SessionMe } from "@/lib/session";
+import type { Journey } from "../../journey";
+import { askOf } from "../../stepAsks";
 import { firstOrFormer } from "@/lib/formerName";
 import { allInTouch, introsAt, tiesAt } from "@/lib/paths/tieWords";
 
@@ -118,6 +121,11 @@ export function stepsHead(done: number, of: number): string {
 /** The card that says the trial ended is up for its first two weeks, then their Home is the one the owner drew for Free. */
 export const TRIAL_CARD_DAYS = 14;
 export const trialCardUp = (endsAt: string | null, nowMs: number) => !endsAt || nowMs - Date.parse(endsAt) < TRIAL_CARD_DAYS * 86_400_000;
+
+/** Every step left was put away: the path gives way to their pipeline. */
+export const stepsAway = (j: Pick<Journey, "steps">, off: readonly string[]): boolean => ((left) => left.length > 0 && left.every((s) => off.includes(askOf(s.key))))(j.steps.filter((s) => !s.done));
+/** Their network was put away, on a step's card or in the guided session: the example map doesn't ask for it again. */
+export const networkAway = (off: readonly string[], session: Pick<SessionMe, "stops"> | undefined): boolean => off.includes("network") || !!session?.stops.some((t) => t.k === "people" && t.s === "later");
 
 /* ---------- the map ---------- */
 

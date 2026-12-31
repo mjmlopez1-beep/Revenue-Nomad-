@@ -45,7 +45,7 @@ const dayOf = async (tok: string): Promise<Any> => D.homeDay(tok, "UTC", now, nu
 /** Which card leads in each state, on Pro and on Free (where the company is locked until it is opened). */
 const LEADS: Record<State4, [string | null, string]> = {
   target: ["best", "best"], note: ["note", "note"], way: ["note", "best"], nobody: ["way", "best"], asked: ["sent", "sent"], sent: ["sent", "sent"], reply: ["follow", "follow"],
-  late: ["follow", "follow"], done: ["done", "done"], steps: ["follow", "follow"], alone: ["best", "best"], empty: ["empty", "empty"], ended: [null, "best"], endedaha: [null, "best"],
+  late: ["follow", "follow"], done: ["done", "done"], steps: ["follow", "follow"], alone: ["best", "best"], empty: ["empty", "empty"], week4: ["follow", "follow"], away: ["best", "best"], ended: [null, "best"], endedaha: [null, "best"],
 };
 const has = (s: State4, p: Plan4) => LEADS[s][p === "pro" ? 0 : 1] !== null;
 const every = STATES.flatMap((s) => (["pro", "free"] as const).filter((p) => has(s, p)).map((p) => [s, p] as const));
@@ -108,6 +108,32 @@ try {
   check("5 that fit, and 5 that don't all", P.cardsHead([pick({}), pick({})], true) === "2 more companies that fit you" && P.cardsHead([pick({}), pick({ fits: undefined })], false) === "2 companies to go after");
   check("the trial's card is up for two weeks", P.trialCardUp(new Date(now - 13 * 86_400_000).toISOString(), now) && !P.trialCardUp(new Date(now - 15 * 86_400_000).toISOString(), now));
 
+  console.log("\n3b. Done or put away stays that way (owner, Dec 31, 2026)");
+  {
+    const J = await import("../app/post/journey");
+    const tok = tok4("away", "pro");
+    const act = (a: Any) => T.perform(tok, a as never);
+    const steps = (m: Any) => J.journeySteps(m, new Set(), { targets: 0 }).steps;
+    let m = await me(tok);
+    check("a deal that was lost doesn't bring back Add your first target", steps(m).find((x: Any) => x.key === "pipeline")!.done);
+    check("every step left was put away: the path gives way to the pipeline", P.stepsAway({ steps: steps(m) }, m.asks.off), steps(m).filter((x: Any) => !x.done).map((x: Any) => x.key));
+    check("one step still open keeps the path", !P.stepsAway({ steps: steps(m) }, m.asks.off.filter((k: string) => k !== "invite")) && !P.stepsAway({ steps: steps(m).map((x: Any) => ({ ...x, done: true })) }, []));
+    check("their network put away: no example map", P.networkAway(m.asks.off, undefined) && !P.networkAway(["invite"], undefined) && P.networkAway([], { stops: [{ k: "people", s: "later" }] as Any }) && !P.networkAway([], { stops: [{ k: "people", s: "open" }, { k: "alerts", s: "later" }] as Any }));
+    Object.assign(process.env, { RN_FIRSTDAY: "1", RN_SESSION: "1" });
+    m = await me(tok);
+    check("LinkedIn's file is ready: asked for once, also after Later", m.session?.next === "people" && m.session.site === true, m.session);
+    await act({ type: "session", op: "later", stop: "people" });
+    m = await me(tok);
+    check("Later on that: it isn't asked for again", m.session?.next === null && m.session.stops.find((x: Any) => x.k === "people").s === "later", m.session);
+    await act({ type: "linkedinRequested" });
+    await act({ type: "session", op: "noSite" });
+    m = await me(tok);
+    check("the website put away in the guided card is put away on every card", !m.session?.site && m.asks.off.includes("site"), m.asks);
+    await act({ type: "session", op: "back", stop: "people" });
+    check("taken back, it is asked for", (await me(tok)).session?.stops.find((x: Any) => x.k === "people").s !== "later");
+    delete process.env.RN_FIRSTDAY, delete process.env.RN_SESSION;
+  }
+
   const pw = PORT ? findPlaywright() : null;
   if (!pw) console.log("\nThe page is not opened here: HOME4_PORT is not set, or no browser");
   else {
@@ -149,7 +175,15 @@ try {
           const at = `${width} ${s}, ${p}`;
           const { ctx, page, errors } = await open(tok4(s, p), width, width === 1440 && s === "note" && p === "pro" ? reads4 : undefined);
           await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
-          await page.locator("[data-home4-map]:not([data-home4-map=wait])").waitFor();
+          if (s === "away") {
+            // Put away on another device last week: neither the map's example nor the steps are here, and a reload doesn't bring them back.
+            for (const n of [1, 2]) {
+              await page.waitForTimeout(1500);
+              const t = await page.locator(".h4").innerText();
+              check(`${at}: no example map and no steps${n > 1 ? ", after a reload too" : ""}`, (await page.locator("[data-home4-map]").count()) === 0 && !/\bsteps?\b|Connect Google|Example/.test(t) && /See your pipeline/.test(t), t);
+              if (n < 2) await page.reload({ waitUntil: "domcontentloaded" }), await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
+            }
+          } else await page.locator("[data-home4-map]:not([data-home4-map=wait])").waitFor();
           await page.waitForTimeout(500);
           const x: Any = await page.evaluate(() => {
             const el = document.querySelector(".h4") as HTMLElement;

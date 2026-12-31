@@ -42,6 +42,8 @@ export interface Session {
   done?: string;
   /** Slack accepted the first alert (lib/notify finishSlackApp). */
   alert?: string;
+  /** "Later" once LinkedIn's file could be ready: it isn't asked for again (kept with the new Home, RN_HOME4). */
+  fileLater?: string;
   /** "Not now" on the website, the second day's one offer. */
   noSite?: true;
 }
@@ -67,12 +69,13 @@ export const FILE_WAIT_MS = 24 * 3_600_000;
 
 export function sessionOf(x: Session, did: SessionDid, o: { asked?: string; nowMs: number }): Pick<SessionMe, "stops" | "next"> {
   const tick: Record<Stop, boolean> = { company: true, note: !!did.pipeline, people: !!did.network, alerts: !!did.slack, invite: !!did.invite };
-  // Asked LinkedIn: nothing to do there until the file can be ready. Then it is asked for, also after "Later".
+  // Asked LinkedIn: nothing to do there until the file can be ready. Then it is asked for once more, also after "Later" said before.
   const asked = o.asked ? Date.parse(o.asked) : NaN;
   const due = o.nowMs - asked >= FILE_WAIT_MS;
+  const put = !!x.fileLater && Date.parse(x.fileLater) - asked >= FILE_WAIT_MS;
   const stops = STOPS.filter((k) => k !== "note" || !x.noNote || tick.note).map((k) => ({
     k,
-    s: tick[k] ? ("done" as const) : k === "people" && Number.isFinite(asked) ? (due ? ("open" as const) : ("wait" as const)) : x.later?.includes(k) ? ("later" as const) : ("open" as const),
+    s: tick[k] ? ("done" as const) : k === "people" && Number.isFinite(asked) ? (due ? (put ? ("later" as const) : ("open" as const)) : ("wait" as const)) : x.later?.includes(k) ? ("later" as const) : ("open" as const),
   }));
   return { stops, next: stops.find((t) => t.s === "open")?.k ?? null };
 }

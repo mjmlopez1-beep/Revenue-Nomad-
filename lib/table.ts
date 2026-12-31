@@ -14422,11 +14422,19 @@ export async function perform(
           // The guided first session's own marks (lib/session.ts): what was put off, the last page reached, the website put away.
           const x = s.profiles[me.id]?.session;
           if (!x || !sessionFor(seed, s, me)) return { message: "" };
-          if (a.op === "later" && isStop(a.stop)) x.later = [...new Set([...(x.later ?? []), a.stop])];
-          else if (a.op === "back" && isStop(a.stop)) x.later = (x.later ?? []).filter((k) => k !== a.stop);
-          else if (a.op === "noNote") x.noNote = true;
+          if (a.op === "later" && isStop(a.stop)) {
+            x.later = [...new Set([...(x.later ?? []), a.stop])];
+            if (a.stop === "people" && s.profiles[me.id].linkedinRequestedAt && home4For(seed, s, me)) x.fileLater = now;
+          } else if (a.op === "back" && isStop(a.stop)) {
+            x.later = (x.later ?? []).filter((k) => k !== a.stop);
+            if (a.stop === "people") delete x.fileLater;
+          } else if (a.op === "noNote") x.noNote = true;
           else if (a.op === "done") x.done ??= now;
-          else if (a.op === "noSite") x.noSite = true;
+          else if (a.op === "noSite") {
+            x.noSite = true;
+            // The new Home asks for the website from two cards: put away on one, it is put away on both.
+            if (home4For(seed, s, me)) s.profiles[me.id].lookOffers = { site: now, ...s.profiles[me.id].lookOffers };
+          }
           return { message: "" };
         }
         case "onboardDraft": {

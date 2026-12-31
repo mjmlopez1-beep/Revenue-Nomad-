@@ -13,9 +13,11 @@ const NAMES: [string, string][] = [
   ["Halcyon Freight", "Alderbrook Labs"], ["Ashgrove Works", "Norwood Dental"], ["Tidewater Apps", "Millbrook AI"], ["Porthaven Soft", "Juniper Field"], ["Ana Reyesmade", "Renee Oduya"], ["Tom Marshmade", "Dana Whitfield"], ["Dana Whitmade", "Iris Calmade"],
 ];
 const PLACE: Record<string, [string, string, string]> = { c_lpnorthwind: ["SaaS", "51-200", "Denver, CO"], c_lpbrightline: ["Healthcare", "51-200", "Austin, TX"], c_lpcobaltrob: ["Biotech", "11-50", "Columbus, OH"], c_lpfernhill: ["SaaS", "51-200", "Atlanta, GA"], c_lpmapleton: ["SaaS", "51-200", "Provo, UT"] };
-export const STATES = ["target", "note", "way", "nobody", "asked", "sent", "reply", "late", "done", "steps", "alone", "empty", "ended", "endedaha"] as const;
+export const STATES = ["target", "note", "way", "nobody", "asked", "sent", "reply", "late", "done", "steps", "alone", "empty", "week4", "away", "ended", "endedaha"] as const;
 export type State4 = (typeof STATES)[number];
 export type Plan4 = "pro" | "free";
+/** Companies only the member four weeks in has on Pipeline: nobody's pick. */
+const MORE: [string, string][] = [["c_h4kinfield", "Kinfield Software"], ["c_h4harbor", "Harborline Data"], ["c_h4wrenfield", "Wrenfield Systems"], ["c_h4oakmere", "Oakmere Health"], ["c_h4tarnbrook", "Tarnbrook Labs"]];
 export const tok4 = (s: State4, p: Plan4) => `tok-home4-${s}-${p}-01`;
 export const id4 = (s: State4, p: Plan4) => `mem_h4_${s}_${p}`;
 
@@ -26,8 +28,10 @@ export function writeHome4(dir: string, t0 = Date.now()): void {
   const s = JSON.parse(readFileSync(f, "utf8"));
   const iso = (ms: number) => new Date(ms).toISOString();
   for (const c of seed.companies) if (PLACE[c.id]) [c.fields.industry, c.fields.employees, c.fields.hq] = PLACE[c.id];
+  const like = seed.companies.find((c: { id: string }) => c.id === "c_lpwillowbk");
+  for (const [id, name] of MORE) seed.companies.push({ ...like, id, fields: { ...like.fields, name, website: `${name.toLowerCase().replace(/[^a-z]+/g, "")}.example` } });
   const CO = { marcus: "c_lpjunipergr", renee: "c_lphalcyon", none: "c_lpporthaven", other: "c_lptidewater" };
-  const away = Object.fromEntries([...PICKABLE, ...DEALS].map((x) => [x[0], iso(t0 + 6 * DAY)]));
+  const away = Object.fromEntries([...PICKABLE, ...DEALS, ...MORE].map((x) => [x[0], iso(t0 + 6 * DAY)]));
   const one = (st: State4, p: Plan4) => {
     const base: Who = p === "pro" ? "NEW" : "FREE";
     const id = id4(st, p);
@@ -62,6 +66,35 @@ export function writeHome4(dir: string, t0 = Date.now()): void {
         break;
       case "alone": delete s.paths[id]; delete s.network[id]; break;
       case "empty": delete s.paths[id]; delete s.network[id]; (s.moves ??= {})[id] = { done: {}, snoozed: away }; s.profiles[id].icp = { industries: ["Agriculture"], employees: ["10,000+"], countries: ["Iceland"] }; break;
+      case "week4": {
+        // Four weeks in, 20 deals, here every day. Two steps are still open: Slack, and an invite.
+        const names = ["Renee Oduya", "Dana Whitfield", "June Park", "Eli Novak", "Ola Berg", "Ken Holt", "Mina Cho", "Ira Lund", "Bea Reed", "Rhea Stone", "Sam Vega"];
+        const who = (n: number) => ({ name: names[n], role: n % 2 ? "CEO" : "COO" });
+        const co = [...DEALS.map((x) => x[0]).filter((c) => c !== CO.marcus), ...MORE.map((x) => x[0])];
+        const rows: [string, Parameters<typeof deal>[4]][] = [
+          ["replied", { ago: 1, due: 0, to: who(0), value: 9000, out: 6 }], ["sent", { ago: 9, due: 4, to: who(1), value: 5000 }], ["sent", { ago: 5, due: 0, to: who(2) }], ["sent", { ago: 3, due: -2, to: who(3) }], ["sent", { ago: 2, due: -3, to: who(4) }],
+          ["sent", { ago: 1, due: -4, to: who(5) }], ["replied", { ago: 3, due: -1, to: who(6) }], ["meeting", { ago: 2, due: -2, to: who(7), value: 7000 }], ["meeting", { ago: 4, due: -3, to: who(8) }], ["proposal", { ago: 4, due: -3, to: who(9), value: 12000 }],
+          ["won", { ago: 6, to: who(10), value: 8000, won: { pricing: "monthly", rate: 8000, hours: null, start: iso(t0).slice(0, 7), months: null, merlin: true, at: iso(t0 - 6 * DAY) } }],
+        ];
+        const reach = [1, 2, 4, 6, 9, 12, 15, 20];
+        const all = [...rows, ...reach.map((ago) => ["reach", { ago }] as (typeof rows)[number])];
+        pipe([e(0, CO.marcus, "sent", { ago: 7, due: 2, to: mb, value: 6000 }), ...all.map(([stage, o], n) => e(n + 1, co[n], stage, o))]);
+        delete j.invite, delete j.slackEmail;
+        // Here every day: each first was shown on its own day.
+        s.profiles[id].milestones = { sent: iso(t0 - 18 * DAY), replied: iso(t0 - 12 * DAY), won: iso(t0 - 6 * DAY) };
+        break;
+      }
+      case "away":
+        // Nothing connected, every step left put away last week, and the one deal was lost.
+        delete s.paths[id]; delete s.network[id];
+        for (const k of Object.keys(j)) delete j[k];
+        pipe([{ ...e(1, CO.other, "lost", { ago: 6, to: mb }), dates: { sent: iso(t0 - 15 * DAY), lost: iso(t0 - 6 * DAY) } }]);
+        s.profiles[id].lookOffers = Object.fromEntries(["slack", "network", "invite", "explore"].map((k) => [k, iso(t0 - 7 * DAY)]));
+        // The guided session, finished last week; LinkedIn was asked for the file since.
+        s.profiles[id].firstday = { at: iso(t0 - 20 * DAY), done: iso(t0 - 20 * DAY) };
+        s.profiles[id].session = { at: iso(t0 - 20 * DAY), done: iso(t0 - 20 * DAY), later: ["people", "alerts", "invite"] };
+        s.profiles[id].linkedinRequestedAt = iso(t0 - 3 * DAY);
+        break;
       case "ended":
       case "endedaha":
         s.billing.members[id] = { trialStartedAt: iso(t0 - 16 * DAY), trialEndsAt: iso(t0 - 2 * DAY), notices: { trialEndedSeen: iso(t0 - DAY) } };
