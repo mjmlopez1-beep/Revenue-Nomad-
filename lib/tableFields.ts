@@ -265,6 +265,9 @@ export const PRICING_MODELS = ["Monthly retainer", "Hourly", "Project fee", "Equ
 /** Revenue Nomad standard employee count buckets. */
 export const RN_EMPLOYEES = ["1–10", "11–50", "51–200", "201–500", "501–1,000", "1,001+"];
 /** The GTM functions. The weekly scan keeps their open roles at any seniority, and the rest only at Director and above (lib/seniority.ts). */
+/** A leader of the medical or clinical side ("Chief Medical Officer (CMO)", "Medical Director, Brand Health"): never a go-to-market seat, whatever else the title, the board or the posting says. */
+export const clinicalLead = (title: string | null | undefined): boolean =>
+  /\b(?:medical|clinical|nursing|nurse|physician)(?:\s*(?:&|and)\s*\w+|\s+(?:information|informatics|safety|innovation|affairs|executive))?\s+officer\b|\b(?:medical|clinical|nursing) director\b|\bdirector of nursing\b/i.test(title ?? "");
 export const GTM_FUNCTIONS = ["Sales", "Marketing", "RevOps", "Customer Success", "Partnerships", "Growth", "Product Marketing", "Enablement", "AI GTM"];
 /**
  * Every function a seat can be in (role categories): the GTM ones first, then the rest of the
@@ -729,7 +732,10 @@ export function pastRecruiting(role: string | null | undefined): string {
  * Best-guess function from a role title ("Fractional VP Sales" -> "Sales", "Fractional CFO" ->
  * "Finance"). GTM first, then the seats outside GTM (NON_GTM_RULES), then Executive.
  */
-export const functionOf = (role: string | null | undefined): string | null => functionOfWords(pastRecruiting(role));
+export const functionOf = (role: string | null | undefined): string | null => {
+  const fn = functionOfWords(pastRecruiting(role));
+  return fn && GTM_FUNCTIONS.includes(fn) && clinicalLead(role) ? null : fn;
+};
 function functionOfWords(role: string): string | null {
   const r = ` ${String(role ?? "").toLowerCase()} `;
   if (!r.trim()) return null;

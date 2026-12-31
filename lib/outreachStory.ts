@@ -23,6 +23,7 @@
  */
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
+import { GTM_FUNCTIONS, clinicalLead } from "./tableFields";
 import { readDraft, readOf, type ReadDraft } from "./read/theRead";
 import { isNews, openOnFile, openRoleNow } from "./openNow";
 import { forWhom, isRecruiterTitle, type ForWhom } from "./oppKind";
@@ -354,7 +355,7 @@ export function titleFit(title: string | null | undefined, fn: string | null | u
   const t = flat(title);
   if (!t) return 2;
   const f = fnOk(fn);
-  if (f && RUNS[f]?.test(t)) return 0;
+  if (f && RUNS[f]?.test(t) && !(GTM_FUNCTIONS.includes(f) && clinicalLead(t))) return 0;
   return TOP.test(t) ? 1 : 2;
 }
 

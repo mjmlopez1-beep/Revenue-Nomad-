@@ -111,7 +111,7 @@ import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type Postin
 import { DISCOVER_PER_RUN_WIDE, GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
-  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, securityLead, functionOf, openFunction, roleByFunction, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
+  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, clinicalLead, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, securityLead, functionOf, openFunction, roleByFunction, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, EMPTY_OPENS_DAILY, emptyOpensOver, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
@@ -6941,6 +6941,7 @@ export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m
 
 /** Every company they could help, past hire or not (RN_NEED, lib/need.ts), the same way. */
 export const needFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!needEnv() && needOn(ownersOwn(seed, s, m));
+const needForId = (seed: Seed, s: State, id: string): boolean => !!needEnv() && needFor(seed, s, seed.members.find((x) => x.id === id) ?? s.members.find((x) => x.id === id) ?? null);
 
 /* ---------- joining ---------- */
 
@@ -17183,6 +17184,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 }
 
 export const tableInternals = {
+  needForId,
   hasNoLink,
   companyOrder,
   removalsKept,
@@ -18677,7 +18679,7 @@ const urlKey = (u: string) => u.toLowerCase().replace(/^https?:\/\//, "").replac
 /** A title that is not a GTM seat whatever word it holds: security, fundraising, billing, recruiting, teaching, or "Talent Acquisition" (its "acquisition" is no growth). */
 const notGtmTitle = (title: string | null | undefined): boolean => {
   const t = ` ${pastRecruiting(title).toLowerCase()} `;
-  return /\btalent acquisition\b/.test(t) || securityLead(title) || NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(t));
+  return /\btalent acquisition\b/.test(t) || clinicalLead(title) || securityLead(title) || NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(t));
 };
 /**
  * The function of a role the scan stores: the board's own label when it is one of the table's
@@ -18691,6 +18693,7 @@ function scanFunction(title: string, boardFn: unknown): string {
   // A board that files marketing work under Sales gives way to the title (data audit 2026-12-12: an SEO Specialist as Sales).
   if (board === "Sales" && fromTitle === "Marketing" && MARKETING_WORK.test(` ${title.toLowerCase()} `)) return fromTitle;
   if (board && fromTitle && GTM_FUNCTIONS.includes(board) && notGtmTitle(title)) return fromTitle;
+  if (board && GTM_FUNCTIONS.includes(board) && clinicalLead(title)) return openFunction(title);
   if (board && !((board === "Executive" || board === "Other") && fromTitle && fromTitle !== board)) return board;
   return openFunction(title);
 }
@@ -18731,7 +18734,7 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     const marketing = !!cur && isSystem(cur.by) && cur.value === "Sales" && MARKETING_WORK.test(` ${String(role?.value ?? "").toLowerCase()} `) && functionOf(role?.value) === "Marketing";
     if (cur && !misfiled && !marketing && (cur.value !== "Executive" || !isSystem(cur.by))) continue;
     // One the scan added with no function takes one, "Other" when the table has none for the work, so a filter finds it.
-    const fn = !cur && role?.value && scanned.has(t.engagementId) ? openFunction(role.value) : functionOf(role?.value);
+    const fn = role?.value && ((!cur && scanned.has(t.engagementId)) || (misfiled && clinicalLead(role.value))) ? openFunction(role.value) : functionOf(role?.value);
     // A GTM title already read as its function (the view fills an empty one from the title): only the functions outside GTM were missing.
     if (!fn || fn === "Executive" || (GTM_FUNCTIONS.includes(fn) && !marketing)) continue;
     s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live" };
@@ -18747,7 +18750,7 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     const cur = read(id, "function");
     if (!cur || !isSystem(cur.by) || !GTM_FUNCTIONS.includes(cur.value)) continue;
     const role = read(id, "role");
-    const fn = notGtmTitle(role?.value) ? functionOf(role?.value) : null;
+    const fn = !role?.value || !notGtmTitle(role.value) ? null : clinicalLead(role.value) ? openFunction(role.value) : functionOf(role.value);
     if (!fn || fn === cur.value || GTM_FUNCTIONS.includes(fn)) continue;
     s.values[k] = { value: fn, by: "scan", at: role?.at || cur.at || seed.builtAt, status: "live" };
     delete s.verifications[k];

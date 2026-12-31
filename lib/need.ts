@@ -3,9 +3,10 @@
  * everyone, "owner" for the owner's own account and the test members the owner made (Admin, Test members), by the same rule as
  * RN_HOME3. Anything else is off, and the lists are as they were.
  *
- * On, three rules change:
+ * On, four rules change:
  *   Opportunities and find_clients   a company with a dated sign of need in the member's function counts too (lib/needSigns.ts)
  *   Your proof (lib/evidence/match)  "Same" needs two facts that match, one of them the work itself
+ *   A taken seat (lib/radar/match.ts)   a leader in place lowers the chance of the seat, not of project or advisory work
  * And one fact is ready for a filter: a confirmed fractional hire (lib/fracHires.ts).
  */
 import { INVESTOR_KINDS, type RadarKind, type RadarRow, type RadarSigView } from "./radar/types";
@@ -21,7 +22,8 @@ export const FROM_POSTINGS: ReadonlySet<RadarKind> = new Set<RadarKind>(["leader
 /**
  * The sign that makes a Crystal Ball row an opportunity by itself: dated, and of the member's function. The strongest one, as the
  * row has them in order. An open role is none here: it counts by the lists' own test, which drops one that expired.
+ * One that is no opening by itself (`aside`) is none either: a seat that is taken, or a Low guess from another function.
  * `reads`: whether Merlin still reads a posting's sign there today.
  */
 export const needSign = (row: Pick<RadarRow, "sigs">, reads: (kind: RadarKind) => boolean): RadarSigView | null =>
-  (row.sigs ?? []).find((g) => !!g.at && !g.ongoing && g.kind !== "role" && !ANY_FUNCTION.has(g.kind) && (!FROM_POSTINGS.has(g.kind) || reads(g.kind))) ?? null;
+  (row.sigs ?? []).find((g) => !!g.at && !g.ongoing && !g.aside && g.kind !== "role" && !ANY_FUNCTION.has(g.kind) && (!FROM_POSTINGS.has(g.kind) || reads(g.kind))) ?? null;

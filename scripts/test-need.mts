@@ -66,11 +66,25 @@ co("c_expired", "Coppervale Labs");
 co("c_quiet", "Dunmere Bio");
 co("c_hired", "Harborline Energy");
 co("c_working", "Juniper Data");
+// A Sales leader is in place full-time at each of these.
+co("c_ledfirst", "Larkfield Data");
+co("c_lednew", "Millbrook Labs");
+co("c_ledgone", "Norwood Labs");
+co("c_ledquiet", "Pinecrest Data");
+// A fractional holds the Sales seat at these.
+co("c_heldnew", "Alderbrook Freight");
+co("c_heldold", "Birchwell Bio");
+co("c_heldonly", "Coppervale Data");
+co("c_tenure", "Dunmere Labs");
 /** Renee's: more companies with a sign than Free's ten. */
 const MANY = Array.from({ length: 16 }, (_, k) => `c_many${String.fromCharCode(97 + k)}`);
 MANY.forEach((id, k) => co(id, `Kestrel Works ${k}`, { industry: "Fintech" }));
 
 const role = (t: string, f: string, d: number, more: Any = {}) => ({ t, u: `https://jobs.example/${encodeURIComponent(t)}/${d}`, s: dago(d), f, ...more });
+const first = (d: number) => ({ at: ago(1), roles: [role("Account Executive", "Sales", d, { c: { first: true } })] });
+const lead = { level: "VP", kind: "full-time", how: "team page", url: "https://led.example/team", seenAt: ago(4), title: "VP Sales" };
+const ledSales = { status: "found", checkedAt: ago(4), ok: true, hash: "h", hashAt: ago(40), team: true, teamAt: ago(4), readAt: ago(4), v: 9, functions: { Sales: lead } };
+const month = (d: number) => dago(d).slice(0, 7);
 const vp = { at: ago(1), roles: [role("VP of Sales", "Sales", 3, { l: 1 })] };
 const raise = (companyId: string, d: number) => ({ companyId, fileNum: `021-${companyId}`, accessions: [`acc-${companyId}`], filed: dago(d), lastFiled: dago(d), firstSale: dago(d + 2), sold: 6_000_000, offered: 6_000_000, band: "$5M–$20M", round: "equity", industry: "Other Technology", at: ago(d) });
 const entry = (id: string, companyId: string, stage: string) => ({ id, companyId, stage, channel: "email", to: {}, source: "record", dates: { [stage]: ago(3) }, via: { [stage]: "you" }, seen: { seats: [] }, due: null, follow: 0, lastOut: null, notes: [], log: [], createdAt: ago(3), updatedAt: ago(3) });
@@ -87,6 +101,10 @@ writeFileSync(
       eng("e_client1", "c_client", { operator: "Marcus Bell", role: "Fractional CRO", function: "Sales", type: "Fractional", start: "2025-02", status: "Active" }),
       eng("e_client2", "c_client", { operator: "Vera Tran", role: "Fractional VP RevOps", function: "RevOps", type: "Fractional", start: "2025-02", status: "Active" }),
       eng("e_open", "c_open", { source: "Job board", role: "Fractional VP of Sales", function: "Sales", type: "Fractional", status: "Open role", start: dago(4).slice(0, 7) }),
+      eng("e_held1", "c_heldnew", { operator: "Quinn Past", role: "Fractional CRO", function: "Sales", type: "Fractional", start: month(100), status: "Active" }),
+      eng("e_held2", "c_heldold", { operator: "Quinn Past", role: "Fractional CRO", function: "Sales", type: "Fractional", start: month(0), status: "Active" }),
+      eng("e_held3", "c_heldonly", { operator: "Quinn Past", role: "Fractional CRO", function: "Sales", type: "Fractional", start: month(100), status: "Active" }),
+      eng("e_held4", "c_tenure", { operator: "Quinn Past", role: "Fractional CRO", function: "Sales", type: "Fractional", start: month(372), status: "Active" }),
       eng("e_hired", "c_hired", { operator: "Quinn Past", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: "2023-02", end: "2024-01", status: "Ended" }),
     ],
     contacts: [],
@@ -119,10 +137,14 @@ writeFileSync(
     careerRoles: {
       ...Object.fromEntries(["c_seat", "c_retail", "c_client", "c_notme", "c_snooze", "c_later", "c_lost", "c_working", ...MANY].map((id) => [id, vp])),
       c_both: { at: ago(1), roles: [role("Salesforce Administrator, CRM Migration", "RevOps", 6), role("HubSpot to Salesforce Migration Analyst", "RevOps", 8)] },
+      c_ledfirst: first(5), c_heldnew: first(5), c_heldold: first(20),
+      c_ledquiet: { at: ago(1), roles: [role("Go-to-Market Engineer", "Sales", 5), role("Account Executive", "Sales", 80)] },
+      c_heldonly: { at: ago(1), roles: [role("Office Coordinator", "Operations", 6)] },
       c_closed: { at: ago(1), roles: [role("Office Coordinator", "Operations", 6)] },
     },
-    leaders: { c_gap: { status: "found", checkedAt: ago(4), ok: true, hash: "h", hashAt: ago(40), team: true, teamAt: ago(4), readAt: ago(4), v: 9, functions: { Marketing: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "VP Marketing" }, Technology: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "CTO" } } } },
-    leaderArrivals: [{ companyId: "c_arrive", fn: "Sales", kind: "full-time", level: "VP", at: ago(5) }],
+    leaders: { c_ledfirst: ledSales, c_lednew: ledSales, c_ledgone: ledSales, c_ledquiet: ledSales, c_gap: { status: "found", checkedAt: ago(4), ok: true, hash: "h", hashAt: ago(40), team: true, teamAt: ago(4), readAt: ago(4), v: 9, functions: { Marketing: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "VP Marketing" }, Technology: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "CTO" } } } },
+    leaderArrivals: [{ companyId: "c_arrive", fn: "Sales", kind: "full-time", level: "VP", at: ago(5) }, { companyId: "c_lednew", fn: "Sales", kind: "full-time", level: "VP", at: ago(5) }],
+    leaderDepartures: [{ companyId: "c_ledgone", fn: "Sales", kind: "full-time", level: "VP", at: ago(6) }],
     funding: { lastRunAt: null, lastRunDay: null, days: {}, events: [], raises: [raise("c_raise", 10), raise("c_both", 12)] },
     pipeline: { m_marcus: deals, m_vera: deals },
     moves: Object.fromEntries(["m_marcus", "m_vera"].map((m) => [m, { done: {}, snoozed: { c_snooze: new Date(NOW + 5 * DAY).toISOString() }, months: {} }])),
@@ -194,9 +216,10 @@ console.log("\n3. Opportunities");
 const after: Record<string, { opps: string[]; clients: string[] }> = {};
 for (const [k] of people) after[k] = await as("1", async () => ({ opps: await opps(k), clients: await foundIds(k) }));
 const more = (k: Who) => after[k].opps.filter((x) => !before[k].opps.includes(x));
-same("Sales: a sales leader seat posted", more("marcus").filter((x) => x !== "c_working"), ["c_seat"]);
+same("Sales: a sales leader seat posted", more("marcus").filter((x) => x !== "c_working"), ["c_seat", "c_ledfirst", "c_lednew", "c_heldnew"]);
 check("one that is already a target stays in the list", after.marcus.opps.includes("c_working") && after.vera.opps.includes("c_working"));
-same("RevOps: the same seat, a systems move with a raise beside it, and a new sales leader", more("vera").filter((x) => x !== "c_working"), ["c_seat", "c_both", "c_arrive"]);
+same("RevOps: the same seat, a systems move with a raise beside it, a new sales leader and a GTM engineer role", more("vera").filter((x) => x !== "c_working"), ["c_seat", "c_both", "c_arrive", "c_lednew", "c_ledquiet"]);
+check("a first sales hire is only a Low guess of RevOps work: Crystal Ball lists it, Opportunities does not", !after.vera.opps.includes("c_ledfirst") && (await as("1", async () => names((await MV.crystalPage(TOK.vera, null, "30d"))!.rows.map((r) => r.id)))).includes("c_ledfirst"));
 for (const [id, why] of [["c_raise", "a raise alone"], ["c_gap", "a state with no day"], ["c_closed", "a posting that closed"], ["c_retail", "another ideal client"], ["c_client", "their own client"], ["c_notme", "Not for me"], ["c_snooze", "Not now on a move"], ["c_later", "a deal at Not now"], ["c_lost", "a lost deal"], ["c_expired", "a job that came down"], ["c_quiet", "nothing dated there"]])
   check(`never for ${why}`, !after.marcus.opps.includes(id) && !after.vera.opps.includes(id));
 check("the ones that counted before all still do", people.every(([k]) => before[k].opps.every((x) => after[k].opps.includes(x))));
@@ -207,6 +230,52 @@ for (const k of ["vera", "marcus", "dana", "renee"] as Who[]) check(`${k}: the s
 process.env.RN_LIST_INDEX = "off";
 for (const k of ["vera", "marcus", "renee"] as Who[]) check(`${k}: the list worked out from every row is the same`, (await as("1", () => opps(k))).join() === after[k].opps.join());
 delete process.env.RN_LIST_INDEX;
+
+console.log("\n3b. The seat is taken");
+const signs = await as("1", () => NS.needSigns(TOK.marcus));
+const signAt = (id: string) => signs!.get(pub(id));
+check("a leader in place, and a first team being hired: work beside them, at its own strength", !!signAt("c_ledfirst")?.beside && signAt("c_ledfirst")?.band !== "Low", signAt("c_ledfirst"));
+check("their own function's new leader is news too", signAt("c_lednew")?.kind === "arrival" && !!signAt("c_lednew")?.beside, signAt("c_lednew"));
+check("a leader left and another is in place: no opening", !after.marcus.opps.includes("c_ledgone"));
+check("a leader in place and no such change: no opening", !after.marcus.opps.includes("c_ledquiet"));
+check("a fractional holds the seat, and a first team is hired since: back", !!signAt("c_heldnew")?.beside, signAt("c_heldnew"));
+check("the same from before they took it: not back", !after.marcus.opps.includes("c_heldold"));
+check("a held seat a year in: in Crystal Ball, not in Opportunities", ball.includes("c_tenure") && !after.marcus.opps.includes("c_tenure"), ball);
+check("a held seat and no news: not back", !after.marcus.opps.includes("c_heldonly"));
+const balls = async (v: "1" | null) => as(v, async () => new Map((await MV.crystalPage(TOK.marcus, null, "30d"))!.rows.map((r) => [idOf.get(r.id), r])));
+const [ballOff, ballOn] = [await balls(null), await balls("1")];
+const sigOf = (b: typeof ballOff, id: string, kind: string) => b.get(id)?.sigs?.find((g) => g.kind === kind);
+check("off, that first team reads Low and says nothing of it", sigOf(ballOff, "c_ledfirst", "first-seats")?.band === "Low" && ![...ballOff.values()].some((r) => r.sigs?.some((g) => g.beside || g.aside)), sigOf(ballOff, "c_ledfirst", "first-seats"));
+const O = await import("../lib/opportunity");
+const RD = await import("../lib/read/theRead");
+const oppAt = async (id: string, v: "1" | null, row?: Any) => {
+  const view = await as(v, () => T.buildView(TOK.marcus));
+  const c = view.companies.find((x) => x.id === pub(id))!;
+  const x = { c, facts: PM.coFitFacts(c), row: row ?? (v ? ballOn : ballOff).get(id) ?? null, way: { kind: "none" }, me: view.me!, name: c.name, now: NOW } as Any;
+  return { o: O.opportunity(x), r: RD.readOf({ ...x, fn: "Sales" }) };
+};
+check("a leader just hired: skipped off, not on", (await oppAt("c_lednew", null)).o.skip?.why === "filled" && !(await oppAt("c_lednew", "1")).o.skip, [(await oppAt("c_lednew", null)).o.skip, (await oppAt("c_lednew", "1")).o.skip]);
+check("a held seat with another change since: not skipped", !(await oppAt("c_heldonly", "1", { sigs: [{ kind: "migration", line: "Moving its CRM", at: dago(5), beside: true }], kinds: ["migration"] })).o.skip);
+check("a leader who left and one in place, a held seat alone: still skipped", (await oppAt("c_ledgone", "1")).o.skip?.why === "filled" && (await oppAt("c_heldonly", "1")).o.skip?.why === "held");
+check("the leader in place is the one to write to", (await oppAt("c_ledfirst", "1")).r?.approach.kind === "leader" && (await oppAt("c_lednew", "1")).r?.approach.kind === "leader", [(await oppAt("c_ledfirst", "1")).r?.approach, (await oppAt("c_lednew", "1")).r?.approach]);
+
+const M = await import("../lib/radar/match");
+const raw = (more: Any) => ({ key: "k", kind: "arrival", at: ago(5), atMs: NOW - 5 * DAY, companyId: "c", engagementId: null, fn: "Sales", title: null, co: { name: "Kestrel Bio" }, hiredFns: [], ...more }) as Any;
+const led = { lead: { teamAt: ago(4), ft: { Sales: { how: "team page", level: "VP", confirmed: true } } } };
+const none = { lead: { teamAt: ago(4), ft: {} } };
+const me = (more: Any = {}) => ({ memberId: "m", fn: "Sales", icp: null, any: true, before: [], beforeFromMember: false, work: true, ...more }) as Any;
+const helpAt = (x: Any, p: Any = me()) => M.scoreFor(raw(x), p, { nowMs: NOW })?.help ?? null;
+const joined = { kind: "investor-add-on", fn: null, inv: { firmId: "f", firm: "Northfield Capital", day: dago(5), deal: "add-on" } };
+check("two companies joined: a project", helpAt({ ...joined, ...led })?.kinds.join() === "project" && helpAt({ ...joined, ...none })?.why === "joined");
+check("a leader left and nobody is in the seat: interim", helpAt({ kind: "departure", ...none })?.kinds.join() === "interim" && helpAt({ kind: "departure" }) === null && helpAt({ kind: "departure", ...led }) === null);
+check("money in and nobody in the seat: fractional, and with a leader or an unread team page, no value", helpAt({ kind: "funding", fn: null, ...none })?.kinds.join() === "fractional" && helpAt({ kind: "funding", fn: null }) === null && helpAt({ kind: "funding", fn: null, ...led }) === null);
+check("a new leader: a project or advice, never the seat", helpAt(led)?.kinds.join() === "project,advisory");
+check("a new leader over 90 days in is no news", M.scoreFor(raw({ ...led, at: ago(95), atMs: NOW - 95 * DAY }), me(), { nowMs: NOW }) === null);
+check("the member's own choice of work filters it, and an unclear one is never left out", helpAt(led, me({ wants: ["interim"] })) === null && !!helpAt(led, me({ wants: ["advisory"] })) && !!M.scoreFor(raw({ kind: "departure" }), me({ wants: ["project"] }), { nowMs: NOW }));
+const seatOff = M.scoreFor(raw({ kind: "departure", ...led }), me({ work: undefined }), { nowMs: NOW })!;
+const seatOn = M.scoreFor(raw({ kind: "departure", ...led }), me(), { nowMs: NOW })!;
+check("a leader left and another is in place: as low as it was, on and off", seatOn.score === seatOff.score && seatOn.held === true && seatOn.band === seatOff.band && !seatOn.beside);
+check("off: no value, and no row for their own function's new leader", M.scoreFor(raw(led), me({ work: undefined }), { nowMs: NOW }) === null && M.scoreFor(raw({ kind: "departure", ...none }), me({ work: undefined }), { nowMs: NOW })?.help === undefined);
 
 console.log("\n4. find_clients");
 check("off: a company is there for a past hire, never for a sign", before.marcus.clients.includes("c_hired") && !before.marcus.clients.includes("c_seat"), before.marcus.clients);
@@ -256,14 +325,14 @@ const E = await import("../lib/evidence/match");
 const kase = { industry: "SaaS", size: "51–200", revenue: "", motion: "", fn: "Sales", problems: ["Move off founder-led sales"], workType: [] };
 const at = (more: Any = {}) => ({ industry: "", size: "", revenue: "", motion: "", founderLed: false, reasons: [], openFns: [], endedFns: [], ...more });
 const label = (co: Any, strict: boolean, c: Any = kase) => E.scoreCase(c, at(co), strict).match.label;
-check("one shared fact: Same before, Close now", label({ industry: "SaaS" }, false) === "Same" && label({ industry: "SaaS" }, true) === "Close");
-check("two facts about the company and none about the work: Close", label({ industry: "SaaS", size: "51–200" }, false) === "Same" && label({ industry: "SaaS", size: "51–200" }, true) === "Close");
-check("one about the work alone: Close", label({ openFns: ["Sales"] }, true) === "Close");
+check("one shared fact: Same before, no match now", label({ industry: "SaaS" }, false) === "Same" && label({ industry: "SaaS" }, true) === "Different");
+check("two facts about the company and none about the work: no match, three the same: Close", label({ industry: "SaaS", size: "51–200" }, false) === "Same" && label({ industry: "SaaS", size: "51–200" }, true) === "Different" && label({ industry: "SaaS", size: "51–200", revenue: kase.revenue || "$5M–$20M" }, true, { ...kase, revenue: kase.revenue || "$5M–$20M" }) === "Close");
+check("one about the work alone: no match, with a similar size: Close", label({ openFns: ["Sales"] }, true) === "Different" && label({ openFns: ["Sales"], size: "201–500" }, true) === "Close");
 check("the industry and the function: Same", label({ industry: "SaaS", openFns: ["Sales"] }, true) === "Same" && label({ industry: "SaaS", endedFns: ["Sales"] }, true) === "Same");
 check("the size and the problem: Same", label({ size: "51–200", reasons: ["Move off founder-led sales"] }, true) === "Same");
 check("a similar size is not the same", label({ size: "201–500", openFns: ["Sales"] }, true) !== "Same");
-check("founder-led work said twice is one fact", label({ founderLed: true, reasons: ["Move off founder-led sales"] }, true, { ...kase, motion: "Founder-led" }) === "Close");
-check("Close and Different are as they were", label({ industry: "Retail", size: "51–200" }, false) === label({ industry: "Retail", size: "51–200" }, true) && label({ industry: "Retail" }, true) === "Different");
+check("founder-led work said twice is one fact", label({ founderLed: true, reasons: ["Move off founder-led sales"] }, true, { ...kase, motion: "Founder-led" }) === "Different");
+check("off, Close and Different are as they were; on, the same size at another kind of company is no match", label({ industry: "Retail", size: "51–200" }, false) === "Close" && label({ industry: "Retail", size: "51–200" }, true) === "Different" && label({ industry: "Retail" }, true) === "Different");
 const proof = { id: "k1", client: "A SaaS company", industry: "SaaS", size: "51–200", revenue: null, fn: "Sales", outcome: { k: "Pipeline", before: "1", after: "2" } };
 const work = () => ({ founderLed: false, reasons: [], openFns: ["Sales"], endedFns: [] });
 const free = { industry: "SaaS", size: "201–500", work };

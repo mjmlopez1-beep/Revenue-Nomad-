@@ -278,6 +278,7 @@ export function overCeiling(icp: Icp | null | undefined, facts: FitFacts): boole
 
 export const SKIP_TAB = "Merlin says skip";
 export const SKIP_WATCH = "Watch instead";
+const besideOf = (x: Pick<OppIn, "row">) => (x.row?.sigs ?? []).find((g) => g.beside) ?? null;
 export function skipOf(x: OppIn, s: SeatState = seatState(x)): OppSkip | null {
   const fn = oppFn(x.me.function);
   const who = x.name ?? "This company";
@@ -290,6 +291,8 @@ export function skipOf(x: OppIn, s: SeatState = seatState(x)): OppSkip | null {
   if (s.open) return null;
   // So is a leader building the team: full-time roles posted under them (lib/read/theRead.ts, matrix rows leader-*).
   if (fn && teamRoles(x, fn).length) return null;
+  // Nor is a taken seat the end of it when a dated change makes work beside whoever holds it (lib/radar/match.ts workBeside, RN_NEED).
+  if (besideOf(x)) return null;
   if (s.lead && fn) {
     const since = dayMs(s.lead.since);
     const just = since !== null && x.now - since <= 120 * DAY && (s.lead.since ?? "").length >= 7;
@@ -358,7 +361,7 @@ function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
   }
   if (!filled && kinds.includes("gap")) return part("Strong", `No ${fn ? `${fn} ` : ""}leader is on the team page.`);
   if (!filled && kinds.includes("departure")) return part("Strong", `The ${fn ? `${fn} ` : ""}leader is no longer on the team page. No new one is on file.`);
-  const soft = (x.row?.sigs ?? []).find((g) => !NEED_STRONG.includes(g.kind)) ?? (x.row?.sigs ?? [])[0];
+  const soft = besideOf(x) ?? (x.row?.sigs ?? []).find((g) => !NEED_STRONG.includes(g.kind)) ?? (x.row?.sigs ?? [])[0];
   if (soft) return part("Some", `${upper(soft.line.split(" · ")[0].replace(/\.$/, ""))}.`);
   const other = [...new Set((x.c.engagements ?? []).filter((e) => !openRoleSeat(e) && !e.yours).map((e) => cellV(e.cells.function)).filter((f): f is string => !!f && f !== fn))];
   if (other.length) return part("None", `Only a past fractional ${other[0]} hire is on file.`);

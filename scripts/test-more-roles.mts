@@ -31,27 +31,35 @@ const seed = {
   companies: [
     { id: "c_many", fields: { name: "Alderbrook", website: "alderbrook.test" } },
     { id: "c_hires", fields: { name: "Wrenfield", website: "wrenfield.test" } },
+    ...["two", "three", "four", "five"].map((k) => ({ id: `c_${k}`, fields: { name: `Kestrel Bio ${k}` } })),
     { id: "c_none", fields: { name: "Birchwell", website: "birchwell.test" } },
   ],
   engagements: ["CFO", "CMO", "COO"].map((t, i) => ({ id: `e_past${i}`, companyId: "c_many", fields: { role: `Fractional ${t}`, status: "Past" } })),
   contacts: [],
 };
 const role = (id: string, c: string) => ({ engagementId: id, companyId: c, firstSeen: iso(20), lastSeen: iso(0.2), closedAt: null, url: `https://board.test/${id}`, source: "board.test", postedAt: iso(21) });
-const rows: [string, string, string | null, string][] = [
+/** Where a seat is, when it is not at Wrenfield: the same title twice at one company is one seat. */
+const AT: Record<string, string> = { e_med2: "c_two", e_med3: "c_three", e_med4: "c_four", e_medpast: "c_five" };
+/** The last: who filed the function, a member when it is left out. */
+const rows: [string, string, string | null, string, string?][] = [
   ["e_med", "Chief Medical Officer", null, "scan"],
   ["e_data", "Director, Data Strategy", null, "scan"],
   ["e_mine", "Director of Education", null, "m1"],
   ["e_kept", "Medical Director", "People", "scan"],
+  ["e_med2", "Fractional Chief Medical Officer", "Marketing", "scan", "scan"],
+  ["e_med3", "Fractional Chief Medical Officer (CMO)", "Sales", "scan", "scan"],
+  ["e_med4", "Fractional Chief Medical Officer", "Marketing", "scan"],
+  ["e_medpast", "Chief Medical Officer", "Sales", "scan", "scan"],
 ];
 const nameless = [["c_n1", "Healthcare Startup"], ["c_n2", "A Family Office"], ["c_n3", "Climate Tech Company"]] as const;
 const state = {
   ledger: [], unlocks: {}, profiles: { m1: { function: "Finance", onboarded: true } }, seen: { m1: iso(1) },
   companies: [...nameless.map(([id, name]) => ({ id, name, by: "scan", at: iso(20) })), { id: "c_theirs", name: "Fintech Startup", by: "m1", at: iso(20) }],
-  engagements: rows.map(([id, , , by]) => ({ id, companyId: "c_hires", by, at: iso(20), source: by === "scan" ? "Demand scan" : "member" })),
-  scan: { roles: Object.fromEntries(rows.map(([id], i) => [`k${i}`, role(id, "c_hires")])), boards: {}, log: [] },
+  engagements: rows.map(([id, , , by]) => ({ id, companyId: AT[id] ?? "c_hires", by, at: iso(20), source: by === "scan" ? "Demand scan" : "member" })),
+  scan: { roles: Object.fromEntries(rows.filter(([id]) => id !== "e_medpast").map(([id], i) => [`k${i}`, role(id, AT[id] ?? "c_hires")])), boards: {}, log: [] },
   values: {
     "c_n3.website": live("climate-tech-company.test"),
-    ...Object.fromEntries(rows.flatMap(([id, title, fn, by]) => [[`${id}.role`, live(title, by)], [`${id}.status`, live("Open role", by)], [`${id}.type`, live("Fractional", by)], ...(fn ? [[`${id}.function`, live(fn, "m1")]] : [])])),
+    ...Object.fromEntries(rows.flatMap(([id, title, fn, by, filed]) => [[`${id}.role`, live(title, by)], [`${id}.status`, live("Open role", by)], [`${id}.type`, live("Fractional", by)], ...(fn ? [[`${id}.function`, live(fn, filed ?? "m1")]] : [])])),
   },
 };
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_ID_SECRET: "moreroles-test", RN_LOGO_LOOKUP: "off", RN_LEADERS: "off", RN_SCAN_TEST: "1" });
@@ -90,6 +98,21 @@ await table.loadState();
 const fnOn = async (id: string) => (await table.loadState()).values[`${id}.function`]?.value ?? null;
 eq("on file: roles the scan added with no function take one at the next start", [await fnOn("e_med"), await fnOn("e_data")], ["Other", "Technology"]);
 eq("  one a member added is left to them, and one a member filed stays", [await fnOn("e_mine"), await fnOn("e_kept")], [null, "People"]);
+
+/* ---------- 1b. a chief medical officer leads neither sales nor marketing ---------- */
+
+const TF = await import("../lib/tableFields");
+const { titleFit } = await import("../lib/outreachStory");
+const { deciderRank } = await import("../lib/decidesTitle");
+const { isHeadOf } = await import("../lib/starter/types");
+const cmoTags = { functions: ["GTM Leadership"] } as never;
+for (const t of ["Chief Medical Officer", "Fractional Chief Medical Officer (CMO)", "Interim CMO (Chief Medical Officer)", "Chief Medical Officer, Growth Stage Biotech", "Chief Medical Officer - Sales Enablement SaaS", "Chief Medical & Commercial Officer", "Chief Medical Information Officer", "Medical Director, Brand Health", "Chief Nursing Officer"]) {
+  eq(`medical: ${t}, whatever its board or posting says`, [roleFunction(t, cmoTags), roleFunction(t, none, "Marketing"), roleFunction(t, none, "Sales")], ["Other", "Other", "Other"]);
+  check("  names no go-to-market function, and is nobody's sales or marketing head", !TF.GTM_FUNCTIONS.includes(functionOf(t) ?? "") && ["Sales", "Marketing"].every((f) => titleFit(t, f) !== 0 && [null, 40].includes(deciderRank(t, f, false)) && !isHeadOf(f, t)), [functionOf(t), ["Sales", "Marketing"].map((f) => [titleFit(t, f), deciderRank(t, f, false), isHeadOf(f, t)])]);
+}
+eq("  work that sells to doctors stays what it is", ["VP Sales, Medical Devices", "Director of Medical Marketing", "Head of Clinical Partnerships", "Chief Marketing Officer", "CMO"].map((t) => functionOf(t)), ["Sales", "Marketing", "Partnerships", "Marketing", "Marketing"]);
+eq("on file: one the scan filed under Marketing or Sales leaves it at the next start, open or past", [await fnOn("e_med2"), await fnOn("e_med3"), await fnOn("e_medpast")], ["Other", "Other", "Other"]);
+eq("  one a member filed stays", await fnOn("e_med4"), "Marketing");
 
 /* ---------- 2. "Associate Director" on a fractional board ---------- */
 

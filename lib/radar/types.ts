@@ -515,6 +515,10 @@ export interface RadarSigView {
   h?: [number, number];
   /** Strong (High on its own), Some (Medium), Light (Low). */
   weight?: "Strong" | "Some" | "Light";
+  /** No opening by itself (RN_NEED): the seat it is about is taken, or it is a Low guess from what happened in another function. */
+  aside?: true;
+  /** The seat is taken, and this change makes work there anyway (lib/radar/match.ts workBeside, RN_NEED). */
+  beside?: true;
 }
 
 /** A day's companies, and those no newer day lists (`once`): what a count over several days adds up. */
@@ -591,6 +595,9 @@ export interface RadarSentRow {
   o?: 1;
   h?: [number, number];
   s?: number;
+  /** As the page reads it now, never kept (RN_NEED): no opening by itself; a change that makes work beside whoever holds the seat. */
+  sd?: 1;
+  bs?: 1;
   /** Kept during the day, after the morning (radarInstant, Pro and the trial): Today adds it as a new move. */
   i?: 1;
 }

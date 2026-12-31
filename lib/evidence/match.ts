@@ -13,6 +13,7 @@
  *
  * `strict` (RN_NEED, owner Dec 31, 2026): one shared fact is not "Same". It takes two that are the same, one of them the work
  * itself: the problem, founder-led work, or the function (an open seat in it there, or one that ended). Else Close at most.
+ * "Close" takes a real reason too: the work and one more fact that is the same or similar, or three that are the same.
  * Similar is not the same, and founder-led sales said as how it sells and as the problem is one fact.
  */
 import { RN_EMPLOYEES, RN_REVENUE } from "../tableFields";
@@ -93,6 +94,8 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
   let max = 0;
   /** Facts that are the same, and of those the ones about the work. */
   let alike = 0;
+  /** Facts that are only similar. */
+  let near = 0;
   let work = 0;
   let farIndustry = false;
   let farSize = false;
@@ -106,7 +109,7 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
     else {
       const a = familyOf.get(ci.toLowerCase());
       const b = familyOf.get(ki.toLowerCase());
-      if (a !== undefined && a === b) (points += 1), same.push("A related industry");
+      if (a !== undefined && a === b) (points += 1), near++, same.push("A related industry");
       else (farIndustry = true), diff.push("A different industry");
     }
   }
@@ -117,7 +120,7 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
     max += 2;
     const d = cs - ks;
     if (d === 0) (points += 2), alike++, same.push("Same size");
-    else if (Math.abs(d) === 1) (points += 1), same.push("Similar size");
+    else if (Math.abs(d) === 1) (points += 1), near++, same.push("Similar size");
     else {
       farSize = true;
       diff.push(d > 0 ? (d >= 3 ? "A much larger client" : "A larger client") : d <= -3 ? "A much smaller client" : "A smaller client");
@@ -130,7 +133,7 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
     max += 2;
     const d = cr - kr;
     if (d === 0) (points += 2), alike++, same.push("Same revenue");
-    else if (Math.abs(d) === 1) (points += 1), same.push("Similar revenue");
+    else if (Math.abs(d) === 1) (points += 1), near++, same.push("Similar revenue");
     else diff.push(d > 0 ? "A client with more revenue" : "A client with less revenue");
   }
   // How it sells. A company that hired to move off founder-led sales reads as founder-led too.
@@ -139,7 +142,7 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
   if (cm && kms.size) {
     max += 2;
     if (kms.has(cm)) (points += 2), alike++, (work += cm === "Founder-led" ? 1 : 0), same.push(cm);
-    else if (co.motion.trim().toLowerCase() === "plg to sales" && (cm === "Sales-led" || cm === "Product-led")) (points += 1), same.push("Moving from product-led to sales");
+    else if (co.motion.trim().toLowerCase() === "plg to sales" && (cm === "Sales-led" || cm === "Product-led")) (points += 1), near++, same.push("Moving from product-led to sales");
     else diff.push(`${cm}, not ${low([...kms][0])}`);
   }
   // Signals that fit the case: each adds 2.
@@ -161,7 +164,8 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
     diff.push("Too little on file to compare");
   } else {
     const r = points / max;
-    label = r >= 0.8 && !(farIndustry && farSize) && (!strict || (alike >= 2 && work > 0)) ? "Same" : r >= 0.45 ? "Close" : "Different";
+    label = r >= 0.8 && !(farIndustry && farSize) && (!strict || (alike >= 2 && work > 0)) ? "Same" : r >= 0.45 && (!strict || (work > 0 && alike + near >= 2) || alike >= 3) ? "Close" : "Different";
+    if (strict && label === "Different" && !diff.length) diff.push("Too little on file to compare");
   }
   return { match: { label, same, diff }, points, max };
 }
