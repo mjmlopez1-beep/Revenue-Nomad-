@@ -31,6 +31,7 @@ import { HowThis } from "../../HowThis";
 import { buildMove } from "@/lib/moves";
 import { fnGap, shown, waitWords, coverOf, type CoInfo } from "../../model";
 import { useAbout } from "../../About";
+import { LockedPair, lockedPairOn } from "../../LockedPair";
 import { LeaderReport } from "../../LeaderReport";
 import { storyTag } from "../../Tables";
 import { UnlockAll, planOf } from "../../company/sections/Unlock";
@@ -137,6 +138,7 @@ function Pair({ i, name, sub, ask }: { i: CoInfo; name: string | null; sub: stri
 
 export function Hero5({ d, i, name, locked, fit, radar, roles, fn, today, onLocked }: { d: TopDraw; i: CoInfo; name: string | null; locked: boolean; fit: Fit; radar: RadarRow | null; roles: RoleLine[]; fn: string | null; today: string; onLocked: () => void }) {
   const c = useApp();
+  const ui = useUi();
   const [allRoles, setAllRoles] = useState(false);
   const { t, rec } = d;
   const who = name ?? "This company";
@@ -181,7 +183,8 @@ export function Hero5({ d, i, name, locked, fit, radar, roles, fn, today, onLock
           {d.asked}
           <div className="l5-acts">
             {locked ? (
-              d.unlock
+              // Here from Free's Slack post (lib/radar/one.ts): credits and Pro side by side.
+              ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? <LockedPair id={i.c.id} /> : d.unlock
             ) : find ? (
               <a className="l5-go" href={find} target="_blank" rel="noopener noreferrer" data-co-go={t.act} data-step="find">
                 {/linkedin\.com/.test(find) ? "Search LinkedIn" : "Find a contact"}

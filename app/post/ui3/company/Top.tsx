@@ -174,12 +174,10 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
       <Hail status={rec.status.word || (locked ? "Locked" : "Not a target yet")} />
     </>
   );
-  // Here from Free's Slack post (lib/radar/one.ts): credits and Pro side by side.
-  const unlock = ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? <LockedPair id={i.c.id} /> : <UnlockCoButton i={i} crystal={crystal} coin={!!ui.me.home4} />;
   if (draw)
     return (
       <>
-        {draw({ t, rec, stages, chain, find, asked: deal?.ask && rec.status.key === "sent" ? <AskReply rec={deal} /> : null, unlock: ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? unlock : <UnlockCoButton i={i} crystal={crystal} coin className="l5-go" />, hide: !!lead && deal?.stage === "replied", busy, go, openNote, later: t.notNow && deal ? later : null })}
+        {draw({ t, rec, stages, chain, find, asked: deal?.ask && rec.status.key === "sent" ? <AskReply rec={deal} /> : null, unlock: <UnlockCoButton i={i} crystal={crystal} coin className="l5-go" />, hide: !!lead && deal?.stage === "replied", busy, go, openNote, later: t.notNow && deal ? later : null })}
         {sheets}
       </>
     );
@@ -208,7 +206,8 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
           {deal?.ask && rec.status.key === "sent" ? <AskReply rec={deal} /> : null}
           <div className="cop-acts">
             {locked ? (
-              unlock
+              // Here from Free's Slack post (lib/radar/one.ts): credits and Pro side by side.
+              ui.fromOne?.id === i.c.id && lockedPairOn(ui.me, true) ? <LockedPair id={i.c.id} /> : <UnlockCoButton i={i} crystal={crystal} coin={!!ui.me.home4} />
             ) : find ? (
               <a className="m-btn m-btn-primary" href={find} target="_blank" rel="noopener noreferrer" data-co-go={t.act}>
                 {t.button}
