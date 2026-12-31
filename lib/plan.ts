@@ -54,6 +54,12 @@ export interface PlanRecord {
   pausedFrom?: string;
   /** A pause of a monthly plan is over: the day it was to end, when the next month is charged. Kept until that payment. */
   backAt?: string;
+  /** The day Stripe next charges a yearly plan whose renewal a pause moved (lib/billing/stripe.ts setRenewal). Until that payment. */
+  renewsAt?: string;
+  /** The days a pause moved the renewal to, noted before Stripe is asked: Stripe's $0 invoice for the time up to one of them pays for nothing. */
+  movedEnds?: string[];
+  /** Milliseconds this paid year was paused: its monthly credits come that much later. */
+  pausedMs?: number;
   /** Stripe ids. Never sent to the browser. */
   customerId?: string;
   subscriptionId?: string;
@@ -106,6 +112,10 @@ export interface LookPlusRecord {
   until?: string;
   /** Set to end then. */
   cancelAt?: string;
+  /** A yearly plan's pause (or its early end) moves the renewal here. Kept until Stripe has said yes (lib/billing/server.ts syncLookPlus). */
+  moveTo?: string;
+  /** The days it was moved to, noted before Stripe is asked (PlanRecord.movedEnds). Until the next payment. */
+  movedEnds?: string[];
   /** The last payment didn't go through: since when, its invoice, and when Stripe made the event (unix seconds). */
   payFailedAt?: string;
   payFailedInvoice?: string;
@@ -169,7 +179,7 @@ export const liveSubStatus = (status: string | null | undefined): boolean => !st
 
 /** Stripe is retrying a failed renewal now: the paid plan holds (PAST_DUE_HOLD_MS). */
 export const pastDueHold = (rec: PlanRecord | undefined, nowMs: number): boolean =>
-  !!rec?.subscriptionId && rec.subStatus === "past_due" && Number.isFinite(t(rec.proUntil)) && nowMs < t(rec.proUntil) + PAST_DUE_HOLD_MS;
+  !!rec?.subscriptionId && rec.subStatus === "past_due" && Number.isFinite(t(rec.proUntil)) && nowMs < t(renewsFrom(rec, nowMs)) + PAST_DUE_HOLD_MS;
 
 /**
  * A renewal on its way: Stripe charges about an hour after the paid period ends, and waits up to 3 days when Merlin can't be
@@ -178,10 +188,11 @@ export const pastDueHold = (rec: PlanRecord | undefined, nowMs: number): boolean
 export const RENEW_HOLD_MS = 4 * 86_400_000;
 /**
  * The day the payment on its way is for: the paid period's end, or the end of the month a monthly plan was paused after it. A yearly
- * plan's next invoice does not come when its pause ends, so nothing is taken to be on its way there.
+ * plan's is the later day its pause moved it to (renewsAt). Without one its next invoice does not come when its pause ends, so nothing is
+ * taken to be on its way there.
  */
 export function renewsFrom(rec: PlanRecord | undefined, nowMs: number): string | undefined {
-  if (!rec?.proUntil || rec.interval === "year") return rec?.proUntil;
+  if (!rec?.proUntil || rec.interval === "year") return rec?.renewsAt && t(rec.renewsAt) > t(rec.proUntil) ? rec.renewsAt : rec?.proUntil;
   const back = [rec.pausedUntil, rec.backAt].filter((x): x is string => t(x) > t(rec.proUntil) && t(x) <= nowMs).sort();
   return back.at(-1) ?? rec.proUntil;
 }
@@ -192,7 +203,7 @@ export function renewsFrom(rec: PlanRecord | undefined, nowMs: number): string |
 export function renewalHold(rec: PlanRecord | undefined, nowMs: number): boolean {
   const end = t(renewsFrom(rec, nowMs));
   if (!rec?.subscriptionId || !Number.isFinite(end) || nowMs < end || nowMs >= end + RENEW_HOLD_MS) return false;
-  if ((rec.subStatus && rec.subStatus !== "active") || rec.payFailedAt || pausedAt(rec, nowMs)) return false;
+  if ((rec.subStatus && rec.subStatus !== "active" && !(rec.subStatus === "trialing" && rec.renewsAt)) || rec.payFailedAt || pausedAt(rec, nowMs)) return false;
   return !rec.cancelAt || (t(rec.cancelAt) > end && nowMs < t(rec.cancelAt));
 }
 

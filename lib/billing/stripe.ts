@@ -432,6 +432,20 @@ export const setPause = (subscriptionId: string, untilIso: string | null) =>
     untilIso ? { "pause_collection[behavior]": "void", "pause_collection[resumes_at]": Math.floor(Date.parse(untilIso) / 1000) } : { pause_collection: "" },
   );
 
+/**
+ * Move a subscription's renewal to another day, with no charge and no credit: Stripe's `trial_end` with `proration_behavior: none`.
+ * In Stripe's words (the notes in its own library, 23.4.0): "The billing_cycle_anchor will be updated to the trial_end value", at most
+ * two years away, and proration_behavior decides about prorations when "starting a trial". The subscription reads "trialing" at Stripe
+ * until that day, when the period's invoice is made and charged as on any renewal. "now" makes and charges it at once.
+ * `unpause`: takes off a pause of the older kind, which skipped the year's invoice.
+ */
+export const setRenewal = (subscriptionId: string, at: string | "now", unpause = false) =>
+  call("POST", `subscriptions/${encodeURIComponent(subscriptionId)}`, {
+    trial_end: at === "now" ? "now" : Math.floor(Date.parse(at) / 1000),
+    proration_behavior: "none",
+    ...(unpause ? { pause_collection: "" } : {}),
+  });
+
 /* ---------- the webhook signature ---------- */
 
 /** How old a signed webhook may be (Stripe's default tolerance). */

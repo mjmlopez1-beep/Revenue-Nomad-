@@ -9,8 +9,8 @@
 import { ActionError, loadSeed, loadState, lookPlusFor, memberByToken, tableInternals as T, type State } from "../table";
 import { billingLive, liveSubStatus, planOf, pastDueHold, renewalHold, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
-import { addMonths, applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, renewingUntil, MOVE_WAITS, chargeComing, closePlanIn, pauseOver, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
-import { LOOK_PLUS, lookPlusKeeps, lookPlusOn, lookPlusOver, lookPlusSells, lookPlusStop, lookPlusView } from "./lookPlus";
+import { addMonths, applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, PAUSE_WAITS, renewingUntil, MOVE_WAITS, chargeComing, closePlanIn, pauseOver, endYearPause, moveWaitsUntil, oldYearPause, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
+import { LOOK_PLUS, lookPlusKeeps, lookPlusMoves, lookPlusOn, lookPlusOver, lookPlusSells, lookPlusStop, lookPlusView } from "./lookPlus";
 import * as stripe from "./stripe";
 import { closeEndingEmail, paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
 import { emailEnabled, sendEmail } from "../email";
@@ -128,7 +128,7 @@ async function buyNames(id: string, who: { ref: string; email: string }, base: s
     if (planOf(rec, nowMs) !== "pro" || !rec?.subscriptionId || !rec.customerId || rec.comp) throw new ActionError(NAMES_NEED_PRO);
     if (rec.payFailedAt) throw new ActionError(NAMES_PRO_FAILED);
     if (proStartsLater(rec, nowMs)) throw new ActionError(NAMES_PRO_WAITS);
-    if (rec.cancelAt || rec.pausedUntil) throw new ActionError(NAMES_PRO_ENDS);
+    if (rec.cancelAt || Date.parse(rec.pausedUntil ?? "") > nowMs) throw new ActionError(NAMES_PRO_ENDS);
     // Stripe says whether there is one, not only what Merlin was told: its news may still be on the way here.
     const all = await stripe.liveSubscriptions(rec.customerId);
     if (!all) throw new stripe.StripeError("Merlin couldn't reach the payment service. Try again in a moment.");
@@ -197,6 +197,23 @@ export async function syncLookPlus(only: string | null, nowMs = Date.now()): Pro
         await stripe.setCancel(x.subscriptionId!, true);
         await namesEnding(id, x.subscriptionId!, nowMs);
         n++;
+      } else if (x.moveTo && x.subscriptionId) {
+        // A yearly plan's pause moved: the names' month moves as far, with no charge and no credit.
+        const { moveTo: to, subscriptionId: sub } = x;
+        const names = (f: (y: NonNullable<typeof x>) => void) =>
+          T.mutate((d) => {
+            const y = d.billing?.members[id]?.lookPlus;
+            if (y?.subscriptionId === sub) f(y);
+          });
+        if (Date.parse(to) > nowMs) {
+          await names((y) => void (y.movedEnds = [...(y.movedEnds ?? []), to].slice(-6)));
+          await stripe.setRenewal(sub, to);
+          n++;
+        }
+        await names((y) => {
+          if (Date.parse(to) > nowMs) (y.until = to), y.cancelAt && (y.cancelAt = to);
+          if (y.moveTo === to) delete y.moveTo;
+        });
       }
       if (x.session?.open && (closed || !lookPlusSells(rec, nowMs))) {
         // Paid or over already: Stripe refuses, and there is nothing left to close.
@@ -251,6 +268,51 @@ export async function stopClosed(only: string | null, nowMs = Date.now()): Promi
     }
   }
   return n;
+}
+
+/** A day the renewal is about to move to, written before Stripe is asked: its $0 invoice can be here before the answer (rules.ts invoice.paid). */
+const noteMove = (id: string, to: string) =>
+  T.mutate((d) => {
+    const r = d.billing?.members[id];
+    if (r) r.movedEnds = [...(r.movedEnds ?? []), to].slice(-6);
+  });
+let yearCounts = "";
+/**
+ * Yearly plans paused before the pause moved the renewal: Stripe skipped the year's invoice and would make the next one a year on, so
+ * Pro would not have come back after the month. Their renewal is set to the day they were told Pro returns, the charge comes that day,
+ * and nothing before it. Every hour (sweep), once for each. Those whose month is over already are counted in the log and left: charging
+ * them on a day nobody told them is for a person to decide. Counts only.
+ */
+export async function repairYearPauses(nowMs = Date.now()): Promise<{ repaired: number; over: number }> {
+  if (!billingLive()) return { repaired: 0, over: 0 };
+  const s = await loadState();
+  let repaired = 0;
+  let over = 0;
+  for (const [id, rec] of Object.entries(s.billing?.members ?? {})) {
+    if (rec.interval !== "year" || !rec.subscriptionId || rec.renewsAt || rec.cancelAt || rec.payFailedAt || (rec.subStatus && rec.subStatus !== "active") || s.closures?.[id]) continue;
+    if (!(rec.pausedUntil && Date.parse(rec.pausedUntil) > nowMs)) {
+      if (planOf(rec, nowMs) !== "pro" && rec.proUntil) over++;
+      continue;
+    }
+    // Too close to its end to be sure Stripe hears it first: counted next hour.
+    if (Date.parse(rec.pausedUntil) - nowMs < 600_000) continue;
+    const { pausedFrom, pausedUntil, subscriptionId } = rec;
+    try {
+      await noteMove(id, pausedUntil);
+      await stripe.setRenewal(subscriptionId, pausedUntil, true);
+      await T.mutate((d) => {
+        const r = d.billing?.members[id];
+        // Stripe's own event may have said "no pause" already: the pause the member was told stays.
+        if (r?.subscriptionId === subscriptionId) Object.assign(r, { pausedFrom, pausedUntil, renewsAt: pausedUntil });
+      });
+      repaired++;
+    } catch (e) {
+      console.error("a yearly pause couldn't be set right at Stripe, tried again within the hour", e instanceof Error ? e.message : "error");
+    }
+  }
+  const line = `yearly pauses of the older kind: ${repaired} set right now, ${over} with their month over and Pro not back`;
+  if ((repaired || over) && line !== yearCounts) console.log((yearCounts = line));
+  return { repaired, over };
 }
 
 /** A member's move between Pro and Close that is on its way to Stripe now (this process). */
@@ -315,6 +377,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (!rec?.subscriptionId || planOf(rec, nowMs) !== "pro") throw new ActionError("There's no paid plan to change. Choose a plan first.");
         if ((rec.tier ?? "pro") === tier) throw new ActionError(`You're on ${TIER_NAME[tier]} already.`);
         if (renewalHold(rec, nowMs)) throw new ActionError(MOVE_WAITS);
+        if (moveWaitsUntil(rec, nowMs)) throw new ActionError(`You can change your plan when your year renews on ${dayWords(moveWaitsUntil(rec, nowMs)!)}.`);
         if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
         if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
         const interval = rec.interval ?? "month";
@@ -357,6 +420,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (!rec?.subscriptionId || planOf(rec, nowMs) !== "pro") throw new ActionError("There's no paid plan to change. Choose a plan first.");
         if ((rec.tier ?? "pro") === tier) throw new ActionError(`You're on ${TIER_NAME[tier]} already.`);
         if (renewalHold(rec, nowMs)) throw new ActionError(MOVE_WAITS);
+        if (moveWaitsUntil(rec, nowMs)) throw new ActionError(`You can change your plan when your year renews on ${dayWords(moveWaitsUntil(rec, nowMs)!)}.`);
         if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
         const interval = rec.interval ?? "month";
         const cents = rec.customerId ? await stripe.previewTierCharge(rec.customerId, rec.subscriptionId, tier, interval) : null;
@@ -440,6 +504,23 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
       case "pause": {
         const d0 = pauseDates(rec, nowMs);
         if ("why" in d0) throw new ActionError(d0.why);
+        if (d0.renews) {
+          const before = rec!.pausedMs ?? 0;
+          const names = lookPlusMoves(rec, nowMs);
+          // Visitors+ is being charged in these minutes: its month would be paid for and not used.
+          if (names && !rec!.lookPlus!.cancelAt && Date.parse(names) - nowMs < 600_000) throw new ActionError(PAUSE_WAITS);
+          const long = Date.parse(d0.until) - Date.parse(d0.from);
+          const namesTo = names ? new Date(Date.parse(names) + long).toISOString() : null;
+          await noteMove(me.id, d0.renews);
+          await stripe.setRenewal(rec!.subscriptionId!, d0.renews);
+          await T.mutate((d) => {
+            const r = d.billing?.members[me.id];
+            if (r) Object.assign(r, { pausedFrom: d0.from, pausedUntil: d0.until, proUntil: d0.renews, renewsAt: d0.renews, pausedMs: before + long });
+            if (r?.lookPlus && namesTo) r.lookPlus.moveTo = namesTo;
+          });
+          await syncLookPlus(me.id, nowMs);
+          return { message: `Paused. You're on Free until ${dayWords(d0.until)}, then ${paidName(rec!.tier)} comes back by itself. Your plan now renews on ${dayWords(d0.renews)}.${namesTo && !rec!.lookPlus!.cancelAt ? ` ${LOOK_PLUS.name} pauses too, and renews on ${dayWords(namesTo)}.` : ""}` };
+        }
         await stripe.setPause(rec!.subscriptionId!, d0.until);
         await T.mutate((d) => {
           const r = d.billing?.members[me.id];
@@ -451,6 +532,31 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
       }
       case "resume": {
         if (!rec?.subscriptionId || !rec.pausedUntil) throw new ActionError(`${paidName(rec?.tier)} isn't paused.`);
+        if (rec.interval === "year" && (rec.renewsAt || Date.parse(rec.proUntil ?? "") <= nowMs)) {
+          if (Date.parse(rec.pausedUntil) <= nowMs) throw new ActionError(`${paidName(rec.tier)} isn't paused.`);
+          const e = endYearPause(rec, nowMs);
+          const back = oldYearPause(rec) ? 0 : Date.parse(rec.proUntil!) - Date.parse(e.renews);
+          const mine = !oldYearPause(rec);
+          const spent = Math.max(0, (rec.pausedMs ?? 0) - back);
+          await noteMove(me.id, e.renews);
+          await stripe.setRenewal(rec.subscriptionId, e.now ? "now" : e.renews, !rec.renewsAt);
+          await T.mutate((d) => {
+            const r = d.billing?.members[me.id];
+            if (!r) return;
+            delete r.pausedUntil;
+            delete r.pausedFrom;
+            r.renewsAt = e.renews;
+            if (mine) {
+              r.proUntil = e.renews;
+              r.pausedMs = spent;
+              if (r.cancelAt) r.cancelAt = e.renews;
+              const names = r.lookPlus?.moveTo || r.lookPlus?.movedEnds ? lookPlusMoves(r, nowMs) : null;
+              if (names) r.lookPlus!.moveTo = new Date(Date.parse(names) - back).toISOString();
+            }
+          });
+          await syncLookPlus(me.id, nowMs);
+          return { message: e.now ? `${paidName(rec.tier)} is back. Your new year starts today, and its payment is on its way.` : `${paidName(rec.tier)} is back. Your plan renews on ${dayWords(e.renews)}.` };
+        }
         await stripe.setPause(rec.subscriptionId, null);
         await T.mutate((d) => {
           const r = d.billing?.members[me.id];
@@ -599,6 +705,7 @@ async function sweepHere(nowIso?: string, origin?: string): Promise<{ sent: numb
   try {
     const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
     await stopClosed(null, nowMs);
+    await repairYearPauses(nowMs);
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
     type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; soon: boolean; contractsSoon: boolean; founding: boolean };

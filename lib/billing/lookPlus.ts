@@ -10,7 +10,7 @@
  * nobody can buy it. One that is paid for goes on whatever the switch says.
  */
 import { liveSubStatus, pausedAt, planOf, RENEW_HOLD_MS, type LookPlusRecord, type PlanRecord } from "../plan";
-import { addMonths, invoicePeriod, invoiceRef, invoiceSub, keepId, num, obj, PERIOD_REASONS, pay, str, subPeriodEnd, unix, type BillingState, type EventCtx, type EventOutcome, type StripeEvent } from "./rules";
+import { addMonths, invoicePeriod, invoiceRef, invoiceSub, keepId, num, obj, pauseMoved, PERIOD_REASONS, pay, str, subPeriodEnd, unix, type BillingState, type EventCtx, type EventOutcome, type StripeEvent } from "./rules";
 
 /** Names in a calendar month, Pro's own among them, and dollars a month. */
 export const LOOK_PLUS = { names: 500, price: 35, name: "Visitors+" } as const;
@@ -31,7 +31,7 @@ export function lookPlusPaid(rec: PlanRecord | undefined, nowMs: number): boolea
   const x = rec?.lookPlus;
   if (!x?.until) return false;
   if (nowMs < ms(x.until)) return true;
-  return !!x.subscriptionId && x.status === "active" && !x.cancelAt && !x.payFailedAt && nowMs < ms(x.until) + RENEW_GRACE_MS;
+  return !!x.subscriptionId && (x.status === "active" || (x.status === "trialing" && !!x.movedEnds)) && !x.cancelAt && !x.payFailedAt && nowMs < ms(x.until) + RENEW_GRACE_MS;
 }
 /** The member has 500 names this month: paid for, on a paid plan. */
 export const lookPlusOn = (rec: PlanRecord | undefined, nowMs: number): boolean => planOf(rec, nowMs) === "pro" && lookPlusPaid(rec, nowMs);
@@ -40,15 +40,23 @@ export const lookPlusOn = (rec: PlanRecord | undefined, nowMs: number): boolean 
 const alive = (x: LookPlusRecord | undefined): boolean => !!x?.subscriptionId && liveSubStatus(x.status);
 
 /** The day Pro is set to end or pause, or null while it goes on. */
-const proEnds = (rec: PlanRecord | undefined): string | null => rec?.cancelAt ?? rec?.pausedFrom ?? (rec?.subscriptionId ? null : rec?.proUntil ?? null);
+const proEnds = (rec: PlanRecord | undefined): string | null => rec?.cancelAt ?? (pauseMoved(rec) ? null : rec?.pausedFrom) ?? (rec?.subscriptionId ? null : rec?.proUntil ?? null);
 /** Pro is paid for and goes on: nothing set to end or pause it, no payment that failed, and it has started. */
 const proGoesOn = (rec: PlanRecord | undefined, nowMs: number): boolean =>
-  planOf(rec, nowMs) === "pro" && !!rec?.subscriptionId && !!rec.customerId && !rec.comp && !rec.cancelAt && !rec.pausedUntil && !rec.payFailedAt && !(rec.proStartsAt && ms(rec.proStartsAt) > nowMs && !rec.invoiceId);
+  planOf(rec, nowMs) === "pro" && !!rec?.subscriptionId && !!rec.customerId && !rec.comp && !rec.cancelAt && !(ms(rec.pausedUntil) > nowMs) && !rec.payFailedAt && !(rec.proStartsAt && ms(rec.proStartsAt) > nowMs && !rec.invoiceId);
 
 /** May buy it now: Pro is paid for and goes on, and there isn't one already. The trial buys Pro first. */
 export const lookPlusSells = (rec: PlanRecord | undefined, nowMs: number): boolean => proGoesOn(rec, nowMs) && !alive(rec?.lookPlus);
 /** One that is set to end can go on: not while Pro is set to end, or its payment failed. */
 export const lookPlusKeeps = (rec: PlanRecord | undefined, nowMs: number): boolean => alive(rec?.lookPlus) && !!rec?.lookPlus?.cancelAt && proGoesOn(rec, nowMs);
+
+/** The day its paid month ends (or is about to be moved to), for a yearly plan's pause to move. Null when there is nothing to move: none, over, or its payment failed. */
+export const lookPlusMoves = (rec: PlanRecord | undefined, nowMs: number): string | null => {
+  const x = rec?.lookPlus;
+  if (!alive(x) || x!.payFailedAt || !x!.until) return null;
+  const at = x!.moveTo ?? x!.until;
+  return ms(at) > nowMs || (!x!.cancelAt && ms(at) + RENEW_GRACE_MS > nowMs) ? at : null;
+};
 
 /** What Plan and billing says of it. */
 export interface LookPlusView {
@@ -79,6 +87,7 @@ export function lookPlusView(rec: PlanRecord | undefined, nowMs: number, offered
  * once, because its last payment failed and Stripe would try again, or the next one is on its way already.
  *
  * Nobody pays for a month of names they can't use: it also stops at the last month that fits before the day Pro ends or pauses.
+ * A yearly plan's pause that moved its renewal moves this one as far (moveTo), so it is no end.
  * A renewal of Pro on its way (its paid month over, its subscription in good standing) is not an end.
  */
 export function lookPlusStop(rec: PlanRecord | undefined, nowMs: number, closed = false): "end" | "now" | null {
@@ -86,7 +95,7 @@ export function lookPlusStop(rec: PlanRecord | undefined, nowMs: number, closed 
   if (!alive(x)) return null;
   const failed = !!x!.payFailedAt || x!.status === "past_due" || x!.status === "unpaid";
   const renewing = !!rec?.subscriptionId && (!rec.subStatus || rec.subStatus === "active" || rec.subStatus === "trialing");
-  const over = closed || pausedAt(rec, nowMs) || (planOf(rec, nowMs) !== "pro" && !renewing);
+  const over = closed || (pausedAt(rec, nowMs) && (failed || !pauseMoved(rec))) || (planOf(rec, nowMs) !== "pro" && !renewing);
   // Its month is over too: the next one's payment is on its way, and only an end at once stops that.
   const coming = ms(x!.until) <= nowMs;
   if (over) return failed ? "now" : x!.cancelAt ? null : coming ? "now" : "end";
@@ -176,6 +185,9 @@ export function applyLookPlus(b: BillingState, ev: StripeEvent, ctx: EventCtx): 
     case "invoice.paid": {
       const inv = str(o.id) ?? ev.id;
       const cents = num(o.amount_paid) ?? 0;
+      const to = ms(invoicePeriod(o).end);
+      // Stripe's $0 invoice for the time a pause moved the renewal by: no payment.
+      if (!cents && x.movedEnds?.some((d) => Math.abs(ms(d) - to) < 60_000)) return ok;
       // Money in counts whatever has happened to the subscription since.
       if (cents > 0) pay(b, { memberId: id, at: now, cents, kind: "lookplus", ref: inv });
       x.paidInvoices = keepId(x.paidInvoices, inv);
@@ -185,6 +197,7 @@ export function applyLookPlus(b: BillingState, ev: StripeEvent, ctx: EventCtx): 
       if (!reason || (PERIOD_REASONS as readonly string[]).includes(reason)) {
         x.until = later(x.until, invoicePeriod(o).end ?? addMonths(now, 1));
         x.since ??= now;
+        delete x.movedEnds;
         if (cents > 0) x.cents = cents;
       }
       // A payment that failed after this one was made is still news.
