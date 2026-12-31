@@ -1073,6 +1073,10 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_PROPOSALS
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve overlays npx tsx scripts/test-overlays.mts
+# Pop-ups sit in the middle of the screen (scripts/test-popups.mts; owner, Dec 31, 2026): every dialog in app/ is on its list by kind, and
+# each window that opens over the page and dims it is measured at 1440x900, 2000x1125 and 1440x600, with more in it and back, on servers of
+# its own with made-up members: Pro, Free, set-up, a buyer's proposal and signing pages. The ones no made-up member can open: their style.
+run popups env POPUPS_PORT="$PORT" npx tsx scripts/test-popups.mts
 # Short cards (scripts/test-short-cards.mts, CLAUDE.md "Every interaction is easy, simple, foolproof and beautiful"; owner, Dec 6, 2026):
 # the main member screens for Free, the trial and Pro, at 390 and 1440, on the same made-up seed and state as the bar. Fails on a card
 # with more than one supporting line, a supporting line over 12 words, a sentence twice on one screen, or a "What this page is for" banner.
