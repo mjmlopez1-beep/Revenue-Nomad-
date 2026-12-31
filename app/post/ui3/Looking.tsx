@@ -15,7 +15,7 @@
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toTop, usePlace } from "../../ui/place";
-import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
+import { CompanyLogo, coTint, companyInitials, useToast, Spoken } from "../../ui/shared";
 import { openBackEntry } from "../../ui/layer";
 import { useElsewhere, useOver } from "../../ui/instant";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -243,7 +243,9 @@ export function Names({ plan, today, full, unnamed }: { plan: NonNullable<Lookin
     return (
       <article className="lk-detail lk-full" data-looking-full>
         <span className="lk-tab gold">{namesUsed(plan)}</span>
-        <h2>{fullWords(plan, mine, today)}</h2>
+        <h2>
+          <Spoken>{fullWords(plan, mine, today)}</Spoken>
+        </h2>
         <MoreNames plan={mine} />
       </article>
     );

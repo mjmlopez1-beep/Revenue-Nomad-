@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toTop, useMore, usePlace, usePlaceOf } from "../../../ui/place";
-import { useToast } from "../../../ui/shared";
+import { Spoken, useToast } from "../../../ui/shared";
 import { menuKeys, useLayer } from "../../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
 import { shortDay } from "@/lib/pipeline";
@@ -239,7 +239,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     const says = (r: LookingRow) => nameOf(r, r.id ? c.byId.get(r.id) ?? null : null);
     // The month's names are used and more can be had: the way to them is beside that line, and Add all keeps its place.
     const buy = full && (c.me.plan?.lookPlus?.sells || c.me.plan?.lookPlus?.state === "failed") ? <MoreNames plan={c.me.plan} /> : null;
-    const p = buy ? fullWords(view.plan!, c.me.plan, view.today) : first ? (first.locked ? null : "This is the first company Merlin could name.") : full ? newNames(view.plan!, view.today) : fits ? `${fits === shown.length ? (fits === 1 ? "The company fits" : "All of them fit") : fits === 1 ? "1 of them fits" : `${fits} of them fit`} you.` : null;
+    const p = buy ? <Spoken>{fullWords(view.plan!, c.me.plan, view.today)}</Spoken> : first ? (first.locked ? null : "This is the first company Merlin could name.") : full ? newNames(view.plan!, view.today) : fits ? `${fits === shown.length ? (fits === 1 ? "The company fits" : "All of them fit") : fits === 1 ? "1 of them fits" : `${fits} of them fit`} you.` : null;
     const pro = (words: string) => (
       <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
         {words}

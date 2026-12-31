@@ -25,7 +25,7 @@ import { HowThis } from "./HowThis";
 import { ServiceIcon } from "../ui/ServiceIcon";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Me, PlanView, View } from "@/lib/tableTypes";
-import { IconCheck, IconLock, IconX, useToast, errorText, post } from "../ui/shared";
+import { IconCheck, IconLock, IconX, useToast, spoken, Spoken, errorText, post } from "../ui/shared";
 import { LeavingAsk } from "./LeavingAsk";
 import type { LeavingReason } from "@/lib/leaving";
 import { Sheet, useUi } from "./ui";
@@ -1221,52 +1221,54 @@ export function Status({ plan }: { plan: PlanView }) {
   );
 }
 
-/* ---------- 500 names a month in Who's looking (lib/billing/lookPlus.ts) ---------- */
+/* ---------- Visitors+ (lib/billing/lookPlus.ts) ---------- */
+
+const PLUS = "Visitors+";
 
 /** Said where the month's names are used, when the payment for more of them failed. */
-export const NAMES_FAILED = "Your payment for more names didn't go through.";
-/** The way to more names, beside Who's looking's own line: buy it, or put the card right. Null when there is neither. */
+export const NAMES_FAILED = "Your Visitors+ payment didn't go through.";
+/** The way to more names, beside Visitors' own line: get Visitors+, or put the card right. No price here (owner): Stripe's page and Plan and billing say it. Null when there is neither. */
 export function MoreNames({ plan, quiet }: { plan?: PlanView; quiet?: boolean }) {
   const { busy, run } = useBilling();
   const x = plan?.lookPlus;
   if (!x || (!x.sells && x.state !== "failed")) return null;
   const failed = x.state === "failed";
+  const get = `Get ${PLUS}`;
   return (
     <span className="bl-more-names" data-more-names>
-      <button type="button" className={`m-btn ${quiet ? "m-btn-secondary" : "m-btn-primary"}`} disabled={!!busy} aria-busy={!!busy} onClick={() => run(failed ? "portal" : "names")}>
-        {busy ? "Opening" : failed ? "Update your card" : `Get ${x.names} a month`}
+      <button type="button" className={`m-btn ${quiet ? "m-btn-secondary" : "m-btn-primary"}`} disabled={!!busy} aria-busy={!!busy} aria-label={busy || failed ? undefined : spoken(get)} onClick={() => run(failed ? "portal" : "names")}>
+        {busy ? "Opening" : failed ? "Update your card" : get}
       </button>
-      {failed ? null : <b>{`$${x.price} a month`}</b>}
+      {failed ? null : <small>Identify up to {x.names} companies a month</small>}
     </span>
   );
 }
-/** Its row on Plan and billing, for a member who has it. */
-export function NamesPlanCard({ plan, refresh }: { plan: PlanView; refresh: () => Promise<void> }) {
+/** Its row on Plan and billing, for a member who has it, or who may get it (`offer`: they have the page Visitors). */
+export function NamesPlanCard({ plan, offer, refresh }: { plan: PlanView; offer: boolean; refresh: () => Promise<void> }) {
   const { busy, run } = useBilling();
   const x = plan.lookPlus;
-  if (!x?.state) return null;
+  if (!x || (!x.state && !(x.sells && offer))) return null;
+  const btn = (words: string) => ({ "aria-label": spoken(words), children: words });
   return (
-    <section className="tp-card" aria-labelledby="bl-names-h" data-names-plan={x.state}>
+    <section className="tp-card" aria-labelledby="bl-names-h" data-names-plan={x.state ?? "offer"}>
       <h2 className="tp-card-h" id="bl-names-h">
-        {x.names} company names a month
+        <Spoken>{PLUS}</Spoken>
       </h2>
-      <p className="cr-note">{x.state === "on" ? `The next payment is $${x.price} on ${day(x.at)}.` : x.state === "ending" ? `You keep ${x.names} names until ${day(x.at)}.` : "The last payment didn't go through."}</p>
+      <p className="cr-note">{!x.state ? `${x.names} companies a month. $${x.price} a month.` : x.state === "on" ? `${x.names} companies a month. The next payment is $${x.price} on ${day(x.at)}.` : x.state === "ending" ? `You keep ${x.names} companies a month until ${day(x.at)}.` : "The last payment didn't go through."}</p>
       <div className="bl-acts">
         {x.state === "failed" && (
           <button type="button" className="btn btn-pine" disabled={!!busy} aria-busy={busy === "portal"} onClick={() => run("portal")}>
             {busy === "portal" ? "Opening" : "Update your card"}
           </button>
         )}
-        {x.state === "ending" ? (
+        {!x.state ? (
+          <button type="button" className="btn btn-pine" disabled={!!busy} aria-busy={busy === "names"} onClick={() => run("names", { from: "billing" })} {...btn(`Get ${PLUS}`)} />
+        ) : x.state === "ending" ? (
           x.keeps && (
-            <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "namesKeep"} onClick={() => run("namesKeep", {}, refresh)}>
-              Keep {x.names} names
-            </button>
+            <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "namesKeep"} onClick={() => run("namesKeep", {}, refresh)} {...btn(`Keep ${PLUS}`)} />
           )
         ) : (
-          <button type="button" className={x.state === "failed" ? "btn btn-ghost" : "btn"} disabled={!!busy} aria-busy={busy === "namesCancel"} onClick={() => run("namesCancel", {}, refresh)}>
-            Cancel {x.names} names
-          </button>
+          <button type="button" className={x.state === "failed" ? "btn btn-ghost" : "btn"} disabled={!!busy} aria-busy={busy === "namesCancel"} onClick={() => run("namesCancel", {}, refresh)} {...btn(`Cancel ${PLUS}`)} />
         )}
       </div>
     </section>
@@ -1287,8 +1289,8 @@ export function useNamesReturn(plan: PlanView | undefined, refresh: () => Promis
     let n = 0;
     let t: ReturnType<typeof setTimeout> | null = null;
     const look = () => {
-      if (now.current?.state === "on") return toast(`You have ${now.current.names} names a month now.`);
-      if (n++ >= 8) return toast("Your payment is being confirmed. Your names open as soon as it is.");
+      if (now.current?.state === "on") return toast(`You have ${PLUS} now.`);
+      if (n++ >= 8) return toast("Your payment is being confirmed. Visitors+ opens as soon as it is.");
       void refresh();
       t = setTimeout(look, 1000 + n * 500);
     };
@@ -1382,7 +1384,7 @@ export function PlanStatusCard({ plan, refresh, art = true, className, cardsHere
  * full?"), the proposal pack, the top-up, and the card and invoices in Stripe's portal. `ai`: the
  * proposals-left card too (Credits and usage draws it on its Overview instead).
  */
-export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; refresh: () => Promise<void>; ai?: boolean }) {
+export function PlanManageCards({ plan, refresh, ai = true, visitors = false }: { plan: PlanView; refresh: () => Promise<void>; ai?: boolean; /** They have the page Visitors (Me.visitors). */ visitors?: boolean }) {
   const { busy, run } = useBilling();
   const [confirm, setConfirm] = useState(false);
   const paidPlan = plan.subscribed && (plan.name === "pro" || plan.pause === "now");
@@ -1410,7 +1412,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
           <LeavingAsk picked={why} onPick={(r) => void tell(r)} line="You can skip this. Your plan is cancelled either way." said={whySaid} busy={whyBusy} />
         </section>
       )}
-      <NamesPlanCard plan={plan} refresh={refresh} />
+      <NamesPlanCard plan={plan} offer={visitors} refresh={refresh} />
       {ai && aiLeftShown(plan) && <AiUsageCard ai={plan.ai} />}
       {plan.aiPackKept && (
         <section className="tp-card bl-ai" aria-labelledby="bl-ai-kept-h" data-ai-kept>
@@ -1529,7 +1531,7 @@ export function BillingPage({ view, refresh }: { view: View; refresh: () => Prom
       />
 
       <PlanStatusCard plan={plan} refresh={refresh} cardsHere={showCards} />
-      <PlanManageCards plan={plan} refresh={refresh} />
+      <PlanManageCards plan={plan} refresh={refresh} visitors={!!view.me?.visitors} />
 
       <section className="tp-card bl-what" aria-labelledby="bl-what-h">
         <h2 className="tp-card-h" id="bl-what-h">

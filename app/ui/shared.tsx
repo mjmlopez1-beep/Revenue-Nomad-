@@ -418,6 +418,18 @@ export type ToastOpts = { action?: { label: string; onClick: () => void }; ms?: 
 type Toast = { id: number; text: string; err?: boolean; action?: ToastOpts["action"]; art?: ReactNode; behind?: boolean; flow?: boolean };
 export type ToastFn = (text: string, err?: boolean, opts?: ToastOpts) => void;
 const ToastCtx = createContext<ToastFn>(() => {});
+/** Words as a screen reader should say them: many skip a plus sign, and "Visitors+" (lib/billing/lookPlus.ts) is not the page Visitors. */
+export const spoken = (s: string): string => s.replace(/Visitors\+/g, "Visitors Plus");
+/** The same words, read as they should be heard. */
+export const Spoken = ({ children }: { children: string }) =>
+  spoken(children) === children ? (
+    <>{children}</>
+  ) : (
+    <>
+      <span aria-hidden>{children}</span>
+      <span className="sr-only">{spoken(children)}</span>
+    </>
+  );
 export const useToast = () => useContext(ToastCtx);
 /** Around a part of a page whose messages show somewhere else on it (post/ui3/planSaid.tsx). */
 export const ToastVia = ToastCtx.Provider;
@@ -473,7 +485,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const id = Date.now() + Math.random();
       const plain = !err && !opts?.action;
       const prev = lastPlain.current;
-      setSaid({ id, text });
+      setSaid({ id, text: spoken(text) });
       if (err) stepHook.step?.("error_shown", { code: "message" });
       if (opts?.only) {
         lastPlain.current = null;

@@ -347,6 +347,7 @@ async function run() {
   eq("asked again later, another tab: the same one", [(await ask("m_mo", "names")).url === tabs[0].url, sessions.size - before], [true, 1]);
   const f = sessions.get(tabs[0].url!.split("/").pop()!)!.form;
   eq("$35 a month, the price sent with it, on their own customer, marked on the session and the subscription", ["mode", "line_items[0][price_data][unit_amount]", "line_items[0][price_data][currency]", "line_items[0][price_data][recurring][interval]", "customer", "metadata[kind]", "subscription_data[metadata][kind]"].map((k) => f.get(k)), ["subscription", "3500", "usd", "month", cus("m_mo"), "lookplus", "lookplus"]);
+  eq("Stripe's page says what it is: the name and one plain line", ["name", "description"].map((k) => f.get(`line_items[0][price_data][product_data][${k}]`)), ["Visitors+", "Identify up to 500 companies a month in Merlin."]);
   check("no price from the dashboard, no coupon, no promotion code box, no trial, no tier", ![...f.keys()].some((k) => /\[price\]$|discounts|promotion|trial|tier/.test(k)), [...f.keys()]);
   check("the member's id is never sent", ![...f.values()].some((v) => v.includes("m_mo") && v !== cus("m_mo")));
   {
@@ -379,7 +380,7 @@ async function run() {
 
   const c = await ask("m_mo", "namesCancel");
   v = (await me("m_mo")).plan!;
-  check("Cancel: set to end at Stripe, kept to the end of the month, Pro untouched", subs.get("sub_n_m_mo")!.cancel_at_period_end && !subs.get("sub_pro_m_mo")!.cancel_at_period_end && v.lookPlus?.state === "ending" && near(v.lookPlus.at, buy.end) && !v.cancelAt && /^Cancelled\. Nothing more is charged for your 500 names\.$/.test(c.message ?? ""), { c, v: v.lookPlus });
+  check("Cancel: set to end at Stripe, kept to the end of the month, Pro untouched", subs.get("sub_n_m_mo")!.cancel_at_period_end && !subs.get("sub_pro_m_mo")!.cancel_at_period_end && v.lookPlus?.state === "ending" && near(v.lookPlus.at, buy.end) && !v.cancelAt && /^Cancelled\. Nothing more is charged for Visitors\+\.$/.test(c.message ?? ""), { c, v: v.lookPlus });
   check("Keep takes it back", (await ask("m_mo", "namesKeep")).status === 200 && !subs.get("sub_n_m_mo")!.cancel_at_period_end && (await me("m_mo")).plan?.lookPlus?.state === "on");
   const fail = evt("invoice.payment_failed", invObj(buy.w, "in_f", buy.end, plus(buy.end, 1), { amount_paid: 0 }), nowS() + 5);
   await hook(fail);
@@ -407,7 +408,7 @@ async function run() {
   const pg = await ask("m_yr", "portal");
   check("the card and invoices page opens on the same customer", pg.status === 200 && !!pg.url);
   const yc = await ask("m_yr", "cancel");
-  check("a yearly Pro set to end next year: the names go on, month by month", yc.status === 200 && (await namesPart("m_yr")) === names0 && !subs.get("sub_n_m_yr")!.cancel_at_period_end && !/500/.test(yc.message ?? ""), yc);
+  check("a yearly Pro set to end next year: the names go on, month by month", yc.status === 200 && (await namesPart("m_yr")) === names0 && !subs.get("sub_n_m_yr")!.cancel_at_period_end && !/Visitors/.test(yc.message ?? ""), yc);
   check("but it can't be kept past that: Keep Pro comes first", (await ask("m_yr", "namesCancel")).status === 200 && (await ask("m_yr", "namesKeep")).error === B.NAMES_PRO_ENDS && (await me("m_yr")).plan?.lookPlus?.keeps === false);
   // Refunded and ended at once in the dashboard.
   await hook(evt("charge.refunded", { id: "ch_1", customer: cus("m_yr"), amount_refunded: 59000, metadata: {} }));
@@ -417,7 +418,7 @@ async function run() {
   const tw = payNames("m_tw", (await ask("m_tw", "names")).url!);
   await hook(tw.done, tw.paid, tw.made);
   const twc = await ask("m_tw", "cancel");
-  check("monthly Pro cancelled: the names' next payment is cancelled with it, and the answer says when they end", subs.get("sub_n_m_tw")!.cancel_at_period_end && /Your 500 names end on /.test(twc.message ?? ""), twc);
+  check("monthly Pro cancelled: the names' next payment is cancelled with it, and the answer says when they end", subs.get("sub_n_m_tw")!.cancel_at_period_end && / Visitors\+ ends on /.test(twc.message ?? ""), twc);
   // Pro is over at Stripe; the member comes back.
   await t.tableInternals.mutate((s: never) => { const r = (s as { billing: { members: Record<string, Obj> } }).billing.members.m_tw; r.proUntil = r.cancelAt = new Date(Date.now() - 1000).toISOString(); });
   await hook(evt("customer.subscription.deleted", subObj({ id: "m_tw", sub: "sub_pro_m_tw" }, nowS())));
@@ -435,7 +436,7 @@ async function run() {
   const pa = payNames("m_pa", (await ask("m_pa", "names")).url!);
   await hook(pa.done, pa.paid, pa.made);
   const paused = await ask("m_pa", "pause");
-  check("Pro paused: the same", subs.get("sub_n_m_pa")!.cancel_at_period_end && /Your 500 names end on /.test(paused.message ?? ""), paused);
+  check("Pro paused: the same", subs.get("sub_n_m_pa")!.cancel_at_period_end && / Visitors\+ ends on /.test(paused.message ?? ""), paused);
 
   console.log("\nStripe can't be reached");
   await buyPro("m_ord");

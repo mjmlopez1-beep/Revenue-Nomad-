@@ -1,5 +1,5 @@
 /**
- * 500 names a month in Who's looking (owner, Dec 30, 2026): a monthly subscription of its own beside Pro, $35, for a member who
+ * Visitors+ (owner, Dec 31, 2026): 500 companies named a month in Visitors, a monthly subscription of its own beside Pro, $35, for a member who
  * pays for Pro, by the month or by the year. Pro's own names are part of the 500.
  *
  * It is never the member's plan. What Stripe says about it is kept in PlanRecord.lookPlus and nowhere else, and applyEvent
@@ -13,7 +13,7 @@ import { liveSubStatus, pausedAt, planOf, type LookPlusRecord, type PlanRecord }
 import { addMonths, invoicePeriod, invoiceRef, invoiceSub, keepId, num, obj, PERIOD_REASONS, pay, str, subPeriodEnd, unix, type BillingState, type EventCtx, type EventOutcome, type StripeEvent } from "./rules";
 
 /** Names in a calendar month, Pro's own among them, and dollars a month. */
-export const LOOK_PLUS = { names: 500, price: 35 } as const;
+export const LOOK_PLUS = { names: 500, price: 35, name: "Visitors+" } as const;
 /** metadata[kind] on its Checkout, its subscription and so on its invoices. */
 export const LOOK_PLUS_KIND = "lookplus";
 

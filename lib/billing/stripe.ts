@@ -247,8 +247,8 @@ export async function checkoutAiPack(who: Who, base: string): Promise<string> {
   return s.url;
 }
 
-/** The line on the Checkout for 500 names a month, the price sent with it: nothing to make at Stripe first. */
-export const LOOK_PLUS_ITEM = { cents: LOOK_PLUS.price * 100, name: `${LOOK_PLUS.names} company names a month in Who's looking` };
+/** What the Checkout for Visitors+ says, the price sent with it: nothing to make at Stripe first. */
+export const LOOK_PLUS_ITEM = { cents: LOOK_PLUS.price * 100, name: LOOK_PLUS.name, line: `Identify up to ${LOOK_PLUS.names} companies a month in Merlin.` };
 
 /**
  * Checkout for 500 names a month (lib/billing/lookPlus.ts): a monthly subscription of its own, for a member who has a card on
@@ -256,7 +256,7 @@ export const LOOK_PLUS_ITEM = { cents: LOOK_PLUS.price * 100, name: `${LOOK_PLUS
  * coupon and no promotion code box: the founding price is Pro's alone. `after`: the Checkout opened before this one. It makes
  * the idempotency key, so two taps, two tabs or two servers asking at once get the same Checkout, which can be paid once.
  */
-export async function checkoutLookPlus(who: Who & { customerId: string }, base: string, after: string | null): Promise<{ id: string; url: string }> {
+export async function checkoutLookPlus(who: Who & { customerId: string }, base: string, after: string | null, billing = false): Promise<{ id: string; url: string }> {
   const s = await call(
     "POST",
     "checkout/sessions",
@@ -266,9 +266,10 @@ export async function checkoutLookPlus(who: Who & { customerId: string }, base: 
       "line_items[0][price_data][unit_amount]": LOOK_PLUS_ITEM.cents,
       "line_items[0][price_data][recurring][interval]": "month",
       "line_items[0][price_data][product_data][name]": LOOK_PLUS_ITEM.name,
+      "line_items[0][price_data][product_data][description]": LOOK_PLUS_ITEM.line,
       "line_items[0][quantity]": 1,
       success_url: `${base}/?p=radar&look=1&names=1`,
-      cancel_url: `${base}/?p=radar&look=1`,
+      cancel_url: `${base}/${billing ? "?p=billing" : "?p=radar&look=1"}`,
       client_reference_id: who.ref,
       "metadata[ref]": who.ref,
       "metadata[kind]": LOOK_PLUS_KIND,
@@ -278,7 +279,7 @@ export async function checkoutLookPlus(who: Who & { customerId: string }, base: 
       "subscription_data[metadata][kind]": LOOK_PLUS_KIND,
       customer: who.customerId,
     },
-    `rn-lookplus-${createHash("sha256").update(`${who.ref}|${after ?? ""}`).digest("hex").slice(0, 40)}`,
+    `rn-lookplus-${createHash("sha256").update(`${who.ref}|${after ?? ""}${billing ? "|billing" : ""}`).digest("hex").slice(0, 40)}`,
   );
   if (typeof s.url !== "string" || typeof s.id !== "string") throw new StripeError("The payment page didn't open. Try again in a moment.");
   return { id: s.id, url: s.url };

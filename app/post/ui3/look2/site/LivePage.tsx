@@ -42,7 +42,7 @@ const Dawn = () => (
     ))}
   </svg>
 );
-export function LiveHero({ tab, h, p, more, children }: { tab: ReactNode; h: string; p?: string | null; /** A button that belongs to the line under the headline. */ more?: ReactNode; children?: ReactNode }) {
+export function LiveHero({ tab, h, p, more, children }: { tab: ReactNode; h: string; p?: ReactNode; /** A button that belongs to the line under the headline. */ more?: ReactNode; children?: ReactNode }) {
   return (
     <section className="sl-hero">
       <Dawn />

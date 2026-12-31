@@ -108,17 +108,17 @@ export const AI_PACK_CLOSE = "The proposal pack is for Ultra, where Merlin draft
 
 /* ---------- 500 names a month (lookPlus.ts) ---------- */
 
-export const NAMES_OFF = `${LOOK_PLUS.names} names a month isn't on sale yet.`;
-export const NAMES_NEED_PRO = `${LOOK_PLUS.names} names a month comes with Pro. Choose Pro first.`;
-export const NAMES_PRO_ENDS = `Your Pro plan is set to stop. Keep Pro first, then add ${LOOK_PLUS.names} names.`;
+export const NAMES_OFF = `${LOOK_PLUS.name} isn't on sale yet.`;
+export const NAMES_NEED_PRO = `${LOOK_PLUS.name} needs Pro. Choose Pro first.`;
+export const NAMES_PRO_ENDS = `Your Pro plan is set to stop. Keep Pro first, then ${LOOK_PLUS.name}.`;
 export const NAMES_PRO_FAILED = "Your last Pro payment didn't go through. Update your card first.";
-export const NAMES_PRO_WAITS = `Your Pro plan hasn't started yet. Add ${LOOK_PLUS.names} names once it has.`;
-export const NAMES_HAVE = `You have ${LOOK_PLUS.names} names a month already.`;
-export const NAMES_NONE = `You don't have ${LOOK_PLUS.names} names a month to change.`;
+export const NAMES_PRO_WAITS = `Your Pro plan hasn't started yet. Get ${LOOK_PLUS.name} once it has.`;
+export const NAMES_HAVE = `You have ${LOOK_PLUS.name} already.`;
+export const NAMES_NONE = `You don't have ${LOOK_PLUS.name}.`;
 
 /** A member's Checkout for it that is being opened now (this process): two taps are one. */
 const buying = new Map<string, Promise<{ url?: string }>>();
-async function buyNames(id: string, who: { ref: string; email: string }, base: string, nowMs: number): Promise<{ url?: string }> {
+async function buyNames(id: string, who: { ref: string; email: string }, base: string, nowMs: number, billing: boolean): Promise<{ url?: string }> {
   const busy = buying.get(id);
   if (busy) return busy;
   const run = (async () => {
@@ -141,7 +141,7 @@ async function buyNames(id: string, who: { ref: string; email: string }, base: s
     // The Checkout opened before, while it can still be paid: never a second one beside it.
     const open = last ? await stripe.openCheckout(last) : null;
     if (open) return { url: open };
-    const made = await stripe.checkoutLookPlus({ ...who, customerId: rec.customerId }, base, last);
+    const made = await stripe.checkoutLookPlus({ ...who, customerId: rec.customerId }, base, last, billing);
     await T.mutate((d) => {
       const r = d.billing?.members[id];
       if (r) (r.lookPlus ??= {}).session = { id: made.id, open: true };
@@ -160,7 +160,7 @@ async function namesEndToo(id: string, nowMs: number): Promise<string> {
   await syncLookPlus(id, nowMs);
   const rec = (await loadState()).billing?.members[id];
   const v = lookPlusOn(rec, nowMs) ? lookPlusView(rec, nowMs, false) : null;
-  return v?.state === "ending" && v.at ? ` Your ${LOOK_PLUS.names} names end on ${dayWords(v.at)}.` : "";
+  return v?.state === "ending" && v.at ? ` ${LOOK_PLUS.name} ends on ${dayWords(v.at)}.` : "";
 }
 /** Stripe says it is over: as its own event will say, which may come later or have been lost. */
 const namesOver = (id: string, sub: string) =>
@@ -335,18 +335,18 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (!stripe.aiPackReady()) throw new ActionError("The proposal pack isn't open yet.");
         return { url: await stripe.checkoutAiPack(who, base) };
       case "names":
-        return await buyNames(me.id, who, base, nowMs);
+        return await buyNames(me.id, who, base, nowMs, body.from === "billing");
       case "namesCancel": {
         const x = rec?.lookPlus;
         if (!x?.subscriptionId) throw new ActionError(NAMES_NONE);
         // A payment that failed: it ends now, or Stripe would try the card again.
         if (x.payFailedAt) {
           await endNamesNow(me.id, x.subscriptionId);
-          return { message: `Cancelled. Nothing more is charged for ${LOOK_PLUS.names} names.` };
+          return { message: `Cancelled. Nothing more is charged for ${LOOK_PLUS.name}.` };
         }
         await stripe.setCancel(x.subscriptionId, true);
         await namesEnding(me.id, x.subscriptionId, nowMs);
-        return { message: `Cancelled. Nothing more is charged for your ${LOOK_PLUS.names} names.` };
+        return { message: `Cancelled. Nothing more is charged for ${LOOK_PLUS.name}.` };
       }
       case "namesKeep": {
         const x = rec?.lookPlus;
@@ -357,7 +357,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           const y = d.billing?.members[me.id]?.lookPlus;
           if (y?.subscriptionId === x.subscriptionId) delete y!.cancelAt;
         });
-        return { message: `${LOOK_PLUS.names} names a month carry on. The next payment is on ${dayWords(x.until!)}.` };
+        return { message: `${LOOK_PLUS.name} carries on. The next payment is on ${dayWords(x.until!)}.` };
       }
       case "portal":
         if (!rec?.customerId) throw new ActionError("There's nothing to manage yet: no card is on file.");

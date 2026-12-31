@@ -1,5 +1,5 @@
 /**
- * 500 names a month (RN_LOOK_PLUS) as a member sees it: a built server and a browser, the made-up world of scripts/look2-world.mts, a real
+ * Visitors+ (RN_LOOK_PLUS) as a member sees it: a built server and a browser, the made-up world of scripts/look2-world.mts, a real
  * Postgres and a made-up Stripe on this machine. The money and Stripe's events are in scripts/test-look-plus.mts.
  *
  *   RN_TEST_DATABASE_URL=postgres://… npm run build && npx tsx scripts/test-look-plus-page.mts     SHOTS=<folder> keeps the pictures
@@ -130,10 +130,18 @@ try {
     check(`${name}: nothing runs off the side`, over <= 0, over);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}.png`) });
   };
-  const list = async (p: Page) => (await p.locator("[data-looking=list]").waitFor(), await sleep(700), (await p.locator("[data-looking]").innerText()).replace(/\s+/g, " "));
-  const card = async (p: Page) => (await p.locator("[data-names-plan]").waitFor(), (await p.locator("[data-names-plan]").innerText()).replace(/\s+/g, " "));
-  /** The price stands beside its button, not under it. */
-  const beside = (p: Page) => gold(p).evaluate((e) => { const [a, b] = [...e.children].map((x) => x.getBoundingClientRect()); return b.left >= a.right && b.top < a.bottom && b.bottom > a.top; });
+  /** The words as they are seen: what only a screen reader hears is left out, and asked for on its own below. */
+  const seen = async (p: Page, at: string) => (await p.locator(at).evaluate((e) => { const c = e.innerText; const hid = [...e.querySelectorAll<HTMLElement>(".sr-only")].map((x) => x.textContent ?? "").filter(Boolean); return hid.reduce((t, h) => t.replace(h, ""), c); })).replace(/\s+/g, " ").trim();
+  const list = async (p: Page) => {
+    await p.locator("[data-looking=list]").waitFor();
+    await sleep(700);
+    const x = await seen(p, "[data-looking]");
+    check("Visitors says no price", !/\$\s?\d/.test(x), x);
+    return x;
+  };
+  const card = async (p: Page) => (await p.locator("[data-names-plan]").waitFor(), await seen(p, "[data-names-plan]"));
+  /** The small line stands under its button. */
+  const under = (p: Page) => gold(p).evaluate((e) => { const [a, b] = [...e.children].map((x) => x.getBoundingClientRect()); return b.top >= a.bottom && b.top - a.bottom < 16; });
   const gold = (p: Page) => p.locator("[data-more-names]:visible");
 
   // Six companies looked at each of them, with three of the month's 75 names left.
@@ -158,8 +166,9 @@ try {
   for (const w of [1440, 390]) {
     const p = await open("jo", w);
     const x = await list(p);
-    check(`${w}: the 75 are used: one line, one button, its price beside it`, x.includes("You've seen all 75 names this month.") && (await gold(p).count()) === 1 && /^Get 500 a month \$35 a month$/.test((await gold(p).innerText()).replace(/\s+/g, " ")), x);
-    check(`${w}: the price is beside the button`, await beside(p));
+    check(`${w}: the 75 are used: one line, one button and a small line with it`, x.includes("You've seen all 75 names this month.") && (await gold(p).count()) === 1 && /^Get Visitors\+ Identify up to 500 companies a month$/.test((await gold(p).innerText()).replace(/\s+/g, " ")), x);
+    check(`${w}: the small line is under the button`, await under(p));
+    check(`${w}: a screen reader hears "Get Visitors Plus"`, (await p.getByRole("button", { name: "Get Visitors Plus", exact: true }).count()) === 1);
     await shot(p, `01-used-${w}`);
     await p.context().close();
   }
@@ -167,7 +176,7 @@ try {
     const p = await open("go", w);
     const x = await list(p);
     check(`${w}: without a website of their own: the same line and button on the card above the list, said once`, x.split("You've seen all 75 names this month.").length === 2 && (await gold(p).count()) === 1, x);
-    check(`${w}: the price is beside the button there too`, await beside(p));
+    check(`${w}: the small line is under the button there too`, await under(p));
     await shot(p, `10-used-profile-${w}`);
     await p.locator("[data-looking-row]").nth(4).click();
     await sleep(500);
@@ -178,17 +187,17 @@ try {
   {
     const p = await open("free", 1440);
     const x = await list(p);
-    check("Free: the button is still Pro", !x.includes("Get 500") && /with Pro/.test(x), x);
+    check("Free: the button is still Pro", !x.includes("Visitors+") && /with Pro/.test(x), x);
     await shot(p, "02-free-1440");
     await p.context().close();
     const q = await open("none", 1440);
     const y = await list(q);
-    check("the trial: no button for 500, and the day the next names come", !y.includes("Get 500") && /75 new names on /.test(y), y);
+    check("the trial: no button for 500, and the day the next names come", !y.includes("Visitors+") && /75 new names on /.test(y), y);
     await shot(q, "03-trial-1440");
     await q.context().close();
     const a = await open("au", 1440);
     const z = await list(a);
-    check("Pro set to end: the same", !z.includes("Get 500") && /75 new names on /.test(z), z);
+    check("Pro set to end: the same", !z.includes("Visitors+") && /75 new names on /.test(z), z);
     await a.context().close();
   }
   {
@@ -199,16 +208,17 @@ try {
     await gold(p).getByRole("button").click();
     await p.waitForURL(/\/pay\/cs_1$/);
     const f = sessions.get("cs_1")!;
-    check("the button opens Stripe's page for $35 a month, and comes back here", f.get("line_items[0][price_data][unit_amount]") === "3500" && f.get("success_url") === `${U}/?p=radar&look=1&names=1`, [...f]);
+    check("the button opens Stripe's page for $35 a month, and comes back here", f.get("line_items[0][price_data][unit_amount]") === "3500" && f.get("line_items[0][price_data][product_data][name]") === "Visitors+" && f.get("line_items[0][price_data][product_data][description]") === "Identify up to 500 companies a month in Merlin." && f.get("cancel_url") === `${U}/?p=radar&look=1` && f.get("success_url") === `${U}/?p=radar&look=1&names=1`, [...f]);
     await p.goto(f.get("success_url")!, { waitUntil: "domcontentloaded" });
     await list(p);
     await sleep(1200);
     await hook("checkout.session.completed", { id: "cs_1", mode: "subscription", client_reference_id: ref, metadata: meta, customer: "cus_jo", subscription: "sub_names", payment_status: "paid" });
     subs.sub_names = { id: "sub_names", customer: "cus_jo", status: "active", metadata: meta };
-    await p.getByText("You have 500 names a month now.").first().waitFor();
+    await p.getByText("You have Visitors+ now.").first().waitFor();
+    check("a screen reader hears it as Visitors Plus", (await p.locator("[data-toast-live]").innerText()) === "You have Visitors Plus now.");
     await p.waitForFunction(() => !/A company|You've seen all/.test(document.querySelector("[data-looking]")!.textContent!));
     const x = await list(p);
-    check("the companies that waited have their names at once, with no reload", names(before) === 3 && names(x) === 6 && !x.includes("Get 500"), [names(before), names(x), x]);
+    check("the companies that waited have their names at once, with no reload", names(before) === 3 && names(x) === 6 && !x.includes("Get Visitors+"), [names(before), names(x), x]);
     check("nothing left in the address", !p.url().includes("names="));
     await shot(p, "04-bought-1440");
     await hook("invoice.paid", inv("in_n1", start, end, 3500));
@@ -218,21 +228,22 @@ try {
   for (const w of [1440, 390]) {
     const p = await open("jo", w, bill);
     const x = await card(p);
-    check(`${w}: Plan and billing: what they have, the next payment and Cancel`, /^500 company names a month The next payment is \$35 on \w+ \d+(, \d+)?\. Cancel 500 names$/.test(x), x);
+    check(`${w}: Plan and billing: what they have, the next payment and Cancel`, /^Visitors\+ 500 companies a month\. The next payment is \$35 on \w+ \d+(, \d+)?\. Cancel Visitors\+$/.test(x), x);
+    check(`${w}: the row and its button are heard as Visitors Plus`, (await p.getByRole("heading", { name: "Visitors Plus", exact: true }).count()) === 1 && (await p.getByRole("button", { name: "Cancel Visitors Plus", exact: true }).count()) === 1);
     await p.locator("[data-names-plan]").evaluate((e) => e.scrollIntoView({ block: "center" }));
     await shot(p, `05-billing-on-${w}`);
     if (w > 500) {
       await p.locator('[data-plan-card="pro"]').evaluate((e) => e.scrollIntoView({ block: "center" }));
-      const cards = await p.locator("[data-plan-card]").evaluateAll((xs) => xs.map((e) => [e.getAttribute("data-plan-card"), (e.textContent!.match(/\d+ company names/) ?? [null])[0]]));
-      check("the plan table: 75 on Pro, no number on Ultra", JSON.stringify(cards) === JSON.stringify([["free", null], ["pro", "75 company names"], ["close", null]]), cards);
+      const cards = await p.locator("[data-plan-card]").evaluateAll((xs) => xs.map((e) => [e.getAttribute("data-plan-card"), (e.textContent!.match(/See \d+ visitors by name a month/) ?? [null])[0]]));
+      check("the plan table: 75 on Pro, no number on Ultra", JSON.stringify(cards) === JSON.stringify([["free", null], ["pro", "See 75 visitors by name a month"], ["close", null]]), cards);
       await shot(p, "06-plans-1440");
-      await p.getByRole("button", { name: "Cancel 500 names" }).click();
+      await p.getByRole("button", { name: "Cancel Visitors Plus" }).click();
       await p.locator('[data-names-plan="ending"]').waitFor();
       const y = await card(p);
-      check("cancelled: it says until when, and can be kept", /^500 company names a month You keep 500 names until \w+ \d+(, \d+)?\. Keep 500 names$/.test(y) && subs.sub_names.cancel_at_period_end === true, y);
+      check("cancelled: it says until when, and can be kept", /^Visitors\+ You keep 500 companies a month until \w+ \d+(, \d+)?\. Keep Visitors\+$/.test(y) && subs.sub_names.cancel_at_period_end === true, y);
       await p.locator("[data-names-plan]").evaluate((e) => e.scrollIntoView({ block: "center" }));
       await shot(p, "07-billing-ending-1440");
-      await p.getByRole("button", { name: "Keep 500 names" }).click();
+      await p.getByRole("button", { name: "Keep Visitors Plus" }).click();
       await p.locator('[data-names-plan="on"]').waitFor();
       check("kept", subs.sub_names.cancel_at_period_end === false);
     }
@@ -242,15 +253,40 @@ try {
     // Lin's month is over and its renewal failed.
     const q = await open("li", 1440);
     const y = await list(q);
-    check("a payment that failed: back to 75, and the way to put it right", y.includes("Your payment for more names didn't go through.") && new Set(y.match(/Zebrano [A-Z]\d+ Works/g) ?? []).size === 3 && !y.includes("Get 500") && /^Update your card$/.test(await gold(q).innerText()), y);
+    check("a payment that failed: back to 75, and the way to put it right", y.includes("Your Visitors+ payment didn't go through.") && new Set(y.match(/Zebrano [A-Z]\d+ Works/g) ?? []).size === 3 && !y.includes("Get Visitors+") && /^Update your card$/.test(await gold(q).innerText()), y);
     await shot(q, "09-looking-failed-1440");
     await q.context().close();
     const p = await open("li", 1440, bill);
     const x = await card(p);
-    check("a payment that failed: said on its own row, and Pro's card says nothing of it", /^500 company names a month The last payment didn't go through\. Update your card Cancel 500 names$/.test(x) && (await p.locator("[data-pay-failed]").count()) === 0, x);
+    check("a payment that failed: said on its own row, and Pro's card says nothing of it", /^Visitors\+ The last payment didn't go through\. Update your card Cancel Visitors\+$/.test(x) && (await p.locator("[data-pay-failed]").count()) === 0, x);
     await p.locator("[data-names-plan]").evaluate((e) => e.scrollIntoView({ block: "center" }));
     await shot(p, "08-billing-failed-1440");
     await p.context().close();
+  }
+  {
+    // Gus pays for Pro and has none: Plan and billing sells it, with its price, and Stripe's Back comes back there.
+    for (const w of [1440, 390]) {
+      const p = await open("go", w, bill);
+      const x = await card(p);
+      check(`${w}: Plan and billing, Pro without it: the price and one button`, x === "Visitors+ 500 companies a month. $35 a month. Get Visitors+", x);
+      await p.locator("[data-names-plan]").evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await shot(p, `12-billing-offer-${w}`);
+      if (w > 500) {
+        const n0 = sessions.size;
+        await p.getByRole("button", { name: "Get Visitors Plus", exact: true }).click();
+        await p.waitForURL(/\/pay\/cs_\d+$/);
+        const f = sessions.get(`cs_${sessions.size}`)!;
+        check("it opens Stripe's page, and Back there is Plan and billing", sessions.size === n0 + 1 && f.get("cancel_url") === `${U}/?p=billing` && f.get("success_url") === `${U}/?p=radar&look=1&names=1`, [...f]);
+      }
+      await p.context().close();
+    }
+    for (const k of ["free", "none", "au"]) {
+      const p = await open(k, 1440, bill);
+      await p.locator("[data-plan-card]").first().waitFor({ timeout: 8000 }).catch(() => {});
+      await sleep(500);
+      check(`${k}: not sold on Plan and billing to a member who can't get it`, (await p.locator("[data-names-plan]").count()) === 0);
+      await p.context().close();
+    }
   }
   check("no page threw", !errors.length, errors);
 } catch (e) {
