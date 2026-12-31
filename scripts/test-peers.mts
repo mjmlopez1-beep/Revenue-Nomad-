@@ -393,7 +393,7 @@ async function main() {
     check("on Cara's Home", (await peers.peersHome(tok("mem_cara")))!.teams[0]?.id === t1.id);
     await act("mem_cara", { type: "peer.teamAnswer", id: t1.id, join: true });
     const ana = await view("mem_ana");
-    check("a team now, with a shared draft", ana.teams.find((x) => x.id === t1.id)?.status === "active" && /We've done this together before/.test(ana.teams.find((x) => x.id === t1.id)!.draft!.text));
+    check("a team now, with a shared draft", ana.teams.find((x) => x.id === t1.id)?.status === "active" && /We're two fractional leaders/.test(ana.teams.find((x) => x.id === t1.id)!.draft!.text) && !/done this/.test(ana.teams.find((x) => x.id === t1.id)!.draft!.text));
     const seed = await t.loadSeed();
     const s = await t.loadState();
     const anaPl = pa.pipelineViewOf(seed, s, (await t.memberForToken(tok("mem_ana")))!).entries.find((e) => e.company === ACME);
