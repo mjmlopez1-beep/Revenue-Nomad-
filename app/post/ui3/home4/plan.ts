@@ -81,11 +81,16 @@ export const moreToday = (n: number) => `See ${n} more for today`;
 
 export const firstOf = (n: string) => firstOrFormer(n, n);
 const dot = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
+const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function followWords(f: DayFollow): { h: string; p: string } {
   const plain = f.kind === "late" || f.kind === "due";
   // Its company stands above the headline.
   const title = f.co?.name ? f.title.replace(` at ${f.co.name}`, "") : f.title;
-  return { h: dot(plain && f.act === "note" ? `Follow up with ${title}` : title), p: /^Replied /.test(f.why) ? f.why : dot(f.why) };
+  return {
+    h: dot(plain && f.act === "note" ? `Follow up with ${title}` : title),
+    // Who replied is the headline: the line says when.
+    p: /^Replied /.test(f.why) ? up(f.why.slice(8)) : dot(f.why),
+  };
 }
 /** "Mon, Jan 4" in the member's words: "Monday" within a week, else "January 12". */
 export function dayName(day: string, today: string): string {
@@ -106,15 +111,17 @@ export function kindOf(p: Pick<DayPick, "facts">): string {
 const FITS = /your ideal client/;
 /** What it is, without what stands above it already. */
 const bare = (p: DayPick) => (p.co.name ? p.facts : p.facts?.split(" · ").slice(1).join(" · ")) ?? "";
+/** One fact is said one way: "Hiring for Sales", never "Hiring for Sales now" on the card beside it. */
+const still = (s: string) => s.replace(/^(Hiring for .+) now$/, "$1");
 /** Under its name: "Hiring a fractional CRO". The name is above it already. */
 export function reasonOf(p: DayPick): string {
   const it = p.co.name ?? "This company";
   // Nothing on file but what it is.
   if (/^You haven't added /.test(p.head)) return bare(p);
   // Fitting is the title of the row they are in: the card says what is on file.
-  if (FITS.test(p.head)) return (p.why ?? bare(p)).replace(/\.$/, "");
-  const cut = p.head.startsWith(`${it} `) ? p.head.slice(it.length + 1).replace(/^is (?=\w+ing\b)/, "") : p.head;
-  return cut.charAt(0).toUpperCase() + cut.slice(1).replace(/\.$/, "");
+  if (FITS.test(p.head)) return still((p.why ?? bare(p)).replace(/\.$/, ""));
+  const cut = p.head.startsWith(`${it} `) ? p.head.slice(it.length + 1).replace(/^is (?=\w+ing\b|similar )/, "") : p.head;
+  return still(up(cut).replace(/\.$/, ""));
 }
 export function cardsHead(ps: readonly Pick<DayPick, "fits">[], more: boolean): string {
   const n = ps.length;

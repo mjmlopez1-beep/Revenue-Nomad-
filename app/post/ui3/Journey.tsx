@@ -81,22 +81,25 @@ export function JourneyPanel({ why = {}, all = false, j: shown, onNotNow }: { /*
   const setupNow = !!j.next && isSetupKey(j.next.key);
   const rest = j.steps.filter((s) => !isSetupKey(s.key));
   // The first day's members (RN_FIRSTDAY): each step in its colour, numbered as they stand on the page.
-  const day1 = !!(c.me.firstday || c.me.session);
+  const day1 = !!(c.me.firstday || c.me.session || shown);
   const finish: JourneyStep | null = setupDone ? null : { key: "start", n: 1, gets: setup[0]?.gets ?? "", label: c.me.asks ? (setup.find((s) => !s.done) ?? setup[0]).label : FINISH_SETUP.label, why: c.me.asks ? (setup.find((s) => !s.done) ?? setup[0]).why : FINISH_SETUP.why, go: FINISH_SETUP.go, done: false, result: null };
   return (
-    <section className={`m-panel m-tabbed jr${day1 ? " jr-day1" : ""}`} aria-labelledby="jr-h" data-journey>
-      <div className="jr-head">
-        <div className="jr-head-t">
-          <p className="m-eyebrow tab forest">Your path</p>
-          <h2 className="jr-t" id="jr-h">
-            {j.next ? "Your path to your next client" : "Every step done"}
-          </h2>
+    <section className={`m-panel m-tabbed jr${day1 ? " jr-day1" : ""}`} {...(shown ? { "aria-label": "Your steps" } : { "aria-labelledby": "jr-h" })} data-journey>
+      {/* The new Home opens this under "Your steps": the title is there already. */}
+      {shown ? null : (
+        <div className="jr-head">
+          <div className="jr-head-t">
+            <p className="m-eyebrow tab forest">Your path</p>
+            <h2 className="jr-t" id="jr-h">
+              {j.next ? "Your path to your next client" : "Every step done"}
+            </h2>
+          </div>
         </div>
-      </div>
+      )}
       {finish ? (
-        <PathBar done={new Set(rest.flatMap((s, i) => (s.done ? [i + 2] : [])))} next={setupNow ? 1 : j.next ? rest.indexOf(j.next) + 2 : null} title={false} of={rest.length + 1} />
+        <PathBar done={new Set(rest.flatMap((s, i) => (s.done ? [i + 2] : [])))} next={setupNow ? 1 : j.next ? rest.indexOf(j.next) + 2 : null} title={shown ? null : false} of={rest.length + 1} />
       ) : (
-        <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={false} of={setup.length && !shown ? undefined : j.of} />
+        <PathBar done={new Set(j.steps.filter((s) => s.done).map((s) => s.n))} next={j.next?.n ?? null} title={shown ? null : false} of={setup.length && !shown ? undefined : j.of} />
       )}
       <ol className="jr-steps">
         {finish ? (

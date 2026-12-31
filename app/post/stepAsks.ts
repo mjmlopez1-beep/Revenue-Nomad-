@@ -22,7 +22,7 @@ export const STEP_ASK: Record<JourneyKey, StepAsk> = {
   slack: { tab: "Crystal Ball", tone: "gold", head: "Know when a company may need you", line: "Merlin posts it in your Slack.", go: "Connect" },
   network: { tab: "Warm Paths", head: "Connect your network", line: "See who can get you into the companies you want.", go: "Connect Google" },
   invite: { tab: "Your Fractional Network", head: "Invite a fractional you know", line: "Get introduced to their clients.", go: "Invite fractionals" },
-  explore: { tab: "Warm Paths", head: "See who can introduce you", line: "Know who to ask.", go: "See warm ways in" },
+  explore: { tab: "Warm Paths", head: "See your warm paths", line: "Know who to ask.", go: "See warm ways in" },
   pipeline: { tab: "Pipeline", tone: "dark", head: "Add your first target", line: "Merlin tracks it from Target to Won.", go: "Add a target" },
   unlock: { tab: "Who decides", tone: "gold", head: "Get the decision maker's email", line: `The email costs ${CONTACT_SAY}.`, go: "See the email" },
   draft: { tab: "Your targets", tone: "dark", head: "Write to the decision maker", line: "Merlin drafts the note. You check it.", go: "Write a note" },

@@ -14,8 +14,8 @@ export interface PathBarProps {
   next: number | null;
   /** On a set-up screen: "Step 2 of 11". Else "5 of 11 done". */
   step?: number;
-  /** "Your path" over the bar (set-up and A2's card); D2's card has its own tab. */
-  title?: boolean;
+  /** "Your path" over the bar (set-up and A2's card); D2's card has its own tab. Null: the count and the bar alone. */
+  title?: boolean | null;
   /** The path after the shorter set-up (journey.ts JOURNEY_AFTER3): this many parts, none of them set-up's. */
   of?: number;
 }
@@ -28,17 +28,19 @@ export function PathBar({ done, next, step, title = true, of }: PathBarProps) {
   return (
     <div className="pb" data-path={step ? `step:${step}/${all}` : `done:${done.size}/${all}`}>
       <p className="pb-t">
-        <span>{title ? "Your path" : s ? "Set up and Day 1" : "Your next steps"}</span>
+        {title === null ? null : <span>{title ? "Your path" : s ? "Set up and Day 1" : "Your next steps"}</span>}
         <span data-path-count>{words}</span>
       </p>
       <div className="pb-bar" role="progressbar" aria-valuemin={0} aria-valuemax={all} aria-valuenow={step ?? done.size} aria-label={words}>
         {s ? <span className="pb-g s">{Array.from({ length: s }, (_, k) => part(k + 1))}</span> : null}
         <span className="pb-g d">{Array.from({ length: all - s }, (_, k) => part(k + 1 + s))}</span>
       </div>
-      <div className="pb-l" aria-hidden>
-        {s ? <span>Set up</span> : null}
-        <span>Day 1</span>
-      </div>
+      {title === null ? null : (
+        <div className="pb-l" aria-hidden>
+          {s ? <span>Set up</span> : null}
+          <span>Day 1</span>
+        </div>
+      )}
     </div>
   );
 }

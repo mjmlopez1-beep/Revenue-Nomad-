@@ -93,7 +93,7 @@ try {
   console.log("\n3. The words");
   check("how people say it", P.sayWay("Marcus Bell decides there.") === "Marcus is the decision maker." && P.sayWay("You know the CRO directly.") === "You know the CRO directly." && P.followWords({ kind: "late", act: "note", title: "Marcus Bell", why: "6 days overdue", co: null } as Any).p === "6 days overdue.");
   const back = (why: string) => P.followWords({ kind: "replied", act: "deal", title: "Marcus Bell replied", why, co: null } as Any).p;
-  check("someone wrote back: Replied, and when", back("Replied 3 days ago") === "Replied 3 days ago" && back("Replied today") === "Replied today", back("Replied today"));
+  check("someone wrote back: the headline says so, and the line says when", back("Replied 3 days ago") === "3 days ago" && back("Replied yesterday") === "Yesterday" && back("Replied today") === "Today", back("Replied today"));
   const row = (level: string, direct = true) => ({ level, direct, via: "x" }) as Any;
   const own = { google: true, linkedin: true, csv: false };
   const map = (rows: Any[], locked = 0, o = own) => P.mapWords({ rows, locked, total: rows.length + locked, own: o });
@@ -106,6 +106,13 @@ try {
   check("the steps left", P.stepsHead(8, 11) === "Only 3 steps left." && P.stepsHead(10, 11) === "Only 1 step left." && P.stepsHead(5, 11) === "You've done 5 of 11 steps.");
   const pick = (x: Any) => ({ co: { id: "c", name: null, locked: true }, head: "", fits: true, facts: "SaaS · 51–200 people · Colorado", ...x }) as Any;
   check("a locked card says what it is, then why, and never twice", P.kindOf(pick({})) === "SaaS company" && P.reasonOf(pick({ head: "This company matches your ideal client on size." })) === "51–200 people · Colorado");
+  const said = (head: string) => P.reasonOf(pick({ co: { id: "c", name: "Kestrel Bio" }, head: `Kestrel Bio ${head}` }));
+  check("a reason reads on its own, and one fact is said one way", said("is similar to your client Northwind Labs.") === "Similar to your client Northwind Labs" && said("is hiring for Sales now.") === "Hiring for Sales" && said("is hiring for Sales.") === "Hiring for Sales", [said("is similar to your client Northwind Labs."), said("is hiring for Sales now.")]);
+  {
+    const { STEP_ASK } = await import("../app/post/stepAsks");
+    const heads = Object.values(STEP_ASK).map((a) => a.head);
+    check("who can introduce them is the map's line alone, and no two steps say the same", !heads.some((h) => /introduce you/.test(h)) && STEP_ASK.network.head === "Connect your network" && new Set(heads).size === heads.length, heads);
+  }
   check("the name stands above the reason, not in it", P.reasonOf(pick({ co: { id: "c", name: "Kestrel Bio" }, head: "Kestrel Bio is hiring a fractional CRO." })) === "Hiring a fractional CRO");
   {
     // The lines the owner's review replaced: none is left on a page, in an email or in an answer.
@@ -341,6 +348,21 @@ try {
               check(`${at}: each step put away in the steps, and still away after a reload`, before === 2 && (await page.locator("[data-home4-left]").count()) === 0, before);
             }
           }
+          {
+            const net = await page.evaluate(() => {
+              const e = document.querySelector<HTMLElement>(".h4-t.map .h4-net");
+              if (!e) return null;
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              const b = r.getBoundingClientRect(), box = e.closest(".h4-t")!.getBoundingClientRect();
+              return { say: e.innerText, lines: Math.round(b.height / parseFloat(getComputedStyle(e).lineHeight)), room: box.bottom - b.bottom, on: [...document.querySelectorAll(".h4-me, .h4-n, .h4-eg, .h4-w, .h4-mnot")].filter((x) => ((n) => n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom)(x.getBoundingClientRect())).length };
+            });
+            if (net) check(`${at}: the link under the map is one line with room under it, over nothing`, net.lines === 1 && net.room >= 14 && !net.on && !/\.$/.test(net.say), net);
+            const tops = await page.evaluate(() => [...document.querySelectorAll(".h4-c")].map((c) => ((x) => ({ y: Math.round(x.top), logo: Math.round((c.querySelector(".m-logo, .h4-shut")?.getBoundingClientRect().top ?? 0) - x.top), name: Math.round((c.querySelector(".h4-c-t > b")?.getBoundingClientRect().top ?? 0) - x.top) }))(c.getBoundingClientRect())));
+            if (width === 1440) check(`${at}: logos and names stand in one line across the cards`, tops.every((t) => t.logo === tops[0].logo && t.name === tops[0].name), tops);
+            const order = await page.evaluate(() => ["[data-home4-more]", "[data-home4-plan=ended]", ".h4-hero"].map((q) => document.querySelector(q)?.getBoundingClientRect().top ?? null));
+            if (order[0] !== null && order[1] !== null && order[2] !== null && order[2] < order[1]) check(`${at}: the rest of today stands right under the first card`, order[0] < order[1], order);
+          }
           if (s === "alone" || s === "ended") {
             const hits = await page.evaluate(() => {
               const box = (q: string) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect());
@@ -391,6 +413,12 @@ try {
             const [n0, h0] = [await page.locator("[data-home4-cards]").getAttribute("data-home4-cards"), x.lead];
             await page.locator("[data-home4-trail] .h4-all").click();
             check(`${at}: the steps open from the mountain`, /Your steps/.test(await page.getByRole("dialog").innerText()), [n0, h0]);
+            // The panel stands outside the page, so it brings the page's own look with it.
+            const panel = await page.evaluate(() => {
+              const d = document.querySelector<HTMLElement>("[role=dialog]")!, rows = [...d.querySelectorAll<HTMLElement>(".jr-step")];
+              return { rows: rows.length, mark: Math.max(...[...d.querySelectorAll(".jr-mark")].map((e) => e.getBoundingClientRect().height)), tall: Math.max(...rows.map((e) => e.getBoundingClientRect().height)), ink: ((e) => e && getComputedStyle(e).backgroundColor)(d.querySelector(".jr-step.now")), pale: rows.filter((e) => /rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)/.test(getComputedStyle(e).backgroundColor)).length, twice: (d.innerText.match(/Your (path|next steps)/g) ?? []).length };
+            });
+            check(`${at}: the steps are colored rows with small marks, under one title`, panel.rows > 3 && panel.mark < 60 && panel.tall < 260 && !panel.pale && panel.ink !== undefined && (panel.ink === null || panel.ink === "rgb(36, 80, 58)") && !panel.twice, panel);
             await page.keyboard.press("Escape");
             if (p === "pro") {
               await page.locator("[data-home4-cards] [data-pick-add]").first().click();

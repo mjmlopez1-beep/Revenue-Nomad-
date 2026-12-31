@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { calmFetch, useToast } from "../../../ui/shared";
 import { trySave } from "../../../ui/tryAgain";
 import { localDay, memberTimeZone } from "@/lib/localDay";
-import { awayWords, inPlay, joinsHead, networkHead, pipelineHead, podTitle, signalsButton, type DayCo, type DayPick, type DayTarget, type HomeDay } from "@/lib/dayTypes";
+import { awayWords, inPlay, joinsHead, pipelineHead, podTitle, signalsButton, type DayCo, type DayPick, type DayTarget, type HomeDay } from "@/lib/dayTypes";
 import type { Me } from "@/lib/tableTypes";
 import type { FirstdayHome, FirstdayLead } from "@/lib/firstdayTypes";
 import { waitKey } from "@/lib/home3";
@@ -205,8 +205,8 @@ export function Home4() {
         {away ? <p className="h4-away" data-day-away>{away}</p> : null}
         {top ? plan : null}
         {hero}
-        {ended && !top ? plan : null}
         <Today day={day} pipe={pipe} lead={said} names={!!me.names?.ask} led={kind === said.k} />
+        {ended && !top ? plan : null}
         {marked ? null : <Firsts home4 me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe.entries)} />}
         <Cards ps={ps} day={day} more={!!over} pro={!asksPro} />
         {ended ? null : plan}
@@ -525,7 +525,7 @@ function Today({ day, pipe, lead, names, led }: { day: HomeDay; pipe: PipelineVi
       ) : null}
       {open ? (
         <Sheet title="More for today" onClose={() => setOpen(false)} className="h4-sheet">
-          <div className="u3 dl">
+          <div className="ui3 u3 dl">
             {names ? <NameAsk at="home" c={c} /> : null}
             {r.follow.length ? <ul className="dl-rows">{r.follow.map((f) => <FollowRow key={f.key} f={f} pipe={pipe} />)}</ul> : null}
             {r.targets.length ? <ul className="dl-cards" data-n={1}>{r.targets.map((t) => <TargetCard key={t.co.id} t={t} />)}</ul> : null}
@@ -627,7 +627,7 @@ function Trail({ day }: { day: HomeDay }) {
   const own = inPlay(day.pipeline) >= OWN_DEALS;
   const sheet = open ? (
     <Sheet title="Your steps" onClose={() => setOpen(false)} className="h4-sheet">
-      <div className="u3">
+      <div className="ui3 u3">
         <JourneyPanel all j={j} onNotNow={(k) => notNow(askOf(k), "Removed from your list.")} />
         {c.me.gdrive ? <HomeDrive on /> : null}
       </div>
@@ -692,17 +692,17 @@ const EX: { name: string; at: string }[] = [
 function Net({ day }: { day: HomeDay }) {
   const [net, setNet] = useState(false);
   const n = day.network;
-  const link = !n ? null : n.joins.length ? joinsHead(n.joins) : n.connect.length ? networkHead(n.connect.length) : n.pod ? podTitle(n.pod) : null;
+  const link = !n ? null : n.joins.length ? joinsHead(n.joins) : n.connect.length ? `Connect with ${n.connect.length} ${n.connect.length === 1 ? "fractional" : "fractionals"}` : n.pod ? podTitle(n.pod) : null;
   return (
     <>
       {link ? (
         <button type="button" className="h4-net" onClick={() => setNet(true)} data-home4-net>
-          {link}
+          {link.replace(/\.$/, "")}
         </button>
       ) : null}
       {net ? (
         <Sheet title="Your Fractional Network" onClose={() => setNet(false)} className="h4-sheet">
-          <div className="u3 dl">
+          <div className="ui3 u3 dl">
             <InviteJoins />
             {n ? <Network net={n} n={0} /> : null}
             <PodCard unless={!!n?.pod} />
