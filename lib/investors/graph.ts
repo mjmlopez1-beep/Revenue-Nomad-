@@ -569,12 +569,12 @@ export const historyWords = (firmShort: string, seatCompany: string) => `${firmS
 export const SHARES_BACKER = "Shares a backer";
 
 /**
- * A history firm's new company, as a headline (owner call 5, Dec 19, 2026): "just bought" for a buyout, platform, add-on
+ * A history firm's new company, as a headline (owner call 5, Dec 19, 2026): "just acquired" for a buyout, platform, add-on
  * or control deal, "just invested in" for a minority or growth stake, only when the source says which; otherwise
  * "just added {company} to its portfolio".
  */
 export function dealHeadline(firm: string, company: string, inv: { deal?: "platform" | "add-on"; stake?: "control" | "minority" }): string {
   if (inv.stake === "minority") return `${firm} just invested in ${company}.`;
-  if (inv.deal || inv.stake === "control") return `${firm} just bought ${company}.`;
+  if (inv.deal || inv.stake === "control") return `${firm} just acquired ${company}.`;
   return `${firm} just added ${company} to its portfolio.`;
 }

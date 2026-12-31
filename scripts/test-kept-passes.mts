@@ -357,6 +357,7 @@ put();
   check("no reader for a version that could name a person known from one member's Google account", !Object.keys(READERS).some((k) => k === "2" || /\.[01]$/.test(k) || /^[01]\./.test(k)));
   check("nor for the last one that could hold a person now on nobody's record", !Object.hasOwn(READERS, "2.3"));
   check("nor for the one that held a student's job as an open role", !Object.hasOwn(READERS, "2.4"));
+  check("nor for the two that could hold a company's job cuts", !Object.hasOwn(READERS, "2.6") && !Object.hasOwn(READERS, "2.7"));
   // A version 5 file: the same without the facts beside a line.
   write(text.replace(`"format":"${now}"`, '"format":"2.5"').replace(/,"say":\{[^{}]*\}/g, ""));
   const v5 = start("start", { ...open, RN_CODE_RADAR: "radar-b" });

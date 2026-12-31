@@ -22,7 +22,7 @@ import { raisedWithin } from "../funding/types";
 import { coFitFacts, deriveAll, icpEmpty, icpKeyOf, icpMatch, isFirm, openSince, roleDay, type CoInfo } from "@/app/post/model";
 import { EMPTY_ORDER, fitOrder, practiceFit } from "../idealClient";
 import { freshIso, isGoodFit, isWarm, openRole } from "@/app/post/ui3/model";
-import { hiredPass, startMs, type QF, type TabK, type TargetsAsk, type TargetsCounts } from "@/app/post/ui3/targetsModel";
+import { OPPS_LEAST, hiredPass, startMs, type QF, type TabK, type TargetsAsk, type TargetsCounts } from "@/app/post/ui3/targetsModel";
 import { fracHires } from "../fracHires";
 import { byOrder, choicesOf, coFactsOf, dayOf, mixed, passesFacts, SIGS, sigOf, type CoChoices, type Sig } from "@/app/post/ui3/companies/filters";
 import type { RadarSigView } from "../radar/types";
@@ -51,6 +51,8 @@ const CLIENTLIKE = 16384;
 const FRIENDLY = 32768;
 /** The member said Not now, and it is not back yet. */
 const NOTNOW = 65536;
+/** One of the best fits, there because too little else is (targetsModel OPPS_LEAST). */
+const FILL = 131072;
 /** targetsModel.ts hasWayIn, on the marks: the tab and the "Ways in" filter read the one rule. */
 const ANY_WAY = WAYS | WARM | LOCKED_WAY;
 /** What the record and the member's profile say; the rest is asked again each time (cheap, and it moves on its own). */
@@ -65,6 +67,8 @@ export interface ListInput {
   /** What the sign at each says: read at the ask, so the marks don't hang on it. */
   said?: ReadonlyMap<string, RadarSigView> | null;
   off?: readonly string[] | null;
+  /** Where Merlin's picks put a company (targetsModel TargetsInput.picks). */
+  picks?: Readonly<Record<string, number>> | null;
   inPipe: ReadonlySet<string>;
   open: ReadonlySet<string>;
 }
@@ -192,7 +196,7 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
   };
 
   // Only some records are others, each in its place, and all else is as it was: those are asked about alone.
-  if (same && same.companies.length === n && same.x.counts === x.counts && same.x.warm === x.warm && same.x.lockedAt === x.lockedAt && (same.x.signs ?? null) === (x.signs ?? null) && (same.x.off ?? null) === (x.off ?? null) && sameSet(same.x.inPipe, x.inPipe) && sameSet(same.x.open, x.open) && sameIds(same.saved, saved) && sameIds(same.hidden, hidden)) {
+  if (same && same.companies.length === n && same.x.counts === x.counts && same.x.warm === x.warm && same.x.lockedAt === x.lockedAt && (same.x.signs ?? null) === (x.signs ?? null) && (same.x.off ?? null) === (x.off ?? null) && (same.x.picks ?? null) === (x.picks ?? null) && sameSet(same.x.inPipe, x.inPipe) && sameSet(same.x.open, x.open) && sameIds(same.saved, saved) && sameIds(same.hidden, hidden)) {
     const moved: number[] = [];
     let few = true;
     for (let k = 0; k < n && few; k++) if (companies[k] !== same.companies[k]) few = moved.push(k) <= FEW && companies[k].id === same.companies[k].id;
@@ -247,7 +251,7 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
   const off = new Set(x.off ?? []);
   let hiddenN = 0;
   /** Every company where it was, with the marks, the order, the name and the ways in it had: the lists are the ones before. */
-  let unmoved = !!same && same.companies.length === n && same.x.counts === x.counts;
+  let unmoved = !!same && same.companies.length === n && same.x.counts === x.counts && (same.x.picks ?? null) === (x.picks ?? null) && sameSet(same.x.inPipe, x.inPipe);
   for (let k = 0; k < n; k++) {
     if ((k & STEP_EVERY) === STEP_EVERY) yield;
     const c = companies[k];
@@ -272,12 +276,22 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
     if (signs.size && m & CLIENTLIKE && signs.has(id)) m |= SIGN;
     if (off.size && off.has(id)) m |= NOTNOW;
     marks[k] = m;
-    if (unmoved && (m !== same!.marks[k] || order[k] !== same!.order[k] || (c !== same!.companies[k] && (c.name !== same!.companies[k].name || !sameHires(c, same!.companies[k], nowMs))))) unmoved = false;
+    if (unmoved && (m !== (same!.marks[k] & ~FILL) || order[k] !== same!.order[k] || (c !== same!.companies[k] && (c.name !== same!.companies[k].name || !sameHires(c, same!.companies[k], nowMs))))) unmoved = false;
   }
-  if (unmoved) return { key, hour, companies, order, marks, x, warmBy, hiddenN, saved, hidden, own, lists: same!.lists };
+  if (unmoved) return { key, hour, companies, order, marks: same!.marks, x, warmBy, hiddenN, saved, hidden, own, lists: same!.lists };
   yield;
   const rank = yield* rankSteps(companies);
   yield;
+  const pick = (k: number) => x.picks?.[companies[k].id] ?? 0;
+  if (x.picks && hasIcp) {
+    let have = 0;
+    const more: number[] = [];
+    for (let k = 0; k < n; k++) {
+      if (isOpp(marks[k])) have++;
+      else if (marks[k] & CLIENTLIKE && !(marks[k] & (HIDDEN | CLIENT | OWN | NOTNOW)) && pick(k) >= 0 && !x.inPipe.has(companies[k].id)) more.push(k);
+    }
+    if (have < OPPS_LEAST) for (const k of more.sort((a, b) => order[b] - order[a] || (marks[b] & ROLE) - (marks[a] & ROLE) || rank[a] - rank[b] || a - b).slice(0, OPPS_LEAST - have)) marks[k] |= FILL;
+  }
   const all: number[] = [];
   const opps: number[] = [];
   const mine: number[] = [];
@@ -301,7 +315,7 @@ export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: Li
     key, hour, companies, order, marks, x, warmBy, hiddenN, saved, hidden, own,
     lists: {
       all: yield* sorted(all, (a, b) => order[b] - order[a] || (marks[b] & ROLE) - (marks[a] & ROLE) || rank[a] - rank[b]),
-      opps: yield* sorted(opps, (a, b) => order[b] - order[a] || (marks[b] & HIRE) - (marks[a] & HIRE) || ways(b) - ways(a) || rank[a] - rank[b]),
+      opps: yield* sorted(opps, (a, b) => pick(b) - pick(a) || order[b] - order[a] || (marks[b] & HIRE) - (marks[a] & HIRE) || ways(b) - ways(a) || rank[a] - rank[b]),
       saved: Uint32Array.from(mine),
       watching: Uint32Array.from(watching),
       friendly: yield* sorted(friendly, (a, b) => hiredN(b) - hiredN(a) || hiredAt(b) - hiredAt(a) || rank[a] - rank[b]),
@@ -323,7 +337,7 @@ const yoursOf = (infos: readonly CoInfo[]): string[] => infos.filter(isYours).ma
 const hires = (m: number) => !!(m & HIRE) && !(m & OWN);
 /** targetsModel.ts TAB_HAS, on the marks. */
 const isFriendly = (m: number) => !!(m & FRIENDLY) && !(m & (HIDDEN | CLIENT | OWN));
-const isOpp = (m: number) => !(m & (HIDDEN | CLIENT | OWN | NOTNOW)) && (!!(m & (HIRE | SIGN)) || (!!(m & GOOD) && !!(m & ANY_WAY)));
+const isOpp = (m: number) => !(m & (HIDDEN | CLIENT | OWN | NOTNOW)) && (!!(m & (HIRE | SIGN | FILL)) || (!!(m & GOOD) && !!(m & ANY_WAY)));
 const isSaved = (m: number) => !!(m & OPEN) || (!!(m & SAVED) && !(m & OWN));
 
 const NEW = 1;
@@ -430,7 +444,7 @@ export function listAsk(l: MemberList, me: Me, a: TargetsAsk, nowMs = Date.now()
       : f.sort === "name" ? (x: number, y: number) => turn * companies[x].name.localeCompare(companies[y].name)
       : byOrder<number>(f.sort, !!f.rev, { day: (k) => days.get(k)!, facts: (k) => coFactsOf(companies[k]) })!;
     rows = Uint32Array.from(Array.from(rows).sort(by));
-  } else if (f && a.tab === "opps" && !f.sig) rows = Uint32Array.from(mixed(Array.from(rows), sig, (k) => l.order[k]));
+  } else if (f && a.tab === "opps" && !f.sig) rows = Uint32Array.from(mixed(Array.from(rows), sig, (k) => l.order[k], (k) => l.x.picks?.[companies[k].id] ?? 0));
   const sigs = f && (Object.fromEntries(SIGS.map((k) => [k, 0])) as Record<Sig, number>);
   if (sigs)
     for (const k of base) {
@@ -468,8 +482,8 @@ export function listAsk(l: MemberList, me: Me, a: TargetsAsk, nowMs = Date.now()
  * added), nearly all of it: about 9 KB each. At 36 bytes a company of the table, whatever was theirs, a member with 80 of them
  * counted for a third of what their lists held, and one with 490 for a tenth (Dec 25, 2026).
  */
-export const waysBytes = (x: Pick<ListInput, "counts" | "warm" | "lockedAt" | "signs" | "off">): number =>
-  500 + (x.counts ? Object.keys(x.counts).length * 110 : 0) + (x.warm?.length ?? 0) * 900 + ((x.lockedAt?.length ?? 0) + (x.signs?.length ?? 0) + (x.off?.length ?? 0)) * 16;
+export const waysBytes = (x: Pick<ListInput, "counts" | "warm" | "lockedAt" | "signs" | "off" | "picks">): number =>
+  500 + (x.picks ? Object.keys(x.picks).length * 60 : 0) + (x.counts ? Object.keys(x.counts).length * 110 : 0) + (x.warm?.length ?? 0) * 900 + ((x.lockedAt?.length ?? 0) + (x.signs?.length ?? 0) + (x.off?.length ?? 0)) * 16;
 export const listBytes = (l: MemberList, alone: number): number =>
   2_000 + alone + l.companies.length * 8 + l.order.byteLength + l.marks.byteLength + (l.words?.length ?? 0) * 8 + l.warmBy.size * 48 + (l.x.inPipe.size + l.x.open.size) * 40 +
   Object.values(l.lists).reduce((n, a) => n + a.byteLength, 0);

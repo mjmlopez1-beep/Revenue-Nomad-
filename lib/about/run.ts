@@ -37,6 +37,8 @@ import { noAbout } from "../facts/noAbout";
 import { readPage } from "../facts/html";
 import { factsIn, foldFacts, type ReadAt } from "../facts/page";
 import { heavyPage, ownPage } from "../facts/guard";
+import { pagePast } from "../past/looks";
+import { historyOn } from "../past/types";
 import { linksOf } from "../leaders/extract";
 import { contactLink } from "../leaders/wide";
 import { doneToday, recordedRun } from "../worker/runs";
@@ -244,9 +246,12 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
   }
   const where = { ...(login ? { login: true as const } : {}), ...(found ? { site: found } : {}) };
   let sells: SellFacts | undefined;
+  let pricing: SellPage | undefined;
   if (t.sells) {
     try {
-      sells = await sellsOf(read, page, opts, delayMs);
+      const pages = await sellPages(read, page, opts, delayMs);
+      pricing = pages?.find((p) => p.kind === "pricing");
+      sells = pages && readSells(pages);
     } catch {
       sells = undefined;
     }
@@ -262,7 +267,7 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
       sells = { ...sells, sellsTo: RN_INDUSTRIES.filter((i) => all.has(i)).slice(0, SELLS_TO_MAX) };
     }
   }
-  const more = { ...tried, ...(sells ? { sells } : {}), ...where, ...(facts ? { facts } : {}), ...(found?.from !== "tld" ? { title: titleOf(page.html).slice(0, 200) } : {}), stack: stackOf(page.html), marks: marksOf(page.html, new Date().toISOString()), ...(investorGraphEnabled() ? await backersRead(read, page, opts, fetchPage === fetchHomepage ? undefined : fetchPage) : {}) };
+  const more = { ...tried, ...(sells ? { sells } : {}), ...where, ...(facts ? { facts } : {}), ...(found?.from !== "tld" ? { title: titleOf(page.html).slice(0, 200) } : {}), stack: stackOf(page.html), ...(historyOn() && found?.from !== "tld" ? { past: pagePast(read.domain, page, pricing, opts.allow ?? testAllowance()) } : {}), marks: marksOf(page.html, new Date().toISOString()), ...(investorGraphEnabled() ? await backersRead(read, page, opts, fetchPage === fetchHomepage ? undefined : fetchPage) : {}) };
   if (!got.ok) return { companyId: t.companyId, s: "skipped", why: got.reason, host: page.host, ...more };
   // A notice about an old name, or a list of headlines, says nothing of what the company does.
   if (wide && noAbout(got.text)) return { companyId: t.companyId, s: "skipped", why: "not a description", host: page.host, ...more };

@@ -16,7 +16,7 @@ import { rmSync } from "node:fs";
 import { makeWorld } from "./perf-world.mts";
 
 const W = makeWorld({ companies: 1200, history: true });
-Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PIPE2: "1", RN_MONEY: "1" });
+Object.assign(process.env, W.env("http://127.0.0.1:1"), { RN_SLOW: "off", RN_PIPE2: "1", RN_MONEY: "1", RN_PASS_STALE_MIN_MS: "0" });
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 process.once("exit", () => rmSync(W.dir, { recursive: true, force: true }));
 
@@ -30,6 +30,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 
 const T = await import("../lib/table");
 const R = await import("../lib/radar/index");
+const Sg = await import("../lib/radar/signals");
 const Ways = await import("../lib/paths/ways");
 const { CRYSTAL_KEEP_MS, crystalBucket, crystalOffset } = await import("../lib/radar/bucket");
 
@@ -74,8 +75,15 @@ const inMoney = (id: string, companyId?: string) =>
 const sameAsFresh = async (label: string, expectCarry: boolean) => {
   const s = await T.loadState();
   const before = R.dayRowsStats();
-  const kept = members.map((id) => json(R.dayRowsKept(seed, s, memberOf(s, id), NOW)));
+  let kept = members.map((id) => json(R.dayRowsKept(seed, s, memberOf(s, id), NOW)));
   const after = R.dayRowsStats();
+  // The shared passes from before are served while the new ones are worked out (lib/radar/signals.ts staleFor), here always and not
+  // on a busy machine alone. Days worked out from them are kept no longer than they are: compared once the state's own are in.
+  if (!expectCarry && !Sg.passesFresh(s)) {
+    await R.warmCrystalModel(seed, s, NOW);
+    check(`${label}: the state's own passes are in`, Sg.passesFresh(s));
+    kept = members.map((id) => json(R.dayRowsKept(seed, s, memberOf(s, id), NOW)));
+  }
   const fresh = members.map((id) => json(R.dayRowsFresh(seed, { ...s } as never, memberOf(s, id), NOW)));
   if (expectCarry) check(`${label}: carried (no member worked out again)`, after.carried > before.carried && after.builds === before.builds, { before, after });
   else check(`${label}: worked out again, not carried`, after.builds > before.builds, { before, after });

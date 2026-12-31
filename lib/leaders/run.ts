@@ -26,6 +26,8 @@
  * a miss (LeadersOutcome.teamMiss), never "nobody leads it". Crystal Ball says "nobody leads Sales
  * there" only from a team page read in the last KNOWN_DAYS.
  */
+import { pagePast } from "../past/looks";
+import { historyOn } from "../past/types";
 import { hostGates } from "../about/run";
 import { pageJunk } from "../about/extract";
 import { fetchHomepage, fetchPageAt, fetchRobotsTxt, fetchXmlAt, registrable, robotsAllowsPath, startUrl, testAllowance, Refused, type FetchOpts, type Page } from "../about/fetch";
@@ -163,6 +165,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   // carries a bot check's script is no wall.
   const junk = pageJunk(home.html);
   if (junk && (junk !== "bot challenge" || walled(home.html))) return { ...res, status: "skipped", why: junk };
+  if (historyOn()) res.past = pagePast(t.domain, home, undefined, opts.allow);
   const firm = recruitsForOthers({ name: t.name, industry: t.industry, html: home.html });
   if (firm) res.recruits = true;
   const sameSite = (u: URL) => registrable(u.hostname) === site && (u.protocol === "http:" || u.protocol === "https:");

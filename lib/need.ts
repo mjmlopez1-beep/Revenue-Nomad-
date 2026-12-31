@@ -5,7 +5,7 @@
  *
  * On, four rules change:
  *   Opportunities and find_clients   a company with a dated sign of need in the member's function counts too (lib/needSigns.ts)
- *   Your proof (lib/evidence/match)  "Same" needs two facts that match, one of them the work itself
+ *   Your proof (lib/evidence/match)  "Same" needs the work itself, at the same kind of buyer
  *   A taken seat (lib/radar/match.ts)   a leader in place lowers the chance of the seat, not of project or advisory work
  * And one fact is ready for a filter: a confirmed fractional hire (lib/fracHires.ts).
  */

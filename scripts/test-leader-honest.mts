@@ -294,7 +294,17 @@ console.log("\nA CEO, a head of client services, a chief partner officer: told o
   check("read again the same way: told once", (await reads("c_late", 10, FIN, ["Marcus Bell", "Chief of Staff"])) === gone);
   const rows = S.detectSignals(sd, await t.loadState(), t0 - 30 * DAY, t0 + 5000).filter((x) => x.companyId === "c_late" && x.kind === "departure");
   const said = rows.map((x) => P.signalWords({ ...x, co: { name: "Fernhill Data" } } as never, "")).sort();
-  check("its lines say CEO, and no name", said.length === 2 && said[0] === "No longer lists its CEO" && /^No longer lists the Partnerships leader it listed /.test(said[1]) && !/Tran|Oduya/.test(JSON.stringify(await t.loadState().then((x) => x.leaderDepartures))), said);
+  check("its lines say CEO, and no name", said.length === 2 && said[0] === "No longer lists a Partnerships leader" && said[1] === "No longer lists its CEO" && !/Tran|Oduya/.test(JSON.stringify(await t.loadState().then((x) => x.leaderDepartures))), said);
+  const M = await import("../lib/radar/match");
+  const { sawClause } = await import("../lib/moveNote");
+  for (const x of rows) {
+    const p = (work?: true) => ({ memberId: "m_other", fn: x.fn, icp: null, before: [], clients: new Set(), any: true, ...(work ? { work } : {}) }) as never;
+    const told = { ...x, co: { ...x.co, name: "Fernhill Data" }, why: "A seat like yours" } as never;
+    const lines = [P.signalWords(told, ""), P.viewLine(told), JSON.stringify(P.cardOf(told, { visible: () => true, cardId: () => "card", coId: () => "co", url: "https://merlin.example" } as never))].join("\n");
+    check(`${x.fn}: no line has the day somebody was last listed, or says anybody left`, !/it listed|\bleft\b|gone from|Tran|Oduya/.test(lines) && x.gone?.late === 1 && !x.gone.seenAt, lines);
+    check("  for members with RN_NEED only", M.matchWhy(x, p()) === null, M.matchWhy(x, p()));
+  }
+  check("a note never opens with a CEO who is gone", sawClause({ id: "x", kinds: ["departure"], lines: ["No longer lists its CEO on its website \u00b7 A seat"] }, "Fernhill Data") === null && sawClause({ id: "x", kinds: ["departure"], lines: ["No longer lists a Sales leader"] }, "Fernhill Data") !== null);
   const { sigHead } = await import("../app/post/ui3/companies/words");
   check("and the Companies page's words", rows.map((x) => sigHead({ kind: "departure", line: "", at: x.at, say: P.factsSaid(x as never) } as never)).sort().join() === "No longer lists a Partnerships leader,No longer lists its CEO", rows.map((x) => P.factsSaid(x as never)));
   check("a new CEO on the page: the news that there is none goes", (await reads("c_late", 2, ["Quinn Hale", "CEO"], FIN)) === "Partnerships C-level");

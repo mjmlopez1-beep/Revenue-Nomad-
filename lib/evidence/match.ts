@@ -11,8 +11,8 @@
  *   Close      just under half of it, or more;
  *   Different  less, or too little on file to compare.
  *
- * `strict` (RN_NEED, owner Dec 31, 2026): one shared fact is not "Same". It takes two that are the same, one of them the work
- * itself: the problem, founder-led work, or the function (an open seat in it there, or one that ended). Else Close at most.
+ * `strict` (RN_NEED, owner Dec 31, 2026): "Same" takes the work itself (the problem, founder-led work, or the function: an open seat in
+ * it there, or one that ended) at the same kind of buyer (industry and size both on file, neither far off). Else Close at most.
  * "Close" takes a real reason too: the work and one more fact that is the same or similar, or three that are the same.
  * Similar is not the same, and founder-led sales said as how it sells and as the problem is one fact.
  */
@@ -158,13 +158,16 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
   else if (fn && (co.endedFns ?? []).includes(fn)) (points += 2), (max += 2), same.push(`A ${fn} seat there ended`);
   if (fn && ((co.openFns ?? []).includes(fn) || (co.endedFns ?? []).includes(fn))) alike++, work++;
 
+  /** The same kind of buyer: its industry and its size are both on file on both sides, and neither is far off. */
+  const buyer = !!ci && !!ki && !farIndustry && cs >= 0 && ks >= 0 && !farSize;
+
   let label: MatchLabel;
   if (max === 0) {
     label = "Different";
     diff.push("Too little on file to compare");
   } else {
     const r = points / max;
-    label = r >= 0.8 && !(farIndustry && farSize) && (!strict || (alike >= 2 && work > 0)) ? "Same" : r >= 0.45 && (!strict || (work > 0 && alike + near >= 2) || alike >= 3) ? "Close" : "Different";
+    label = r >= 0.8 && !(farIndustry && farSize) && (!strict || (work > 0 && buyer)) ? "Same" : r >= 0.45 && (!strict || (work > 0 && alike + near >= 2) || alike >= 3) ? "Close" : "Different";
     if (strict && label === "Different" && !diff.length) diff.push("Too little on file to compare");
   }
   return { match: { label, same, diff }, points, max };
