@@ -176,7 +176,7 @@ export function BankHome({ v, more, on, tick }: { v: cases.CasesView; /** Their 
   ) : null;
 
   return (
-    <div className="evb" data-evbank={seen || readers || want ? "results" : "quiet"}>
+    <div className="evb-page" data-evbank={seen || readers || want ? "results" : "quiet"}>
       {seen ? (
       <div className="evb-hd">
         <h1>Your case studies</h1>

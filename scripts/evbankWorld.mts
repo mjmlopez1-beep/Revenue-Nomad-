@@ -40,11 +40,11 @@ export function writeEvbankWorld(dir: string, t0 = Date.now()): void {
   const iso = (ms: number) => new Date(t0 + ms).toISOString();
   const who = Object.keys(ETOK) as EWho[];
   const y = new Date(t0).getUTCFullYear() - 1;
-  const seat = (id: string, k: CoKey, m: string, role: string, fields: object) => ({ id, companyId: EC[k][0], verified: true, fields: { source: "Member", operator: "Vera Tran", operatorId: m, role, function: "Sales", type: "Fractional", status: "Ended", start: `${y}-02`, end: `${y}-11`, ...fields } });
+  const seat = (id: string, k: CoKey, m: string, role: string, fields: object) => ({ id, companyId: EC[k][0], verified: true, fields: { source: "Member", operator: "Nora Tran", operatorId: m, role, function: "Sales", type: "Fractional", status: "Ended", start: `${y}-02`, end: `${y}-11`, ...fields } });
   const open = (id: string, k: CoKey, role: string) => ({ id, companyId: EC[k][0], verified: true, fields: { source: "Demand scan", role, function: "Sales", type: "Fractional", status: "Open role", posting: `https://example.com/jobs/${id}` } });
   const seed = {
     builtAt: iso(-20 * DAY),
-    members: who.map((k) => ({ id: EID[k], name: "Vera Tran", email: `ev-${k.toLowerCase()}@example.com`, title: "Fractional CRO", token: ETOK[k] })),
+    members: who.map((k) => ({ id: EID[k], name: k === "NONE" ? "Nora Tran" : "Vera Tran", email: `ev-${k.toLowerCase()}@example.com`, title: "Fractional CRO", token: ETOK[k] })),
     companies: Object.values(EC).map(([id, name, industry, employees]) => ({ id, fields: { name, website: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`, industry, employees, revenue: "$5M–$20M", businessModel: "B2B", hq: "Denver, CO" } })),
     engagements: [
       open("e_evopen1", "birch", "Fractional VP Sales"),

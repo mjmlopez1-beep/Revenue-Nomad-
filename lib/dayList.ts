@@ -22,6 +22,7 @@ import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
 import { SNOOZE_DAYS, GONE_DAYS, buildMove, moveFacts, type Move } from "./moves";
 import { radarView } from "./radar";
 import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
+import { wantDeal } from "./evbank/readers";
 import { evbankFor, home3For, home4For, committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, pinFreeMove, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
@@ -159,7 +160,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     picks: home4 ? openedBefore(seed, s, m, nowMs, full?.picks ?? news) : full?.picks ?? news,
     more: full?.more ?? mv.wire.more ?? 0,
     targets,
-    follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) || evbankFor(seed, s, m) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
+    follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) || evbankFor(seed, s, m) ? [] : caseReads(s, m.id, nowMs), tz, answers, talk: evbankFor(seed, s, m) ? wantDeal(seed, s, m) : null }),
     pipeline: stagesOf(pipe),
     market: { week: listed ? listed.total ?? listed.rows.length : 0, listed: listed ? listed.rows.length : 0 },
     network,
@@ -429,7 +430,7 @@ const whoAt = (r: Pick<PipelineRec, "to" | "name" | "other">) => {
 
 type Row = DayFollow & { rank: number; at: string };
 /** One list over open deals, papers out, intro asks and case studies read. One row a deal. */
-export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEntry>, today: string, nowMs: number, x: { off: ReadonlySet<string>; cases: ReturnType<typeof caseReads>; tz?: string; /** Who wrote back about an intro ask (lib/company/records.ts askAnswers). */ answers?: ReadonlyMap<string, AskAnswer> }): DayFollow[] {
+export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEntry>, today: string, nowMs: number, x: { off: ReadonlySet<string>; cases: ReturnType<typeof caseReads>; tz?: string; /** The deal Home already says wants to talk (lib/evbank). */ talk?: string | null; /** Who wrote back about an intro ask (lib/company/records.ts askAnswers). */ answers?: ReadonlyMap<string, AskAnswer> }): DayFollow[] {
   const agoDays = agoDaysIn(x.tz ?? "UTC");
   const out: Row[] = [];
   const papers = new Map(dealMoves(pipe.entries, nowMs, Infinity).map((d) => [d.id, d] as const));
@@ -480,6 +481,8 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
     } else if (met) {
       // Merlin can't see the member's calendar, and the deal's next step was the meeting: only they know.
       out.push({ ...base, kind: "meet", title: r.other ? `Did you meet someone at ${r.name ?? "this company"}?` : `Did you meet ${whoAt(r).replace(/^This company$/, "this company")}?`, why: `They replied ${ago(agoDays(replied!, today))}`, tone: "quiet", late: 0, act: "met", button: "Yes, we met", rank: 4, at: r.due! });
+    } else if (waiting && r.id === x.talk) {
+      seen.add(r.id);
     } else if (waiting) {
       out.push({ ...base, kind: "replied", title: r.other ? `Someone at ${r.name ?? "this company"} wrote back` : `${whoAt(r)} replied`, why: late ? lateWords(late) : `Replied ${ago(agoDays(replied!, today))}`, tone: late ? "late" : "good", late, act: "note", button: step, rank: 0, at: replied! });
     } else if (late && ask) {

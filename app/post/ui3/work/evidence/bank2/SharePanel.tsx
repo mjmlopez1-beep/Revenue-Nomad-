@@ -69,7 +69,7 @@ export function SharePanel({ row, view, web, onClose, onMore, onShared }: { row:
         </>
       }
     >
-      <div className="evb" data-evb-share={row.id}>
+      <div className="evb-page" data-evb-share={row.id}>
         {err && !v ? (
           <div className="evb-lost" role="alert">
             <p>{err}</p>

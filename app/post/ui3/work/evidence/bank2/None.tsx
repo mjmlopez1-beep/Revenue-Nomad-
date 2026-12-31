@@ -36,7 +36,7 @@ export function None({ v, gd, ask, build, fromRn, reading, noRn, onBack }: { v: 
   );
   const n = v.rn?.reviews ?? null;
   return (
-    <div className="evb" data-evbank="none">
+    <div className="evb-page" data-evbank="none">
       {onBack ? (
         <button type="button" className="cst-lk cst-back" onClick={onBack}>
           <WIc n="back" /> Evidence Bank

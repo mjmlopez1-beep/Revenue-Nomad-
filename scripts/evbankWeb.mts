@@ -50,6 +50,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await ctx.addCookies([{ name: "rn_table", value: ETOK[who], url: BASE }]);
       // Nothing leaves this machine.
       await ctx.route((u: URL) => !u.href.startsWith(BASE) && !/^(data|blob):/.test(u.href), (r: any) => (r.request().isNavigationRequest() ? r.fulfill({ status: 200, contentType: "text/html", body: "<p>stopped here</p>" }) : r.abort()));
+      await ctx.addInitScript("globalThis.__name = (f) => f;");
       const p = await ctx.newPage();
       p.setDefaultTimeout(15_000);
       p.on("pageerror", (e: Error) => errors.push(`${who}: ${e.message}`));
@@ -60,7 +61,16 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       return p;
     };
     const shot = async (p: any, name: string, full = true) => {
-      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: full });
+      if (!SHOTS) return;
+      // The page scrolls inside the app, so the window is made as tall as it for the picture.
+      const was = p.viewportSize();
+      if (full) {
+        const h = await p.evaluate(() => Math.max(innerHeight, ...[...document.querySelectorAll<HTMLElement>("main, main *")].filter((e) => e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => innerHeight + e.scrollHeight - e.clientHeight), document.documentElement.scrollHeight));
+        await p.setViewportSize({ width: w, height: Math.min(h, 6000) });
+        await p.waitForTimeout(500);
+      }
+      await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`) });
+      if (full) await p.setViewportSize(was);
     };
     const text = async (p: any, sel: string) => ((await p.locator(sel).first().innerText()) as string).replace(/\s+/g, " ").trim();
     const n = async (p: any, sel: string) => Number(await text(p, sel));
@@ -68,12 +78,12 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
     const fits = async (p: any, name: string) => {
       const bad = await p.evaluate((phone: boolean) => {
         const seen = (e: Element) => (e as HTMLElement).getClientRects().length > 0;
-        const all = [...document.querySelectorAll<HTMLElement>(".evb *, .evb-homes *")].filter((e) => seen(e) && !e.closest(".cst-shot, svg, .w-sr"));
+        const all = [...document.querySelectorAll<HTMLElement>(".evb-page *, .evb-homes *")].filter((e) => seen(e) && !e.closest(".cst-shot, svg, .w-sr"));
         return {
           wide: document.documentElement.scrollWidth > innerWidth + 1 ? document.documentElement.scrollWidth : 0,
           cut: all.filter((e) => /^(BUTTON|H1|H2|H3|P|B|SMALL|DD|DT|SPAN|A)$/.test(e.tagName) && !e.classList.contains("evb-cut") && !e.closest(".evb-bub") && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 2 && !e.querySelector("svg, img")).map((e) => e.textContent!.slice(0, 40)),
           small: phone ? all.filter((e) => e.matches("button, a") && e.getBoundingClientRect().height < 43.5).map((e) => e.textContent!.slice(0, 40)) : [],
-          dash: /[\u2014]/.test(document.querySelector(".evb, .evb-homes")?.textContent ?? ""),
+          dash: /[\u2014]/.test(document.querySelector(".evb-page, .evb-homes")?.textContent ?? ""),
         };
       }, ph);
       check(T(`${name}: nothing is cut or wider than the page`), !bad.wide && !bad.cut.length && !bad.small.length && !bad.dash, bad);
@@ -85,7 +95,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       }
       if (!on) {
         const p = await open("VERA", "/?p=evidence", "[data-bank]");
-        check(T("Evidence Bank is the page it was"), !(await p.locator(".evb").count()) && (await text(p, "h1")) !== "", null);
+        check(T("Evidence Bank is the page it was"), !(await p.locator(".evb-page").count()) && (await text(p, "h1")) !== "", null);
         const r = await p.evaluate(async () => (await fetch("/api/evbank")).status);
         check(T("its address answers 404"), r === 404, r);
         await p.context().close();
@@ -93,7 +103,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       }
 
       /* 1. Results. */
-      let p = await open("VERA", "/?p=evidence", ".evb[data-evbank=results]");
+      let p = await open("VERA", "/?p=evidence", ".evb-page[data-evbank=results]");
       const top = { opens: await n(p, "[data-ev-nums] [data-n=opens] b"), ends: await n(p, "[data-ev-nums] [data-n=ends] b"), asks: await n(p, "[data-ev-nums] [data-n=asks] b") };
       const below = await p.evaluate(() => [...document.querySelectorAll(".evb-ks dl")].map((d) => [...d.querySelectorAll("dd")].map((x) => Number(x.textContent))).reduce((a, x) => a.map((y, i) => y + x[i]), [0, 0, 0]));
       check(T("the three numbers say Last 30 days and are the sum of the cards under them"), (await text(p, "[data-ev-nums] .when")) === "Last 30 days" && top.opens > 0 && JSON.stringify([top.opens, top.ends, top.asks]) === JSON.stringify(below), { top, below });
@@ -114,7 +124,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await p.waitForSelector("[data-note]");
       check(T("Follow up opens the note to them, and Back is Evidence Bank"), /Your follow-up to Dana is drafted/.test(await text(p, "[data-note] h1")) && /Evidence Bank/.test(await text(p, ".cst-back")), await text(p, "[data-note] h1"));
       await p.locator(".cst-back").click();
-      await p.waitForSelector(".evb[data-evbank=results]");
+      await p.waitForSelector(".evb-page[data-evbank=results]");
       if (await p.locator("[data-ev-hero] [data-deal]").count()) {
         await p.locator("[data-ev-hero] [data-deal]").click();
         await p.waitForSelector("[data-ev-hero]", { state: "detached" });
@@ -123,7 +133,7 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await p.context().close();
 
       /* 2. The Share panel. */
-      p = await open("SENT", "/?p=evidence", ".evb[data-evbank=quiet]");
+      p = await open("SENT", "/?p=evidence", ".evb-page[data-evbank=quiet]");
       check(T("nothing opened: the companies that match, and no numbers"), /companies in your Pipeline match your .+ case study\./.test(await text(p, "[data-ev-hero] h1")) && !(await p.locator("[data-ev-nums]").count()), await text(p, "[data-ev-hero]"));
       check(T("the example is marked as one"), (await text(p, "[data-ev-example] .evb-tag")) === "Example");
       await fits(p, "no opens");
@@ -144,8 +154,11 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       check(T("their website is Coming soon while public pages are off"), /Coming soon/.test(await text(p, "[data-share-web]")));
       await p.locator("[data-share-note] textarea").first().fill("Hi Dana,\n\nMy own words.");
       await p.locator("[data-copy-note]").click();
-      await p.waitForFunction(async () => /My own words/.test(await navigator.clipboard.readText()));
-      const copied = (await p.evaluate(() => navigator.clipboard.readText())) as string;
+      let copied = "";
+      for (let i = 0; i < 40 && !/My own words/.test(copied); i++) {
+        await p.waitForTimeout(150);
+        copied = await p.evaluate(() => navigator.clipboard.readText());
+      }
       check(T("Copy the note makes that person's link and copies the member's words around it"), links() === 1 && /My own words\.\n\nSee how we did it: https?:\/\/\S+\/c\/\S+\n\n/.test(copied), copied);
       await p.locator("[data-copy-note]").click();
       await p.waitForTimeout(600);
@@ -160,27 +173,27 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await p.keyboard.press("Escape");
       await p.waitForSelector("[data-evb-share]", { state: "detached" });
       await p.reload({ waitUntil: "domcontentloaded" });
-      await p.waitForSelector(".evb[data-evbank]");
+      await p.waitForSelector(".evb-page[data-evbank]");
       check(T("the example is gone for good once something was shared"), !(await p.locator("[data-ev-example]").count()) && !!kept().profiles[EID.SENT].evBegun);
       await p.context().close();
 
       /* 3. No match, none yet, Free. */
-      p = await open("ALONE", "/?p=evidence", ".evb[data-evbank=quiet]");
+      p = await open("ALONE", "/?p=evidence", ".evb-page[data-evbank=quiet]");
       check(T("a case study that fits nobody has no match card"), !(await p.locator("[data-ev-hero=match]").count()) && (await p.locator("[data-ev-hero=another]").count()) === 1, await text(p, "[data-ev-hero]"));
       await shot(p, "b-no-match");
       await p.locator("[data-share-lead]").click();
       await p.waitForSelector("[data-share-link]");
       check(T("and its panel starts at the link"), !(await p.locator("[data-share-send]").count()));
       await p.context().close();
-      p = await open("NONE", "/?p=evidence", ".evb[data-evbank=none]");
+      p = await open("NONE", "/?p=evidence", ".evb-page[data-evbank=none]");
       check(T("no case study: one of their own clients, named"), /^Turn your work at (Harborline Data|Norwood Dental) into a case study\.$/.test(await text(p, "h1")), await text(p, "h1"));
       await fits(p, "none yet");
       await shot(p, "c-none-yet");
       await p.locator("[data-questions]").click();
       await p.waitForSelector("[role=dialog], .cst-flow");
       await p.context().close();
-      p = await open("FREE", "/?p=evidence", ".evb[data-evbank]");
-      const free = await text(p, ".evb");
+      p = await open("FREE", "/?p=evidence", ".evb-page[data-evbank]");
+      const free = await text(p, ".evb-page");
       check(T("Free: a company it can't see is never named"), !free.includes(EC.juniper[1]), free);
       await fits(p, "Free");
       await shot(p, "f-free");
@@ -193,10 +206,12 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       /* 4. Home, and the address the bell and Slack open. */
       p = await open("VERA", "/", "[data-ev-home]");
       check(T("Home says who wants to talk and who read, once each"), (await p.locator("[data-ev-home=want]").count()) === 1 && (await p.locator("[data-ev-home=reader]").count()) === 1 && !(await p.locator("[data-case-opens]").count()), await p.locator("[data-ev-home]").allInnerTexts());
+      check(T("Home never says Renee twice"), ((await p.locator("main").innerText()) as string).split("Reply to Renee").length === 2);
       await fits(p, "Home");
       await shot(p, "e-home");
       await p.locator("[data-not-now]").click();
       await p.waitForFunction(() => !/Dana/.test(document.querySelector("[data-ev-home=reader]")?.textContent ?? ""));
+      for (let i = 0; i < 40 && !kept().caseShare[EID.VERA].find((l: any) => l.to.name === "Dana Whitfield").doneAt; i++) await p.waitForTimeout(150);
       const dana = kept().caseShare[EID.VERA].find((l: any) => l.to.name === "Dana Whitfield");
       check(T("Not now is kept, so it stays away"), !!dana.doneAt);
       await p.context().close();

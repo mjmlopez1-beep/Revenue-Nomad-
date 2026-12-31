@@ -87,6 +87,11 @@ export const factsOf = (l: ShareLink, nowMs: number): W.LinkFacts => ({
 export const askedAt = (l: ShareLink): string | null => ((at) => (at && !(l.doneAt && l.doneAt >= at) ? at : null))(l.asks?.at(-1)?.at);
 const leadsOf = (s: State, id: string): StoredLead[] => bookIn(s, id)?.leads ?? [];
 
+/** The deal of who Home's first card says wants to talk: Home's follow-up list leaves that deal out, so one person is never on the page twice. */
+export const wantDeal = (seed: Seed, s: State, me: Member): string | null => {
+  const e = wantsOf(seed, s, me, dealsOf(seed, s, me))[0]?.deal;
+  return e?.id ?? null;
+};
 function wantsOf(seed: Seed, s: State, me: Member, deals: Deals): Want[] {
   const out: Want[] = [];
   const leads = leadsOf(s, me.id);
