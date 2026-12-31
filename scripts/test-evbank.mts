@@ -7,7 +7,8 @@
  * the matches and their reasons, the note, a link for many people, the bell and Slack once a reader a day, and nothing at all while off.
  * Over HTTP and in Chromium: the page with results, before any, and before a case study, the Share panel, Home, at 1440 and 390.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { EID, ETOK, writeEvbankWorld } from "./evbankWorld.mts";
@@ -54,6 +55,12 @@ async function lib() {
   const N = await import("../lib/evbank/note");
   const K = await import("../lib/evbank/slack");
   const fails = async (p: Promise<unknown>) => p.then(() => null, (e: Any) => ({ status: e.status, message: e.message, upgrade: e.upgrade }));
+
+  console.log("The words that wait for a Privacy version");
+  const P = await import("../lib/policy/uses119");
+  const src = execSync("git ls-files app lib", { cwd: ROOT, encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f) && f !== "lib/policy/uses119.ts" && existsSync(path.join(ROOT, f))).map((f) => readFileSync(path.join(ROOT, f), "utf8")).join("\n");
+  const wait = [...P.EVBANK_119, P.EVBANK_SLACK_119].flatMap((x) => x.split(/(?<=\.) /));
+  check("no page prints one, and no page reads them", !wait.some((x) => src.includes(x)) && !/EVBANK(_SLACK)?_119/.test(src), wait.filter((x) => src.includes(x)));
 
   console.log("Who read them");
   const v = await E.evView(ETOK.VERA, t0);
