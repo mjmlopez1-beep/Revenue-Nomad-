@@ -344,7 +344,7 @@ function CoTable({ rows, tab, acts, cols, f, onSort, flashId, mine, name }: { ro
               const td: Record<string, ReactNode> = {
                 what: s.head ? (
                   <i style={{ background: s.sig ? SIG_SAY[s.sig].c : NO_SIG }} title={s.head}>
-                    {s.head}
+                    {W.matchesShort(s.head)}
                   </i>
                 ) : null,
                 date: shortDay(s.day),

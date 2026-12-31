@@ -81,6 +81,7 @@ try {
     const chips = await page.locator(".cg3-sigs [data-sig]").evaluateAll((xs) => xs.map((x) => Number(x.getAttribute("data-count"))));
     check("the chips add up to Opportunities, and none is 0", n > 40 && chips.reduce((a, b) => a + b, 0) === n && chips.every((x) => x > 0), { n, chips });
     check("every card has a headline and one button", await page.locator(".cg3-card").evaluateAll((xs) => xs.length > 10 && xs.every((x) => !!x.querySelector("h2")?.textContent && x.querySelectorAll("button").length === 1)));
+    check("a company with no news says what it matches, never Strong fit alone", await page.locator(".cg3-card h2").evaluateAll((xs) => xs.every((x) => x.textContent !== "Strong fit") && xs.some((x) => /^Matches your ideal client on \w/.test(x.textContent ?? ""))), await page.locator(".cg3-card h2").allInnerTexts());
     check("the star says what it is, to a mouse and a screen reader", await page.locator(".cg3-star").first().evaluate((x) => x.getAttribute("title") === "Fractional Friendly" && x.getAttribute("aria-label") === "Fractional Friendly"));
     const sys = await num(page, '.cg3-sigs [data-sig="systems"]');
     await page.locator('.cg3-sigs [data-sig="systems"]').click();

@@ -177,6 +177,7 @@
 .h4-sheet .ui3 .dl-rows > .dl-f:nth-child(4n + 2) { background: #bfe0e4; }
 .h4-sheet .ui3 .dl-rows > .dl-f:nth-child(4n + 3) { background: #d9ecc0; }
 .h4-sheet .ui3 .dl-rows > .dl-f:nth-child(4n) { background: #f6c9a4; }
+.h4-sheet .ui3 .dl-rows > .dl-f .m-btn { order: 1; border: 1px solid #0b1d18; background: #fff; color: #0b1d18; }
 .h4-sheet .ui3 .dl-rows > .dl-f :is(.dl-why, .dl-link) { color: #0b1d18; }
 .h4-sheet .dl-rows + .dl-cards { margin-top: 16px; }
 .h4-sheet .ui3 .dl-people { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
