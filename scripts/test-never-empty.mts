@@ -5,7 +5,7 @@
  *   npx tsx scripts/test-never-empty.mts            and once more at each hour of HOURS, the reasons of a day alone (--reasons)
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ICPS, WHO, neverEnv, writeNever, type Who } from "./neverEmptyWorld.mts";
@@ -22,11 +22,24 @@ const check = (name: string, ok: boolean, got?: unknown) => {
 };
 const SMALL = process.argv.includes("--small");
 const EIGHT = process.argv.includes("--eight");
+const TAKEN = process.argv.includes("--taken");
 const DAY = 86_400_000;
 const now = Date.now();
 const dir = mkdtempSync(path.join(tmpdir(), "rn-never-"));
 process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
-const seed = writeNever(dir, now, SMALL ? 4 : EIGHT ? 8 : 640);
+const seed = writeNever(dir, now, SMALL ? 4 : EIGHT ? 8 : TAKEN ? 120 : 640);
+if (TAKEN) {
+  // 27 companies fit, all hired a fractional before and nothing more; every other one has a full-time leader in Sales. Nobody has a client.
+  const at = new Date(now - 5 * DAY).toISOString();
+  const old = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() - 40, 15)).toISOString().slice(0, 7);
+  seed.companies.forEach((c, i) => Object.assign(c.fields, { industry: i < 27 ? "SaaS" : "Education", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX" }));
+  seed.engagements = seed.companies.slice(0, 27).map((c, i) => ({ id: `e_t${i}`, companyId: c.id, verified: true, fields: { source: "Seat scan", role: "Fractional Finance lead", function: "Finance", type: "Fractional", status: "Ended", start: old, end: old } }));
+  writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+  const f = path.join(dir, "intel.json");
+  const s = JSON.parse(readFileSync(f, "utf8"));
+  s.leaders = Object.fromEntries(seed.companies.slice(27).map((c) => [c.id, { checkedAt: at, page: `https://${c.fields.website}/team`, functions: { Sales: { name: "Pat Quillmade", title: "VP Sales", kind: "full-time", at, url: `https://${c.fields.website}/team` } } }]));
+  writeFileSync(f, JSON.stringify(s));
+}
 for (const k of ["RN_HOME3", "RN_SETUP3", "RN_FIRST_REPLY", "RN_LOOK2", "RN_LOOK_HOME", "DATABASE_URL"]) delete process.env[k];
 Object.assign(process.env, neverEnv(dir));
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
@@ -46,7 +59,15 @@ if (EIGHT) {
   check("eight companies in all: five every day, whatever the reasons", !short.length, [short.length, ...some(short)]);
   process.exit(failed ? 1 : 0);
 }
+if (TAKEN) {
+  const w = WHO.find((x) => x.fn === "Sales" && x.icp === "usual" && x.plan === "pro")!;
+  const d = await home(w);
+  check("every fit says the same and the rest have a full-time leader in Sales: all five are fits", d.picks.length === 5 && d.picks.every((p: Any) => p.fits && / hired /.test(p.head)), d.picks.map((p: Any) => [p.fits, p.head, p.why]));
+  process.exit(failed ? 1 : 0);
+}
 if (SMALL) {
+  const t = spawnSync(process.execPath, [...process.execArgv, process.argv[1], "--taken"], { encoding: "utf8" });
+  check("every fit says the same and the rest have a full-time leader in Sales: all five are fits", t.status === 0, `${t.stdout}${t.stderr}`.slice(-900));
   const r = spawnSync(process.execPath, [...process.execArgv, process.argv[1], "--eight"], { encoding: "utf8" });
   check("eight companies in all: five every day, whatever the reasons", r.status === 0, `${r.stdout}${r.stderr}`.slice(-600));
   console.log("\nFour companies in all");
