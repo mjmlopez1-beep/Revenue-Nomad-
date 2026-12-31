@@ -155,9 +155,9 @@ try {
     await p.getByRole("option").first().click();
     await tap("Use these");
     await tap("Add all 3");
-    await p.getByText("companies in play").first().waitFor();
+    await p.getByText("companies in your pipeline").first().waitFor();
     const home = await p.locator("main").innerText();
-    check("set-up ends on Home, with 3 companies in play", /3 companies in play\./.test(home) && /Read the note/.test(home), home.slice(0, 500));
+    check("set-up ends on Home, with 3 companies in the pipeline", /3 companies in your pipeline\./.test(home) && /Read the note/.test(home), home.slice(0, 500));
     await shot(p, "after-home");
     const tok = await t.token();
     const me = (await read(tok, "/api/table")).body.me;
