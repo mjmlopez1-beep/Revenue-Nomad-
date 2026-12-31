@@ -330,10 +330,10 @@ try {
 
   /* ---------- Pipeline as members have it: the view, the filter, the order, the stage on a phone, the deal ---------- */
   const view = (p: P, name: string) => p.getByRole("tab", { name }).or(p.getByRole("button", { name })).or(p.getByRole("radio", { name })).locator("visible=true").first().click();
-  await place("Pipeline: the filter and the order", "/?p=pipeline", { do: async (p) => { await btn(p, /^Due today/).or(btn(p, /^Late/)).first().click(); await btn(p, /^Sort/).click(); }, y: 200 });
+  await place("Pipeline: the filter and the order", "/?p=pipeline", { do: async (p) => { await btn(p, /^Due today/).or(btn(p, /^Overdue/)).first().click(); await btn(p, /^Sort/).click(); }, y: 200 });
   await place("Pipeline: the table, sorted", "/?p=pipeline", { do: async (p) => { await view(p, "Table"); await btn(p, /^Sort/).click(); }, y: 200 });
   await place("Pipeline: a stage on a phone, Won and Lost on a computer", "/?p=pipeline", { do: async (p, w) => { await view(p, "Board"); if (w < 500) await btn(p, /^Meeting/).click(); else await p.getByTitle("Show Won and Lost").click(); } });
-  await place("Pipeline: an open deal, to its company", "/?p=pipeline", { do: async (p, w) => { await view(p, "Board"); if (w > 500) await btn(p, /^Late/).click(); await p.locator("[data-deal]:visible").first().click(); }, leave: async (p) => p.locator(".pl2-dr-name:visible").click() });
+  await place("Pipeline: an open deal, to its company", "/?p=pipeline", { do: async (p, w) => { await view(p, "Board"); if (w > 500) await btn(p, /^Overdue/).click(); await p.locator("[data-deal]:visible").first().click(); }, leave: async (p) => p.locator(".pl2-dr-name:visible").click() });
 
   /* ---------- Workflows: the list, the templates of one kind, a workflow's editor and its runs ---------- */
   if (on("Workflows")) {
