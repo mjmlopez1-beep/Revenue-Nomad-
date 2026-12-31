@@ -117,10 +117,10 @@ export const SIGNALS: readonly MatrixSignal[] = [
     sources: ["leadership-pages"],
     needs: "public",
     kind: "departure",
-    detector: "Rules: the same team page read OK twice, the title's function and level",
+    detector: "Rules: the same team page read OK twice, the title's function and level. With RN_NEED the CEO and the titles the reader files under no function too (lib/leaders/late.ts)",
     threshold: "Gone in the last 2 months, no full-time replacement on the page: High (0.55)",
     reqPerDay: 2800,
-    fns: { ...each(ALL, "partial"), ...each(TEAM_PAGE_FNS, "have"), Executive: "missing" },
+    fns: { ...each(ALL, "partial"), ...each(TEAM_PAGE_FNS, "have") },
   },
   {
     id: "funding",

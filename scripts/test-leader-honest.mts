@@ -40,6 +40,7 @@ const seed = {
   companies: [
     { id: "c_ops", fields: { name: "Brindlecove Services", website: "brindle.test", industry: "IT Services and IT Consulting", employees: "201–500", revenue: "$20M–$100M", hq: "Dallas, TX" } },
     { id: "c_old", fields: { name: "Oldfield Repair", website: "oldfield.test", industry: "IT Services and IT Consulting", employees: "201–500", revenue: "$20M–$100M", hq: "Austin, TX" } },
+    ...["c_late", "c_two", "c_off"].map((id) => ({ id, fields: { name: id === "c_late" ? "Fernhill Data" : id === "c_two" ? "Halcyon Freight" : "Wrenfold Labs", website: `${id.slice(2)}.test`, industry: "SaaS", employees: "51\u2013200", revenue: "$5M\u2013$20M", hq: "Dallas, TX" } })),
   ],
   engagements: [],
   contacts: [],
@@ -262,6 +263,46 @@ const xs = spreadX([100, 100, 103, 400], 24, 496, 24);
 check("markers on the same spot are spread apart, in order, within the line", xs.every((x, k) => k === 0 || x - xs[k - 1] >= 24) && xs[0] === 100 && xs[3] === 400, xs);
 const edge = spreadX([494, 495, 496], 24, 496, 24);
 check("at the line's end they spread back left, never past it", edge.every((x) => x <= 496) && edge[2] - edge[1] >= 24 && edge[1] - edge[0] >= 24, edge);
+
+/* ---------- a leader whose title the reader files under no function (RN_NEED) ---------- */
+
+console.log("\nA CEO, a head of client services, a chief partner officer: told of when they are gone");
+{
+  const { lateFn } = await import("../lib/leaders/late");
+  const names: [string, string | null][] = [
+    ["VP GTM Strategy & Operations", "RevOps"], ["Head of Commercial Operations", "RevOps"], ["Head of Client Services", "Customer Success"], ["Chief Client Officer", "Customer Success"], ["Chief Partner Officer", "Partnerships"], ["VP Ecosystem", "Partnerships"],
+    ["Head of Growth Marketing", "Growth"], ["Director, Product & Solutions Marketing", "Product Marketing"], ["VP of Sales Readiness", "Enablement"], ["Head of Growth Engineering", "AI GTM"], ["Founder & CEO", "Executive"],
+    ["Head of RevOps", null], ["VP Sales", null], ["Assistant to the CEO", null], ["Former CEO", null], ["President", null], ["Client Services Manager", null], ["Director of Ecosystem Restoration", null],
+  ];
+  check("each such title's function, and none for one the reader files already or one below a director", names.every(([x, fn]) => (lateFn(x)?.fn ?? null) === fn), names.filter(([x, fn]) => (lateFn(x)?.fn ?? null) !== fn));
+  const card = (n: string, x: string) => `<div><h3>${n}</h3><p>${x}</p></div>`;
+  const page = (...xs: [string, string][]) => ({ "/": html(`<nav><a href="/leadership">Leadership</a></nav><p>Welcome.</p>`), "/leadership": html(`<main><h1>Leadership</h1>${xs.map(([n, x]) => card(n, x)).join("")}</main>`) });
+  const CEO: [string, string] = ["Vera Tran", "Chief Executive Officer"], FIN: [string, string] = ["Dana Whitfield", "VP Finance"], CLI: [string, string] = ["Marcus Bell", "Head of Client Services"], PAR: [string, string] = ["Renee Oduya", "Chief Partner Officer"];
+  process.env.RN_SITE_FACTS = "people";
+  const reads = async (id: string, at: number, ...xs: [string, string][]) => {
+    sites[`${id.slice(2)}.test`] = page(...xs);
+    await t.saveLeaders([await one(id, `${id.slice(2)}.test`, day(at))], null, day(at));
+    return ((await t.loadState()).leaderDepartures ?? []).filter((x) => x.companyId === id).map((x) => `${x.fn} ${x.level}`).sort().join(", ");
+  };
+  delete process.env.RN_NEED;
+  await reads("c_off", 40, CEO, FIN, CLI, PAR);
+  check("off: nothing is told, as before", (await reads("c_off", 3, FIN)) === "");
+  process.env.RN_NEED = "1";
+  check("a first read tells nothing", (await reads("c_late", 40, CEO, FIN, CLI, PAR)) === "");
+  const gone = await reads("c_late", 20, FIN, ["Marcus Bell", "Chief of Staff"]);
+  check("the CEO and the partner chief gone: told, with their level. One who only has another job there is not", gone === "Executive C-level, Partnerships C-level", gone);
+  check("read again the same way: told once", (await reads("c_late", 10, FIN, ["Marcus Bell", "Chief of Staff"])) === gone);
+  const rows = S.detectSignals(sd, await t.loadState(), t0 - 30 * DAY, t0 + 5000).filter((x) => x.companyId === "c_late" && x.kind === "departure");
+  const said = rows.map((x) => P.signalWords({ ...x, co: { name: "Fernhill Data" } } as never, "")).sort();
+  check("its lines say CEO, and no name", said.length === 2 && /^No longer lists the CEO it listed /.test(said[0]) && /^No longer lists the Partnerships leader it listed /.test(said[1]) && !/Tran|Oduya/.test(JSON.stringify(await t.loadState().then((x) => x.leaderDepartures))), said);
+  const { sigHead } = await import("../app/post/ui3/companies/words");
+  check("and the Companies page's words", rows.map((x) => sigHead({ kind: "departure", line: "", at: x.at, say: P.factsSaid(x as never) } as never)).sort().join() === "No longer lists a CEO,No longer lists a Partnerships leader", rows.map((x) => P.factsSaid(x as never)));
+  check("a new CEO on the page: the news that there is none goes", (await reads("c_late", 2, ["Quinn Hale", "CEO"], FIN)) === "Partnerships C-level");
+  await reads("c_two", 40, CEO, FIN, CLI);
+  check("another CEO in their place, another head of clients: nobody is gone", (await reads("c_two", 3, ["Quinn Hale", "CEO"], FIN, ["Avery Moreno", "VP Client Experience"])) === "");
+  delete process.env.RN_NEED;
+  delete process.env.RN_SITE_FACTS;
+}
 
 server.close();
 server.closeAllConnections?.();

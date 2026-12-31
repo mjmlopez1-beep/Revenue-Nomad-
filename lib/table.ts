@@ -189,10 +189,11 @@ import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } fr
 import {
   REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, leadersReader, READER_VERSION, byWideReader, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
-  LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, type LeaderFn, type LeaderHow, type LeaderTop,
+  LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, type LeaderFn, type LeaderHow, type LeaderTop, LEADERS_MORE_MAX,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
 import { notItsSeat, partSeat, wrongPeopleSeat } from "./leaders/extract";
+import { lateGone, lateLed } from "./leaders/late";
 import { companyFactsOn, partOn, siteFactsOn, type FactReader, type KeptFacts, type PostingFacts, type PostingOutcome, type PostingSaid, type PostingTarget, type SiteFactKey, type SiteFacts, type SiteRead } from "./facts/types";
 import { bandOf } from "./facts/page";
 import { noAbout } from "./facts/noAbout";
@@ -22306,6 +22307,15 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           for (const [fn, l] of Object.entries(prev.functions))
             if (!functions[fn] && FUNCTIONS.includes(fn) && fn !== "Other" && l.how === "team page" && l.seenAt && l.seenAt < now && samePage(l))
               s.leaderDepartures.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, at: now, seenAt: l.seenAt });
+        // Those whose title the reader files under no function, the CEO first (RN_NEED). Told once.
+        if (needEnv() && prev && sameReader && leadersReadOk(prev) && o.team) {
+          const there = everyLeader({ functions: o.functions, top: o.top, more: o.more });
+          for (const x of lateGone(everyLeader(prev), there, Object.keys(functions), (o.more?.length ?? 0) >= LEADERS_MORE_MAX, samePage, sameName))
+            if (x.seenAt < now && !s.leaderDepartures.some((d) => d.companyId === o.companyId && d.fn === x.fn)) s.leaderDepartures.push({ companyId: o.companyId, ...x, at: now });
+          // Somebody has the job again: the news that nobody does goes.
+          const led = lateLed(there);
+          if (led.length) s.leaderDepartures = s.leaderDepartures.filter((d) => d.companyId !== o.companyId || !led.includes(d.fn));
+        }
         // People moves (RN_PEOPLE_MOVES=1, lib/people/moves.ts): a named leader the team page listed before and no longer
         // does, remembered so a move to another company can be matched by name and prior company. Names already on file only.
         if (prev && sameReader && leadersReadOk(prev) && o.team && peopleMovesEnabled()) {

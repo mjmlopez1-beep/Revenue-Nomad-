@@ -495,7 +495,8 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       score = pr.p * timing(sinceMonths(sig.atMs, nowMs), pr.gap) * fit;
       ahead = aheadOf(pr.gap, sinceMonths(sig.atMs, nowMs));
       // The leader who left may already be replaced: a full-time leader of the function there now says the seat looks filled.
-      whyNow = ftLed ? `${leadWord(p.fn)} gone from its website · ${inPlaceWords(p.fn, know)}, so the seat looks filled` : `${leadWord(p.fn)} gone from its website · ${pr.why}`;
+      const who = p.fn === "Executive" ? "CEO" : leadWord(p.fn);
+      whyNow = ftLed ? `${who} gone from its website · ${inPlaceWords(p.fn, know)}, so the seat looks filled` : `${who} gone from its website · ${pr.why}`;
       break;
     }
     case "sales-build": {

@@ -254,6 +254,7 @@ function waveTitle(sig: MemberSignal, seen: boolean): string | null {
 
 export function signalWords(sig: MemberSignal, title: string): string {
   const fn = sig.fn ?? "";
+  const gone = sig.fn === "Executive" ? "CEO" : `${fn} leader`;
   switch (sig.kind) {
     case "adjacent":
       return cap(hiredWords(sig));
@@ -266,7 +267,7 @@ export function signalWords(sig: MemberSignal, title: string): string {
     case "sales-build":
       return `Posted ${salesRoles(sig)}`;
     case "departure":
-      return sig.gone?.seenAt ? `No longer lists the ${fn} leader${listedOn(sig)}` : `No longer lists a ${fn} leader`;
+      return sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`;
     case "tenure":
       return `Its fractional ${fn} seat is ${sig.tenure?.months ?? 12} months in`;
     case "rehire":
@@ -308,6 +309,7 @@ const lowerFirst = (v: string) => (/^[A-Z](?![A-Z])/.test(v) ? v.charAt(0).toLow
  */
 export function viewLine(sig: MemberSignal): string {
   const fn = sig.fn ?? "";
+  const gone = sig.fn === "Executive" ? "CEO" : `${fn} leader`;
   switch (sig.kind) {
     case "adjacent": {
       const h = hiredWords(sig);
@@ -322,7 +324,7 @@ export function viewLine(sig: MemberSignal): string {
     case "sales-build":
       return `Posted ${salesRoles(sig)} · ${sig.why}`;
     case "departure":
-      return `${sig.gone?.seenAt ? `No longer lists the ${fn} leader${listedOn(sig)}` : `No longer lists a ${fn} leader`} on its website · A seat like yours may need cover`;
+      return `${sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`} on its website · A seat like yours may need cover`;
     case "tenure":
     case "rehire":
     case "arrival":
@@ -339,7 +341,7 @@ export function viewLine(sig: MemberSignal): string {
 }
 
 /** A leader's job as the team page had it: "CRO", "VP of Sales". */
-const leaderSays = (fn: string | null, level: string | undefined): string | undefined => ((l) => (fn && l ? leaderJob(fn, l).replace(/^VP /, "VP of ") : undefined))(LEADER_LEVELS.find((x) => x === level) as LeaderLevel | undefined);
+const leaderSays = (fn: string | null, level: string | undefined): string | undefined => fn === "Executive" ? "CEO" : ((l) => (fn && l ? leaderJob(fn, l).replace(/^VP /, "VP of ").replace(/^C-level .*/, `${fn} leader`) : undefined))(LEADER_LEVELS.find((x) => x === level) as LeaderLevel | undefined);
 /** What viewLine says, as facts (types.ts SigFacts). Undefined for a kind whose line is all there is. */
 export function factsSaid(sig: MemberSignal): SigFacts | undefined {
   const fn = sig.fn ? { fn: sig.fn } : {};
