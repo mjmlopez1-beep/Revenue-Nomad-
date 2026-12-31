@@ -208,7 +208,36 @@ for (const [say, who] of WHO)
       await p.context().close();
     });
 
+/* ---------- the Tools menu and the filters: whole on screen ---------- */
+await step("tools and filters", async () => {
+  const p = await go("LONG", "seats");
+  await p.locator(".cg3-rt").getByRole("button", { name: /^Tools/ }).click();
+  await nap(300);
+  r.check("Tools: nothing in the menu is cut off", await p.evaluate(() => { const m = document.querySelector(".t2-tools")!.closest(".cg3-pop")!.getBoundingClientRect(); return [...document.querySelectorAll(".t2-tools button, .t2-tools input, .t2-tools textarea")].every((x) => { const b = x.getBoundingClientRect(); return b.left >= m.left && b.right <= m.right; }); }));
+  await shot(p, "seats-tools-1440");
+  await p.keyboard.press("Escape");
+  await p.locator(".cg3-filters").getByRole("button", { name: /^Company/ }).click();
+  await p.locator(".t2-win .t2-x").waitFor();
+  r.check("Filters: the X is on top and can be tapped", await p.evaluate(() => { const x = document.querySelector(".t2-win .t2-x")!; const b = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }));
+  await shot(p, "seats-filters-1440");
+  await p.locator(".t2-win .t2-x").click();
+  r.check("  and it closes them", await r.until(async () => (await p.locator(".t2-win").count()) === 0));
+  await p.context().close();
+});
+
 /* ---------- picked rows, sorting, a phone ---------- */
+await step("a hidden row picked", async () => {
+  // Free: a hidden row that is picked opens one window, in the middle, with the unlock and its price and nothing else to press.
+  const f = await go("FREE", "people");
+  await f.locator(`${ROW}`).filter({ hasText: "Name hidden" }).first().locator(".t2-bx").click();
+  await f.locator(".t2-pk").getByRole("button", { name: "Unlock", exact: true }).click();
+  const w = f.locator(".t2-win");
+  await w.waitFor();
+  const btns = (await w.locator(".wb-selbar button:visible").allInnerTexts()).map((x) => x.trim());
+  r.check("Free, a hidden row picked: one button, the unlock and its price", btns.length === 1 && /^Open 1 company · 3 credits$/.test(btns[0]), btns);
+  await shot(f, "people-unlock-picked-1440");
+  await f.context().close();
+});
 await step("picked rows", async () => {
   const p = await go("LONG", "seats");
   await p.locator(`${ROW} .t2-bx`).nth(0).click();
@@ -248,16 +277,6 @@ for (const [say, env] of [["off", {}], ["owner only, another member", { RN_TABLE
     await p.locator(ROW).first().waitFor();
     x.check(`${t}: the page as it was`, (await p.locator(".cg3.t2, .cg3-face").count()) === 0 && (await p.locator(".wb-host, .wb-list, .wb-scroll").count()) > 0);
     await p.context().close();
-  // Free: a hidden row that is picked opens one window, in the middle, with the unlock and its price and nothing else to press.
-  const f = await go("FREE", "people");
-  await f.locator(`${ROW}`).filter({ hasText: "Name hidden" }).first().locator(".t2-bx").click();
-  await f.locator(".t2-pk").getByRole("button", { name: "Unlock", exact: true }).click();
-  const w = f.locator(".t2-win");
-  await w.waitFor();
-  const btns = (await w.locator(".wb-selbar button:visible").allInnerTexts()).map((x) => x.trim());
-  r.check("Free, a hidden row picked: one button, the unlock and its price", btns.length === 1 && /^Open 1 company · 3 credits$/.test(btns[0]), btns);
-  await shot(f, "people-unlock-picked-1440");
-  await f.context().close();
   }
   const me = await x.call(W.TOK.LONG, "GET", "/api/table");
   const known = await x.call(W.TOK.LONG, "GET", "/api/paths?known=1");
