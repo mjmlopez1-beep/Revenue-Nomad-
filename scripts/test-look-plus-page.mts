@@ -218,7 +218,7 @@ try {
   for (const w of [1440, 390]) {
     const p = await open("jo", w, bill);
     const x = await card(p);
-    check(`${w}: Plan and billing: what they have, the next payment and Cancel`, /^500 names a month The next payment is \$35 on \w+ \d+(, \d+)?\. Cancel 500 names$/.test(x), x);
+    check(`${w}: Plan and billing: what they have, the next payment and Cancel`, /^500 company names a month The next payment is \$35 on \w+ \d+(, \d+)?\. Cancel 500 names$/.test(x), x);
     await p.locator("[data-names-plan]").evaluate((e) => e.scrollIntoView({ block: "center" }));
     await shot(p, `05-billing-on-${w}`);
     if (w > 500) {
@@ -229,7 +229,7 @@ try {
       await p.getByRole("button", { name: "Cancel 500 names" }).click();
       await p.locator('[data-names-plan="ending"]').waitFor();
       const y = await card(p);
-      check("cancelled: it says until when, and can be kept", /^500 names a month Cancelled\. The names run until \w+ \d+(, \d+)?\. Keep 500 names$/.test(y) && subs.sub_names.cancel_at_period_end === true, y);
+      check("cancelled: it says until when, and can be kept", /^500 company names a month You keep 500 names until \w+ \d+(, \d+)?\. Keep 500 names$/.test(y) && subs.sub_names.cancel_at_period_end === true, y);
       await p.locator("[data-names-plan]").evaluate((e) => e.scrollIntoView({ block: "center" }));
       await shot(p, "07-billing-ending-1440");
       await p.getByRole("button", { name: "Keep 500 names" }).click();
@@ -247,7 +247,7 @@ try {
     await q.context().close();
     const p = await open("li", 1440, bill);
     const x = await card(p);
-    check("a payment that failed: said on its own row, and Pro's card says nothing of it", /^500 names a month The last payment didn't go through\. Update your card Cancel 500 names$/.test(x) && (await p.locator("[data-pay-failed]").count()) === 0, x);
+    check("a payment that failed: said on its own row, and Pro's card says nothing of it", /^500 company names a month The last payment didn't go through\. Update your card Cancel 500 names$/.test(x) && (await p.locator("[data-pay-failed]").count()) === 0, x);
     await p.locator("[data-names-plan]").evaluate((e) => e.scrollIntoView({ block: "center" }));
     await shot(p, "08-billing-failed-1440");
     await p.context().close();

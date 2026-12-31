@@ -346,7 +346,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         }
         await stripe.setCancel(x.subscriptionId, true);
         await namesEnding(me.id, x.subscriptionId, nowMs);
-        return { message: `Cancelled. You keep ${LOOK_PLUS.names} names until ${dayWords(x.until ?? new Date(nowMs).toISOString())}. Nothing more is charged for them.` };
+        return { message: `Cancelled. Nothing more is charged for your ${LOOK_PLUS.names} names.` };
       }
       case "namesKeep": {
         const x = rec?.lookPlus;

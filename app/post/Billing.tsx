@@ -1248,9 +1248,9 @@ export function NamesPlanCard({ plan, refresh }: { plan: PlanView; refresh: () =
   return (
     <section className="tp-card" aria-labelledby="bl-names-h" data-names-plan={x.state}>
       <h2 className="tp-card-h" id="bl-names-h">
-        {x.names} names a month
+        {x.names} company names a month
       </h2>
-      <p className="cr-note">{x.state === "on" ? `The next payment is $${x.price} on ${day(x.at)}.` : x.state === "ending" ? `Cancelled. The names run until ${day(x.at)}.` : "The last payment didn't go through."}</p>
+      <p className="cr-note">{x.state === "on" ? `The next payment is $${x.price} on ${day(x.at)}.` : x.state === "ending" ? `You keep ${x.names} names until ${day(x.at)}.` : "The last payment didn't go through."}</p>
       <div className="bl-acts">
         {x.state === "failed" && (
           <button type="button" className="btn btn-pine" disabled={!!busy} aria-busy={busy === "portal"} onClick={() => run("portal")}>

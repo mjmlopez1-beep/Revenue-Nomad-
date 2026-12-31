@@ -379,7 +379,7 @@ async function run() {
 
   const c = await ask("m_mo", "namesCancel");
   v = (await me("m_mo")).plan!;
-  check("Cancel: set to end at Stripe, kept to the end of the month, Pro untouched", subs.get("sub_n_m_mo")!.cancel_at_period_end && !subs.get("sub_pro_m_mo")!.cancel_at_period_end && v.lookPlus?.state === "ending" && near(v.lookPlus.at, buy.end) && !v.cancelAt && /^Cancelled\. You keep 500 names until /.test(c.message ?? ""), { c, v: v.lookPlus });
+  check("Cancel: set to end at Stripe, kept to the end of the month, Pro untouched", subs.get("sub_n_m_mo")!.cancel_at_period_end && !subs.get("sub_pro_m_mo")!.cancel_at_period_end && v.lookPlus?.state === "ending" && near(v.lookPlus.at, buy.end) && !v.cancelAt && /^Cancelled\. Nothing more is charged for your 500 names\.$/.test(c.message ?? ""), { c, v: v.lookPlus });
   check("Keep takes it back", (await ask("m_mo", "namesKeep")).status === 200 && !subs.get("sub_n_m_mo")!.cancel_at_period_end && (await me("m_mo")).plan?.lookPlus?.state === "on");
   const fail = evt("invoice.payment_failed", invObj(buy.w, "in_f", buy.end, plus(buy.end, 1), { amount_paid: 0 }), nowS() + 5);
   await hook(fail);
