@@ -106,9 +106,9 @@ try {
 
   console.log("\n5. Every function there today is on the new page (docs of where each went: the names below)");
   const src = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
-  const page = src("app/post/ui3/look5/Crystal5.tsx") + src("app/post/ui3/look5/Filter5.tsx") + src("app/post/ui3/look5/step.tsx");
+  const page = src("app/post/ui3/look5/Crystal5.tsx") + src("app/post/ui3/look5/Filter5.tsx") + src("app/post/ui3/look5/step.tsx") + src("app/post/ui3/look5/Table5.tsx") + src("app/post/ui3/look5/Out5.tsx");
   for (const [what, has] of Object.entries({
-    "Edit ideal client": /openProfile/, "Today, 7 and 30 days": /setRadarRange/, "What matters to you": /radarTune/, "the table": /<Legacy \/>/, "every kind": /setKind\(y\.k\)/, "Act now": /<ActNowPanel/, "My signals": /<MySignalsSheet/, "open roles": /<HiringNow embedded/,
+    "Edit ideal client": /openProfile/, "Today, 7 and 30 days": /setRadarRange/, "What matters to you": /radarTune/, "the table": /<Table5 /, "sort by any heading": /<SortHeader/, "tick rows": /unlockMany/, "Write notes": /setNotes/, "added columns": /companyCell/, "where I know someone": /setRadarKnow/, "a day's link": /c\.toBase/, "Not in your ball": /OutRow/, "Not for me, and why": /OUT_WORDS\[k\]/, "a full-time leader": /<LeaderReport/, "say what matters": /tuneFromWords/, Reset: /data-tune-reset/, "email and Slack": /openPage\("notifications"\)/, "every kind": /setKind\(y\.k\)/, "Act now": /<ActNowPanel/, "My signals": /<MySignalsSheet/, "open roles": /<HiringNow embedded/,
     Open: /label: "Open the company"/, "Add to pipeline": /CO_ACT_WORDS\.pipeline/, Refer: /<PassButton/, Watch: /acts\.follow/, "Why it matters": /<WhyPanel/, "Not now": /label: "Not now"/, "who leads": /whoLeadsAsk/, "how strong": /STRENGTH_LEGEND/, "how the days count": /RANGE_RULE/,
     "Show more": /onMore/, "Free's strip": /openPlans\("crystal"\)/, "the trial's day": /TRIAL_OPENS_DAILY/, "nothing today": /NO_SIGNALS_TODAY/, "companies outside": /outsideSay/, Lookalikes: /data-crystal-lookalikes/, Visitors: /data-crystal-looking/,
   })) check(what, has.test(page));
@@ -224,14 +224,66 @@ async function pages() {
       const t0 = await p.locator(".l5-face button", { hasText: "Table" }).count();
       check("Cards and Table stand beside Filter, outside it", t0 === 1 && (await p.locator(".l5-end [data-filter-open]").count()) === 1);
       await p.locator(".l5-face button", { hasText: "Table" }).click();
-      await p.locator(".cb-host table, .cb-host [role=table], .cb-host [role=grid]").first().waitFor();
-      const heads = (await p.locator(".cb-host thead th, .cb-host [role=columnheader]").allInnerTexts()).map((x: string) => x.trim()).filter(Boolean);
-      check("the table shows in one tap, with its columns", heads.length >= 6, heads);
-      const under = (await p.locator(".cb-host").first().boundingBox())!.y - ((b) => b.y + b.height)((await p.locator(".l5-top").boundingBox())!);
-      check("the table starts under the tabs, with no gap", under <= 40, under);
+      const tb = p.locator(".cg3-tw table");
+      await tb.waitFor();
+      await p.locator("[data-row] [data-step]:not([data-step=wait])").first().waitFor();
+      const heads = (await tb.locator("thead th").allInnerTexts()).map((x: string) => x.trim()).filter(Boolean);
+      check("the table shows in one tap, with its columns", ["Company", "Likely", "Why now", "Date", "You know", "Next step"].every((h) => heads.includes(h)), heads);
+      check("no panel over or beside it by itself", (await p.locator(".l5-side, .cb-side, aside.cb-side").count()) === 0);
+      const fits = async () => p.locator(".cg3-scroll").evaluate((x: HTMLElement) => x.scrollWidth - x.clientWidth);
+      check("it fits 1440 with no sideways scroll", (await fits()) <= 0 && (await wide(p)) <= 0, await fits());
+      const look = await tb.evaluate((x: HTMLElement) => ({ head: getComputedStyle(x.querySelector("th")!).backgroundColor, size: getComputedStyle(x.querySelector("tbody td:nth-child(5)")!).fontSize }));
+      check("in the look of the Companies table", look.head === "rgb(15, 44, 33)" && look.size === "14px", look);
+      check("a next step on every row", (await tb.locator("tbody tr").count()) === (await tb.locator("tbody tr :is([data-step], [data-unlock-co], .cg3-btn)").count()), await tb.locator("tbody tr").count());
+      check("High, Medium and Low", (await tb.locator(".l5-band").allInnerTexts()).every((x: string) => /^(High|Medium|Low)$/.test(x.trim())) && (await tb.locator(".l5-band").count()) > 0);
       await shot(p, "crystal-table-1440");
+      const names = async () => tb.locator("tbody .cg3-co").allInnerTexts();
+      const was = await names();
+      await tb.locator("thead button", { hasText: "Company" }).click();
+      check("a heading sorts", JSON.stringify(await names()) === JSON.stringify([...was].sort((a: string, b: string) => a.localeCompare(b))), await names());
+      await p.locator(".cg3-f", { hasText: /^Sort:/ }).click();
+      await p.locator(".cg3-opt", { hasText: "Most likely first" }).click();
+      check("Sort puts the list back in its own order", JSON.stringify(await names()) === JSON.stringify(was), await names());
+      await p.locator("[data-t-range='7d']").click();
+      await p.waitForFunction(() => document.querySelectorAll("[data-row]").length === 3, undefined, { timeout: 10_000 }).catch(() => {});
+      check("the days filter it", (await tb.locator("tbody tr").count()) === 3, await tb.locator("tbody tr").count());
+      await p.locator("[data-t-range='30d']").click();
+      await p.waitForFunction((n: number) => document.querySelectorAll("[data-row]").length === n, was.length, { timeout: 10_000 }).catch(() => {});
+      await tb.locator("[data-reason]").first().click();
+      await p.locator(".l5-side").waitFor();
+      const off = await p.locator(".l5-side").evaluate((x: HTMLElement) => ((r) => [Math.abs(r.left + r.width / 2 - innerWidth / 2), Math.abs(r.top + r.height / 2 - innerHeight / 2)])(x.getBoundingClientRect()));
+      check("a row's reason opens why it is here, in the middle of the screen", off.every((n: number) => n <= 1) && /What Merlin sees/i.test(await p.locator(".l5-side").innerText()), off);
+      await p.locator(".l5-side [data-step]:not([data-step=wait])").waitFor();
+      await shot(p, "crystal-table-why-1440");
+      await p.locator("[data-not-for-me]").click();
+      check("Not for me asks why", (await p.locator("[data-out]").count()) === 4);
+      const gone = await tb.locator("tbody tr").first().getAttribute("data-row");
+      await p.locator("[data-out=size]").click();
+      await p.waitForFunction((id: string) => !document.querySelector(`[data-row="${id}"]`), gone, { timeout: 10_000 }).catch(() => {});
+      check("and it leaves the table", (await p.locator(`[data-row="${gone}"]`).count()) === 0 && (await p.locator(".l5-side").count()) === 0);
+      await p.locator("[data-t-out]").click();
+      await p.locator(`[data-out-row="${gone}"]`).waitFor();
+      check("Not in your ball lists it with the reason", /Too small or too big/.test(await p.locator(`[data-out-row="${gone}"]`).innerText()));
+      await shot(p, "crystal-table-out-1440");
+      await p.locator(`[data-out-row="${gone}"] button`, { hasText: "Bring it back" }).click();
+      await p.locator(`[data-out-row="${gone}"]`).waitFor({ state: "detached" });
+      await p.locator("[data-t-out]").click();
+      check("Bring it back puts it back", await p.locator(`[data-row="${gone}"]`).waitFor({ timeout: 10_000 }).then(() => true, () => false));
+      await tb.locator("tbody .l5-tick").nth(0).click();
+      await tb.locator("tbody .l5-tick").nth(1).click();
+      const bar = await p.locator(".l5-pk").innerText();
+      check("ticked rows can go to the pipeline, be watched, get notes or go", ["2 picked", "Add to pipeline", "Watch", "Write notes", "Not now", "Clear"].every((x) => bar.includes(x)), bar);
+      await shot(p, "crystal-table-picked-1440");
+      await p.locator(".l5-pk .clr").click();
+      await p.locator(".cg3-f", { hasText: "Columns" }).click();
+      await p.locator(".cg3-opt", { hasText: "Industry" }).click();
+      await p.keyboard.press("Escape");
+      check("a column can be added", (await tb.locator("thead th").allInnerTexts()).some((x: string) => x.trim() === "Industry"));
+      check("the button stays in reach with more columns", await tb.locator("tbody tr").first().locator("[data-step], .cg3-btn").first().evaluate((x: HTMLElement) => ((r) => r.right <= innerWidth && r.left > 0)(x.getBoundingClientRect())));
+      const tall = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("main.l5 :is(button, a)")].filter((x) => x.offsetParent && x.getBoundingClientRect().height < 35.5).map((x) => x.innerText || x.getAttribute("aria-label")));
+      check("no tiny taps in the table", tall.length === 0, tall);
       await p.reload({ waitUntil: "domcontentloaded" });
-      await p.locator(".cb-host table, .cb-host [role=table], .cb-host [role=grid]").first().waitFor();
+      await p.locator(".cg3-tw table").waitFor();
       check("the table is still the choice after a reload", (await p.locator(".l5-face [aria-pressed=true]").innerText()).trim() === "Table");
       await p.locator(".l5-face button", { hasText: "Cards" }).click();
       await ready(p);
@@ -370,6 +422,9 @@ async function pages() {
       } else check("everyone in one tap, each once", false, "no See all");
       await p.locator("[data-co-all=facts]").click();
       check("every fact in one tap", (await p.locator("[data-co-fact]").count()) >= 13, await p.locator("[data-co-fact]").count());
+      const more = await p.locator("[data-co-more]").innerText();
+      check("See all facts: no empty heading, no three sentences, nothing Merlin hasn't done", !/No About yet|Hires fractionals|From member|hasn.t checked|They hired fractionals/.test(more) && (await p.locator("[data-co-more] dd").allInnerTexts()).every((x: string) => x.trim().length > 0), more);
+      check("a full-time leader can still be told", /They have a full-time sales leader/i.test(more), more);
       await shot(p, "company-facts-1440");
       await p.locator("#co-note-new").fill("Ask about the board");
       await p.locator("[data-co-note-save]").click();
@@ -405,7 +460,14 @@ async function pages() {
           const hit = bodies.flatMap((t) => tell.filter((n) => t.toLowerCase().includes(n.toLowerCase())).map((n) => `${n}: ${t.slice(0, 90)}`));
           check(`${name}, ${width}: no answer, address or line names it, or its raise`, bodies.length > 1 && hit.length === 0 && !tell.some((n) => `${p.url()} ${text}`.toLowerCase().includes(n.toLowerCase())), hit);
           check(`${name}, ${width}: its button unlocks it`, /Unlock/.test(await p.locator("[data-co-top]").innerText()), text);
-        } else check(`${name}, ${width}: it asks what the member knows, and looks for someone`, /What do you know about Kinfield Software\?/.test(text) && /Find who hires at|Add Kinfield/.test(text) && /No one is listed/.test(text), text);
+        } else {
+          check(`${name}, ${width}: the name has its website under it and no line about what is missing`, /kinfieldsoftware\.example/.test(await p.locator("[data-head-facts]").innerText()) && !/not on file/i.test(await p.locator("[data-head-facts]").innerText()), await p.locator("[data-head-facts]").innerText());
+          check(`${name}, ${width}: No history yet`, /No history yet\./.test(await p.locator("[data-co-history]").innerText()) && !/Nothing has happened/.test(text));
+          const blank = await p.locator(".l5-auto > .l5-cx.t").evaluateAll((l: HTMLElement[]) => Math.min(...l.map((x) => ((r) => r.bottom - Math.max(...[...x.children].map((y) => y.getBoundingClientRect().bottom)))(x.getBoundingClientRect()))));
+          const hole = await p.locator(".l5-auto > .l5-cx.t").evaluateAll((l: HTMLElement[]) => Math.max(...l.map((x) => ((k) => Math.max(0, ...k.slice(1).map((y, n) => y.getBoundingClientRect().top - k[n].getBoundingClientRect().bottom)))([...x.children]))));
+          check(`${name}, ${width}: the empty cards are as short as what they say`, blank <= 28 && hole <= 90, { blank, hole });
+          check(`${name}, ${width}: it asks what the member knows, and looks for someone`, /What do you know about Kinfield Software\?/.test(text) && /Find who hires at|Add Kinfield/.test(text) && /No one is listed/.test(text), text);
+        }
         await shot(p, `company-${name}-${width}`);
         await x.close();
       }

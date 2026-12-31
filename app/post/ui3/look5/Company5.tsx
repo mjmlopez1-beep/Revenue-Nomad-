@@ -9,6 +9,9 @@
  */
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { closestCase } from "@/lib/evidence/closest";
+import { checkedWords } from "@/lib/provenance";
+import { fundingOf } from "../../company/sections/Funding";
+import { planKind } from "../../display";
 import { workOn } from "@/lib/evidence/onRecord";
 import type { CompanyRecord } from "@/lib/company/record";
 import { ICP_FACT } from "@/lib/idealClient";
@@ -23,10 +26,16 @@ import type { RoleLine } from "@/lib/read/theRead";
 import { titleInLine } from "@/lib/roleWork";
 import { fmtValue, useToast } from "../../../ui/shared";
 import { openEvidence } from "../../evidence/open";
-import { HistoryWayRows } from "../../history/History";
+import { HistoryBackers, HistoryWayRows } from "../../history/History";
 import { HowThis } from "../../HowThis";
 import { buildMove } from "@/lib/moves";
-import { shown, waitWords, coverOf, type CoInfo } from "../../model";
+import { fnGap, shown, waitWords, coverOf, type CoInfo } from "../../model";
+import { useAbout } from "../../About";
+import { LeaderReport } from "../../LeaderReport";
+import { storyTag } from "../../Tables";
+import { UnlockAll, planOf } from "../../company/sections/Unlock";
+import { useFreePeople } from "../homeDayStore";
+import { isFractionalLead } from "@/lib/leaders/types";
 import { useNetwork } from "../../network/useNetwork";
 import { useKnown } from "../../network/usePaths";
 import { useApp } from "../../shell/pages";
@@ -42,7 +51,7 @@ import { earnAmt, earnOf } from "../personModel";
 import { PersonBtn, cardCo } from "../PersonCard";
 import { Av, CoLogo, RowMenu, type MenuItem } from "../parts";
 import { picOf, type CoPerson, type SeatLine } from "../coIntel";
-import { FactsMore, Note, WarmOpen, WhyNow, fitHead, useFacts, useNotes, whySources } from "../company/Cards";
+import { Note, WarmOpen, WhyNow, fitHead, useFacts, useNotes, whySources } from "../company/Cards";
 import { PeopleCard, Row, SeatsSheet, peopleOf } from "../company/People";
 import type { NoteAsk, TopDraw } from "../company/Top";
 import { HISTORY_SHOWN, firstOf, historyDay, newOpenings, saysClient, sectionId, type HistoryItem } from "../company/pageModel";
@@ -55,6 +64,8 @@ const plus1 = (n: number | null | undefined) => <Plus n={n} />;
 
 export function Head5({ i, h1, line, site, li, pos, onStep, menu, onWatch }: { i: CoInfo; h1: RefObject<HTMLHeadingElement | null>; line: string; site: string | null; li: string | null; pos: { n: number; of: number } | null; onStep: (by: 1 | -1) => void; menu: MenuItem[]; onWatch: () => void }) {
   const on = !!i.c.following;
+  // Nothing on file but the website: the website alone, never a line that says so.
+  const says = line.replace(/^Details not on file(?: · )?/, "");
   return (
     <header className="l5-coh">
       <CoLogo i={i} s={64} />
@@ -63,10 +74,10 @@ export function Head5({ i, h1, line, site, li, pos, onStep, menu, onWatch }: { i
           {coName(i)}
         </h1>
         <p data-head-facts>
-          {line || "Industry and size not on file yet"}
+          {says}
           {site ? (
             <>
-              {" · "}
+              {says ? " · " : null}
               <a href={`https://${site}`} target="_blank" rel="noopener noreferrer" data-head-site>
                 {site}
               </a>
@@ -74,7 +85,7 @@ export function Head5({ i, h1, line, site, li, pos, onStep, menu, onWatch }: { i
           ) : null}
           {li ? (
             <>
-              {" · "}
+              {says || site ? " · " : null}
               <a href={`https://www.${li}`} target="_blank" rel="noopener noreferrer" data-head-linkedin>
                 LinkedIn
               </a>
@@ -598,32 +609,92 @@ function Facts5({ i, name, fn, fit, seats }: { i: CoInfo; name: string | null; f
         </button>
       ) : null}
       {open ? (
-        <div className="l5-white">
-          <FitMore fit={fit} />
-          <FactsMore i={i} name={name} />
-          <WarmOpen i={i} />
-        </div>
+        <More5 i={i} name={name} fn={fn} fit={fit} fns={fns.length} />
       ) : null}
     </section>
   );
 }
-/** What does not match, what is not on file, and what else says they buy. */
-function FitMore({ fit }: { fit: Fit }) {
-  const names = (xs: Fit["traits"]) => xs.map((t) => t.label.toLowerCase()).join(", ");
+const Tile = ({ k, label, wide, children }: { k: string; label: string; wide?: boolean; children: ReactNode }) => (
+  <div className={wide ? "wide" : undefined} data-co-tile={k}>
+    <dt>{label}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+/** The rest of what is on file, a tile each. A tile with nothing to say is not there. */
+function More5({ i, name, fn, fit, fns }: { i: CoInfo; name: string | null; fn: string | null; fit: Fit; fns: number }) {
+  const ui = useUi();
+  const hidden = !!i.c.hidden;
+  const about = useAbout(i.c.id, i.c.cells.about, i.c.found ? "found" : "open");
+  const fund = fundingOf(i.c);
+  const freeMail = useFreePeople(ui.me.plan);
+  const plan = useMemo(() => planOf(i, planKind(ui.me) === "free", freeMail), [i, ui.me, freeMail]);
+  const names = (xs: Fit["traits"]) => cap(xs.map((t) => t.label.toLowerCase()).join(", "));
   const off = fit.traits.filter((t) => !t.on && !t.unknown);
   const unknown = fit.client ? [] : fit.traits.filter((t) => t.unknown);
-  const signals = fit.signals.filter((g) => g.on && g.key !== "hiringNow");
-  if (!off.length && !unknown.length && !signals.length) return null;
+  const signs = fit.signals.filter((g) => g.on && g.key !== "hiringNow" && g.key !== "fractional");
+  const { hired, story } = i.fnState;
+  const team = i.leads.filter((l) => isFractionalLead(l) && !hired.includes(l.fn));
+  const gap = fnGap(i, fn);
+  const checked = i.c.unconfirmed ? null : checkedWords(i.c.checkedAt);
+  const tiles = [
+    !hidden && about.state !== "loading" && about.state !== "failed" && about.text ? (
+      <Tile key="about" k="about" label="What they do" wide>
+        {about.text}
+      </Tile>
+    ) : null,
+    // The count above names the function when there is one; more than one, or one from another source, is listed here.
+    fns > 1 || i.hiringFns.length || story.length || team.length ? (
+      <Tile key="fns" k="fns" label="Fractional functions">
+        {[...hired, ...i.hiringFns.map((f) => `${f} (hiring now)`), ...story.map((f) => `${f} (${storyTag(i, f)})`), ...team.map((l) => `${l.fn} (on their team page)`)].join(", ")}
+      </Tile>
+    ) : null,
+    off.length ? (
+      <Tile key="off" k="off" label="Not a match">
+        {names(off)}
+      </Tile>
+    ) : null,
+    // An open company asks for each on its own tile.
+    hidden && unknown.length ? (
+      <Tile key="unknown" k="unknown" label="Not on file yet">
+        {names(unknown)}
+      </Tile>
+    ) : null,
+    signs.length ? (
+      <Tile key="signs" k="signs" label="Buying signals">
+        {signs.map((g) => g.label).join(", ")}
+      </Tile>
+    ) : null,
+    fund?.lines.length ? (
+      <Tile key="funding" k="funding" label="Funding">
+        {fund.lines.join(". ")}
+      </Tile>
+    ) : null,
+    !hidden && i.c.warm ? (
+      <Tile key="warm" k="warm" label="Your plan">
+        <WarmOpen i={i} />
+      </Tile>
+    ) : null,
+    checked ? (
+      <Tile key="checked" k="checked" label="Last checked">
+        {cap(checked.replace(/^Checked /, ""))}
+      </Tile>
+    ) : null,
+  ].filter(Boolean);
+  const say = gap.gap && fn && !hidden && !(gap.led && gap.led.how !== "members");
   return (
-    <ul className="l5-fit">
-      {off.length ? <li>Not a match: {names(off)}</li> : null}
-      {unknown.length ? <li>Not on file yet: {names(unknown)}</li> : null}
-      {signals.map((g) => (
-        <li key={g.key}>{g.label}</li>
-      ))}
-    </ul>
+    <div className="l5-rest" data-co-more>
+      {tiles.length ? <dl>{tiles}</dl> : null}
+      {say || (!hidden && plan.items.length) ? (
+        <div className="l5-lns">
+          {say ? <LeaderReport companyId={i.c.id} fn={fn} leads={i.c.leads} from="record" /> : null}
+          {!hidden && plan.items.length ? <UnlockAll plan={plan} /> : null}
+        </div>
+      ) : null}
+      {!hidden && <HistoryBackers coId={i.c.id} name={name} />}
+    </div>
   );
 }
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
 /* ---------- notes and history ---------- */
 
@@ -686,7 +757,7 @@ function Notes5({ i, name, deal, items, today }: { i: CoInfo; name: string | nul
             ))}
           </ol>
         ) : (
-          <p>Nothing has happened at {name ?? "this company"} yet.</p>
+          <p>No history yet.</p>
         )}
         {items.length > HISTORY_SHOWN + 1 ? (
           <button type="button" className="l5-ln" aria-expanded={all} onClick={() => setAll((v) => !v)} data-co-all="history">

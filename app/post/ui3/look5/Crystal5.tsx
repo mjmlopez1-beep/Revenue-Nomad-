@@ -3,7 +3,7 @@
 /**
  * Crystal Ball as the owner approved it on Dec 31, 2026 (RN_LOOK5, lib/look5.ts): who is about to need the member, and why now. The
  * best one large, with what happened and when, and its one next step; then the rest, a card each, in the order they always had.
- * The table, with every column, sort and setting it has, is one tap away beside Filter, and stays the member's choice.
+ * The table (Table5.tsx), with every sort and column it had, is one tap away beside Filter, and stays the member's choice.
  *
  * Crystal.tsx works out what is listed; nothing here ranks. What a card says is lib/look5/why.ts, its button ./step.tsx.
  */
@@ -26,7 +26,7 @@ import { openPlans } from "../../Billing";
 import { BallArt } from "../../ball";
 import { HowThis } from "../../HowThis";
 import { PassButton } from "../../PeerSheets";
-import { crystalButton, firstMoveHere } from "../../todayModel";
+import { crystalButton, firstMoveHere, rangesWorthShowing } from "../../todayModel";
 import { useUi } from "../../ui";
 import { shown as cellOf, type CoInfo } from "../../model";
 import { useKnown, loadPaths } from "../../network/usePaths";
@@ -45,11 +45,12 @@ import { Av, CoLogo, RowMenu, Wait, type MenuItem } from "../parts";
 import { GROUP_HELP, GROUP_WORD, STRENGTHS, STRENGTH_HELP } from "../signalWords";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { Filter5 } from "./Filter5";
+import { NotForMe } from "./Out5";
 import { SourceLogo } from "../SourceLogo";
 import { Art5, Card5, Dates, FaceSwitch, L5_TONE, Side5, Strip, useFace5 } from "./parts";
 import { StepButton, useStep5 } from "./step";
 
-const Legacy = onDemand((loading) => dynamic(() => import("../../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading }), { wait: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
+const Table5 = onDemand((loading) => dynamic(() => import("./Table5").then((m) => m.Table5), { ssr: false, loading }), { wait: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
 
 type Kind5 = "all" | "new" | "actnow" | TuneGroup;
 /** The chips' words: one shorter than the panel's. */
@@ -79,7 +80,7 @@ export function Tabs5({ on, n, looking, end }: { on: CrystalView; n: number | nu
 }
 
 /** Everything a card says and does, worked out once for the large one and the small ones. */
-function useCard(r: CRow, p: { c: AppCtx; fn: string | null; today: string; onExplore: (r: CRow) => void; onWhy: (id: string) => void; onNotNow: (r: CRow) => void }) {
+export function useCard(r: CRow, p: { c: AppCtx; fn: string | null; today: string; onExplore: (r: CRow) => void; onWhy: (id: string) => void; onNotNow: (r: CRow) => void }) {
   const { c, fn, today } = p;
   const ui = useUi();
   const { row, i } = r;
@@ -144,7 +145,7 @@ export function whyOf(i: CoInfo, row: RadarRow, c: Pick<AppCtx, "me">, today: st
   return whyNow({ name: i.c.hidden ? row.name ?? i.c.shownName ?? null : i.c.name, row, open: open ? { title: open.title, work: open.work, since: open.since } : null, today });
 }
 
-type Pass = Parameters<typeof useCard>[1];
+export type Pass = Parameters<typeof useCard>[1];
 function Who({ r, explore, title, s }: { r: CRow; explore: () => void; title: string; s: number }) {
   return (
     <button type="button" className="l5-co" onClick={explore} data-card-open aria-label={`Open ${title}`}>
@@ -198,6 +199,43 @@ function CoCard({ r, p }: { r: CRow; p: Pass }) {
       {x.button("l5-bt")}
       {x.rest}
     </Card5>
+  );
+}
+
+/** Why a company is here, in the middle of the screen: what Merlin sees, how it fits, who leads there, its next step, and Not for me. */
+function WhySide({ r, p, onClose }: { r: CRow; p: Pass; onClose: () => void }) {
+  const { row, i } = r;
+  const { fn, today } = p;
+  const x = useCard(r, p);
+  const lead = fn ? i.leads.find((l) => l.fn === fn && l.kind === "full-time") : null;
+  const read = i.c.leads?.teamAt;
+  return (
+    <Side5
+      title={row.name ?? coTitle(i)}
+      onClose={onClose}
+      foot={
+        <>
+          {x.button("l5-go")}
+          {x.rest}
+        </>
+      }
+    >
+      <p className="l5-sub">{coLine(i)}</p>
+      <div className="l5-tags">
+        <Strength row={row} today={today} />
+        <KindChip group={r.group} />
+      </div>
+      <div className="l5-why">
+        <WhyPanel row={row} i={i} fn={fn} today={today} />
+      </div>
+      {fn && (lead || read) ? (
+        <section data-why-leads>
+          <h3>Who leads {fn} there</h3>
+          <p>{lead ? `${lead.how === "members" ? "Members say" : "Their team page shows"} a full-time ${lead.role ?? `${fn} leader`}.` : `Their team page names no full-time ${fn} leader.`}</p>
+        </section>
+      ) : null}
+      <NotForMe i={i} name={x.name} fn={fn} onDone={onClose} />
+    </Side5>
   );
 }
 
@@ -314,6 +352,29 @@ export function Crystal5(x: {
       },
     });
   };
+  /** The ones ticked in the table, all at once. */
+  const notNowMany = async (ids: string[]) => {
+    setGone((g) => new Set([...g, ...ids]));
+    const back = (xs: readonly string[]) => setGone((g) => new Set([...g].filter((y) => !xs.includes(y))));
+    const done: string[] = [];
+    for (const id of ids) if ((await ui.act({ type: "move", id, op: "snooze", gone: true }, { quiet: true, silentError: true })).ok) done.push(id);
+    if (done.length < ids.length) back(ids.filter((id) => !done.includes(id))), toast("Some didn't save. Try again.", true);
+    if (!done.length) return;
+    void loadPaths(true);
+    s.radar.reload();
+    toast(`${plural(done.length, "company", "companies")} removed from your list.`, false, {
+      action: {
+        label: "Undo",
+        onClick: () =>
+          void (async () => {
+            for (const id of done) await ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true });
+            back(done);
+            void loadPaths(true);
+            s.radar.reload();
+          })(),
+      },
+    });
+  };
   const left = (rs: CRow[]) => (gone.size ? rs.filter((r) => !gone.has(r.row.id)) : rs);
   const rows = left(x.rows);
   const list = left(x.list);
@@ -356,36 +417,11 @@ export function Crystal5(x: {
   );
   const panels = (
     <>
-      {filter && <Filter5 c={c} tune={view?.tune} range={pend ? (s.radar.asked as RadarRange) : view?.range ?? null} ranges={x.ranges} n={n} anyCo={anyCo} onSignals={me.signals ? () => (setFilter(false), setMySignals(true)) : null} onClose={() => setFilter(false)} />}
+      {filter && <Filter5 c={c} view={view} tune={view?.tune} range={pend ? (s.radar.asked as RadarRange) : view?.range ?? null} ranges={x.ranges} n={n} anyCo={anyCo} onSignals={me.signals ? () => (setFilter(false), setMySignals(true)) : null} onClose={() => setFilter(false)} />}
       {mySignals && <MySignalsSheet onClose={() => setMySignals(false)} />}
-      {why && (
-        <Side5 title={why.row.name ?? coTitle(why.i)} onClose={() => x.setWhy(() => new Set())}>
-          <p className="l5-sub">{coLine(why.i)}</p>
-          <div className="l5-tags">
-            <Strength row={why.row} today={today} />
-            <KindChip group={why.group} />
-          </div>
-          <div className="l5-why">
-            <WhyPanel row={why.row} i={why.i} fn={fn} today={today} />
-          </div>
-        </Side5>
-      )}
+      {why && <WhySide key={why.row.id} r={why} p={p} onClose={() => x.setWhy(() => new Set())} />}
     </>
   );
-
-  if (face === "table")
-    return (
-      <>
-        <PageShell template="list" className="l5 l5-tabletop" id="tp-page-top">
-          <h1 className="sr-only">Crystal Ball</h1>
-          {top}
-          {panels}
-        </PageShell>
-        <PageShell template="list" legacy className="wb-host cb-host l5-table">
-          <Legacy />
-        </PageShell>
-      </>
-    );
 
   return (
     <PageShell template="list" className="l5">
@@ -400,7 +436,7 @@ export function Crystal5(x: {
         </Card5>
       ) : (
         <div className="l5-body" data-pending={pend || undefined} aria-busy={pend || undefined}>
-          {hero && !roles && kind !== "actnow" && <Hero key={hero.row.id} r={hero} p={p} busy={false} />}
+          {hero && face === "cards" && !roles && kind !== "actnow" && <Hero key={hero.row.id} r={hero} p={p} busy={false} />}
           <div className="l5-ch l5-kinds" role="tablist" aria-label="Kind of signal">
             {chips.map((y) => (
               <button key={y.k} type="button" role="tab" aria-selected={kind === y.k} className={kind === y.k ? "on" : y.tone} onClick={() => setKind(y.k)} data-kind={y.k} title={y.k in GROUP_HELP ? GROUP_HELP[y.k as TuneGroup] : undefined}>
@@ -414,7 +450,9 @@ export function Crystal5(x: {
           {kind === "actnow" && <ActNowPanel inBall={x.inBall} onSettings={() => setMySignals(true)} />}
           {!roles && kind !== "actnow" && (
             <>
-              {cards.length > 0 ? (
+              {face === "table" && !pend ? (
+                <Table5 rows={left(x.list)} all={rows.length} p={p} ranges={rangesWorthShowing(view?.ranges) ? (view?.ranges ?? []).filter((r) => x.ranges.includes(r.range)) : []} range={view?.range ?? null} out={view?.out ?? []} onRemoved={notNowMany} />
+              ) : cards.length > 0 ? (
                 <div className="l5-gr" data-cards={cards.length}>
                   {cards.map((r) => (
                     <CoCard key={r.row.id} r={r} p={p} />
@@ -431,7 +469,7 @@ export function Crystal5(x: {
                   </button>
                 </Card5>
               )}
-              {x.list.length > x.shown.length && (
+              {face === "cards" && x.list.length > x.shown.length && (
                 <div className="l5-next" data-more>
                   <button type="button" className="l5-bt" onClick={x.onMore}>
                     Show {Math.min(20, x.list.length - x.shown.length)} more
