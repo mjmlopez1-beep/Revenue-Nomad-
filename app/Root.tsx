@@ -40,7 +40,7 @@ import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { Problem } from "./ui/Problem";
 import { SAVING, LEAVE_WAIT_MS, clearTheWay, stayHere } from "./ui/instant";
-import { claimTab, leaveSignedOut, sayLeaving, sending, takeLost } from "./ui/whoseTab";
+import { claimTab, leaveSignedOut, sayLeaving, sending, sinceThen, takeLost } from "./ui/whoseTab";
 import { keepsTyped } from "./ui/keepForm";
 import { keepsTaps } from "./ui/onceId";
 import { Loading } from "./post/states";
@@ -790,6 +790,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    */
   const joined = useCallback(
     async (me?: Me) => {
+      sinceThen();
       if (me && !claimTab(me.id)) return;
       if (me) mayKeep(me);
       if (!me || me.onboarded) return refresh();
@@ -874,6 +875,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         if (r.error) setSignInError(toThread && /expired or was already used/.test(r.error) ? MESSAGE_LINK_USED : r.error);
         else {
           signedInNow = true;
+          sinceThen();
           if (toThread) fromMessageLink.current = true;
           // The link was asked for in a browser elsewhere that is waiting on it (app/landing/linkWait.ts): sign that one in
           // too, only on this tap (owner audit 2026-12-03). Left alone, it keeps waiting and the code still works there.

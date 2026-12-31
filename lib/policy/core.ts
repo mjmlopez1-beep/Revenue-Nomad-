@@ -30,11 +30,14 @@
  * Version 1.17 (owner, Dec 31, 2026) is 1.16 with the page in Crystal Ball that shows which companies looked at you called
  * Visitors, not Who's looking. Whatever else it says that 1.16 didn't is listed under "Changes to this policy" on the page. Terms 1.8 come out with it (TERMS).
  *
+ * Version 1.18 (owner, Dec 31, 2026) is 1.17 with two sentences more (lib/policy/uses.ts): the history Merlin keeps of what companies
+ * publish (HISTORY_118), and the count of what came of the suggestions a member acts on (COUNTED_118). The Terms stay 1.8, on their own days.
+ *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
-/** The day 1.17 and Terms 1.8 go live. Members who joined before it start NOTICE_DAYS later. */
-const RELEASED = "2026-12-31";
+/** The day 1.18 goes live. Members who joined before it start NOTICE_DAYS later. */
+const RELEASED = "2027-01-01";
 /** The days between a version's release and its start for members who joined before it. */
 const NOTICE_DAYS = 3;
 /**
@@ -52,8 +55,10 @@ export const POLICY_114 = { version: "1.14", released: "2026-12-30", starts: "20
 export const POLICY_115 = { version: "1.15", released: "2026-12-30", starts: "2027-01-02" } as const;
 /** Version 1.16 and its two days, the same way: /privacy?v=1.16. */
 export const POLICY_116 = { version: "1.16", released: "2026-12-30", starts: "2027-01-02" } as const;
+/** Version 1.17 and its two days, the same way: /privacy?v=1.17. */
+export const POLICY_117 = { version: "1.17", released: "2026-12-31", starts: "2027-01-03" } as const;
 export const POLICY = {
-  version: "1.17" as string,
+  version: "1.18" as string,
   /** The day this version was released, and the day people who join agree to it from. The one date to set, in the commit that ships it. Never a day still to come, but for tomorrow while `live` is false: a release can pass midnight UTC (scripts/test-legal.mts). */
   released: RELEASED,
   /** False until the release is live. While it is, scripts/test-legal.mts fails once `released` is more than a day old. True in the next commit after. */
@@ -73,7 +78,7 @@ export const POLICY_110 = { version: "1.10", starts: "2026-12-28" } as const;
 /** Version 1.11 and its day, the same way: /privacy?v=1.11 (lib/policy/uses111.ts has the words 1.12 changed). */
 export const POLICY_111 = { version: "1.11", starts: "2026-12-29" } as const;
 /** A version people joined with before the one of today, and can still read. */
-export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.version, POLICY_111.version, POLICY_112.version, POLICY_113.version, POLICY_114.version, POLICY_115.version, POLICY_116.version];
+export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.version, POLICY_111.version, POLICY_112.version, POLICY_113.version, POLICY_114.version, POLICY_115.version, POLICY_116.version, POLICY_117.version];
 
 /**
  * How long until something deleted is gone from every backup too, as the policy says it. True of the daily and weekly copies
@@ -92,17 +97,17 @@ export const startsAt = (day: string): number => Date.parse(`${day}T12:00:00Z`);
  * notice is over. `least`'s own day counts, never a later version's, so a new version stops nothing.
  */
 export const inForceFor = (least: string, agreed: string | undefined, nowMs = Date.now()): boolean => {
-  const own = [POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_116, POLICY].find((v) => atLeast(v.version, least));
+  const own = [POLICY_112, POLICY_113, POLICY_114, POLICY_115, POLICY_116, POLICY_117, POLICY].find((v) => atLeast(v.version, least));
   return !!own && (atLeast(agreed, least) || nowMs >= startsAt(own.starts));
 };
 
 /** Terms 1.7 and its two days, Privacy 1.15's: /terms?v=1.7. */
 export const TERMS_17 = { version: "1.7", released: POLICY_115.released, starts: POLICY_115.starts } as const;
 /**
- * The Terms of Service. 1.8 comes out with Privacy 1.17: the page called Visitors, and Visitors+ (app/terms/Terms.tsx). 1.7 says what Free gets in Slack (app/terms/Terms.tsx FREE_SLACK_TERMS), released and started with Privacy 1.15.
+ * The Terms of Service. 1.8 came out with Privacy 1.17 and keeps its days: the page called Visitors, and Visitors+ (app/terms/Terms.tsx). 1.7 says what Free gets in Slack (app/terms/Terms.tsx FREE_SLACK_TERMS), released and started with Privacy 1.15.
  * 1.6 (January 1, 2027): what a member shares or publishes of a case study is theirs to answer for, and how a new version is posted.
  */
-export const TERMS = { version: "1.8", released: RELEASED as string, starts: startOf(RELEASED) } as const;
+export const TERMS = { version: "1.8", released: POLICY_117.released as string, starts: POLICY_117.starts as string } as const;
 /** How Settings says a new version, in one line: the day it starts until that day, then the day it was updated. Both documents promise it. */
 export const versionLine = (v: { version: string; released: string; starts: string }, today = new Date().toISOString().slice(0, 10)): string =>
   today < v.starts ? `Version ${v.version} starts ${dayWords(v.starts)}.` : `Updated ${dayWords(v.released)}.`;
