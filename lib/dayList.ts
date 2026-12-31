@@ -22,7 +22,7 @@ import { movesFor, ledBy, warmFor, type MovesAnswer } from "./movesView";
 import { SNOOZE_DAYS, GONE_DAYS, buildMove, moveFacts, type Move } from "./moves";
 import { radarView } from "./radar";
 import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
-import { home3For, home4For, committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, pinFreeMove, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
+import { evbankFor, home3For, home4For, committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, pinFreeMove, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
 import { warmLayersKept } from "./paths/layers";
@@ -159,7 +159,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     picks: home4 ? openedBefore(seed, s, m, nowMs, full?.picks ?? news) : full?.picks ?? news,
     more: full?.more ?? mv.wire.more ?? 0,
     targets,
-    follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
+    follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) || evbankFor(seed, s, m) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
     pipeline: stagesOf(pipe),
     market: { week: listed ? listed.total ?? listed.rows.length : 0, listed: listed ? listed.rows.length : 0 },
     network,

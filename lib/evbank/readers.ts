@@ -9,7 +9,7 @@
 import { dayAt, localDay } from "../localDay";
 import { caseIn, usable } from "../evidence/store";
 import type { EvidenceCase } from "../evidence/types";
-import type { ShareLink } from "../caseShare/types";
+import { MOVE_FRESH_MS, type ShareLink } from "../caseShare/types";
 import { bookIn } from "../proof/core";
 import { leadSeen } from "../proof/leads";
 import { recordsOn } from "../proof/seen";
@@ -43,6 +43,8 @@ export interface Reader {
   caseId: string | null;
   linkId: string | null;
   btn: { t: string; go: ReaderDo } | null;
+  /** Home says it: in the last days, and nobody answered or put it away since (lib/caseShare/types.ts MOVE_FRESH_MS). */
+  fresh?: true;
 }
 /** Someone who asked to talk and has no answer yet. */
 export interface Want {
@@ -130,19 +132,21 @@ function linkReaders(s: State, me: Member, deals: Deals, from: string, today: st
       continue;
     }
     const x = factsOf(l, nowMs);
+    const news = (at: string) => (l.on && nowMs - Date.parse(at) <= MOVE_FRESH_MS && !(l.doneAt && l.doneAt >= at) ? { fresh: true as const } : {});
     const own = l.opens.filter((o) => o.r === 0).at(-1);
     if (own && day(own.at) >= from && !talks.has(l.id)) {
       const short = W.readShort(x);
       out.push({
         ...base, key: `link:${l.id}`, kind: "person", head: W.readHead(x, W.theStudy(clientOn(c))), line: W.openedLine(x.opens, day(own.at), today), at: own.at, name: x.co ? null : l.to.name,
         btn: short ? { t: "Send another one", go: "another" } : { t: "Follow up", go: "follow" }, heat: short ? 0 : x.secs !== null && x.secs >= W.LEFT_SECS ? 4 : 2,
+        ...(short ? {} : news(own.at)),
       });
     }
     const more = l.opens.filter((o) => o.r > 0 && day(o.at) >= from);
     if (more.length) {
       out.push({
         ...base, key: `new:${l.id}`, kind: "new", head: W.forwardHead(x, new Set(more.map((o) => o.r)).size), line: W.forwardLine(x), at: more.at(-1)!.at, name: x.co ? null : l.to.name,
-        btn: { t: x.co ? "Follow up" : `Write to ${W.firstOf(l.to.name)}`, go: "follow" }, heat: 3,
+        btn: { t: x.co ? "Follow up" : `Write to ${W.firstOf(l.to.name)}`, go: "follow" }, heat: 3, ...news(more.at(-1)!.at),
       });
     }
   }

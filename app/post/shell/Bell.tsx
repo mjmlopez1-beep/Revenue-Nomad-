@@ -25,6 +25,7 @@ import { openItem } from "../Activity";
 import { openConversation } from "../messages/data";
 import { setCrystalView } from "../ui3/crystalView";
 import { setDealFocus } from "../ui3/dealFocus";
+import { openReader } from "../evidence/openReader";
 import { Anchored, UiCtx } from "../ui";
 import { plural } from "../hooks";
 import "./shell.css";
@@ -86,6 +87,9 @@ function goHref(href: string, ui: { openCompany: (id: string) => void; openPage:
     openPeersAt(q.get("conn") ? { view: "connected" } : team ? { team } : lead ? { lead } : null);
     if (team || lead) return ui.openPage(referralsPage(ui.me) as never);
   }
+  // One reader of a private case study link (RN_EVBANK).
+  const ev = p === "evidence" ? q.get("ev") : null;
+  if (ev && ui) return openReader(ui, { id: ev, follow: q.get("do") === "follow" });
   if (p === "alerts" || p === "workflows" || !p || !ui) return go.alerts();
   ui.openPage(p as never);
 }

@@ -329,14 +329,14 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
 }
 
 /** A follow-up the member reads, changes and sends from their own email. */
-export function Note({ row, link, view }: { row: api.CaseRow; link: LinkView; view: api.CasesView }) {
+export function Note({ row, link, view, swapping }: { row: api.CaseRow; link: LinkView; view: api.CasesView; /** Opened to send another one: the others show at once. */ swapping?: boolean }) {
   const toast = useToast();
   const all = view.cases.filter((x) => x.at === "ready" && !x.locked);
   const [cur, setCur] = useState<{ row: api.CaseRow; url: string } | null>({ row, url: link.url });
   const write = (x: { row: api.CaseRow; url: string } | null) => followUp({ to: link.to.name, company: link.to.company, me: view.me.name, ...(x ? { line: caseLine(docOf(x.row.c, view.me)), url: x.url } : {}) });
   const [mail, setMail] = useState(link.to.email ?? "");
   const [note, setNote] = useState(() => write(cur));
-  const [swap, setSwap] = useState(false);
+  const [swap, setSwap] = useState(!!swapping);
   const [busy, setBusy] = useState(false);
   const put = (x: typeof cur) => (setCur(x), setNote(write(x)), setSwap(false));
   const pick = async (x: api.CaseRow) => {

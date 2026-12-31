@@ -61,6 +61,7 @@ import { NextStepSheet } from "../NextStep";
 import { PlanSaid } from "../planSaid";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { CaseOpens } from "../work/evidence/share/CaseOpens";
+import { EvHomeCards } from "../work/evidence/bank2/slot";
 import { Mountain, Next, Paper, Poster, Reach, Sky, type Stone } from "./art";
 import { cardsHead, dayName, firstOf, followWords, kindOf, leadCo, leadOf, isNow, mapWords, moreToday, networkAway, OWN_DEALS, reasonOf, restOf, sayWay, stepsHead, stepsLeft, stepsLink, whoOf, type Lead, type Sent } from "./plan";
 import { Home4Bones } from "./Bones";
@@ -197,6 +198,7 @@ export function Home4() {
         {away ? <p className="h4-away" data-day-away>{away}</p> : null}
         {top ? plan : null}
         {hero}
+        {me.evbank ? <EvHomeCards lead={!!lead.lead} /> : null}
         {ended && !top ? plan : null}
         <Today day={day} pipe={pipe} lead={said} names={!!me.names?.ask} led={kind === said.k} />
         {marked ? null : <Firsts home4 me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe.entries)} />}
@@ -521,7 +523,7 @@ function Today({ day, pipe, lead, names, led }: { day: HomeDay; pipe: PipelineVi
             {names ? <NameAsk at="home" c={c} /> : null}
             {r.follow.length ? <ul className="dl-rows">{r.follow.map((f) => <FollowRow key={f.key} f={f} pipe={pipe} />)}</ul> : null}
             {r.targets.length ? <ul className="dl-cards" data-n={1}>{r.targets.map((t) => <TargetCard key={t.co.id} t={t} />)}</ul> : null}
-            <CaseOpens />
+            {c.me.evbank ? null : <CaseOpens />}
             <ConfirmQueueCard />
           </div>
         </Sheet>

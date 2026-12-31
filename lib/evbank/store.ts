@@ -9,7 +9,7 @@ import { evbankFor, loadSeed, loadState, tableInternals as T, type Member, type 
 import { coKey, dealsOf } from "./deals";
 import { fitsOf, leadCase, type Fit } from "./match";
 import { shareNote } from "./note";
-import { gather, type Gathered } from "./readers";
+import { gather, type Gathered, type Reader, type Want } from "./readers";
 import * as W from "./words";
 
 export interface EvView extends Gathered {
@@ -67,6 +67,17 @@ export async function evView(token: string | null, nowMs = Date.now()): Promise<
     lead: leadCase(fits, mine),
     sent: Object.fromEntries(mine.map((c) => [c.id, links.filter((l) => l.caseId === c.id).length])),
   };
+}
+
+/** What Home says: whoever asked to talk first, and the newest reader worth a note. */
+export interface EvHome {
+  want: Want | null;
+  reader: Reader | null;
+}
+export async function evHome(token: string | null, nowMs = Date.now()): Promise<EvHome> {
+  const { seed, s, me } = await ready(token);
+  const g = await gather(seed, s, me, nowMs);
+  return { want: g.wants[0] ?? null, reader: g.readers.find((r) => r.fresh) ?? null };
 }
 
 export async function shareView(token: string | null, caseId: string, nowMs = Date.now()): Promise<ShareView> {

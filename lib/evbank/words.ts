@@ -61,3 +61,5 @@ export const inPipeline = (company: string): string => `${company} is in your Pi
 const MANY = /\b(linked ?in|posts?|newsletters?|web ?sites?|web ?page|signature|everyone|everybody|many people|groups?|channel|slack|communit(y|ies)|webinars?|events?|podcasts?|campaigns?|sequences?|mailing list|list|blogs?|twitter|threads|instagram|facebook|cold emails?|emails|conference|talk)\b/i;
 /** A first guess the member can change: is this link for one person, or for many? */
 export const forMany = (typed: string): boolean => MANY.test(typed);
+/** "Renee wants to talk.", "Someone new on Dana’s link wants to talk." */
+export const wantHead = (w: { name: string; first: string; other?: true }): string => `${w.other ? w.name : w.first} wants to talk.`;

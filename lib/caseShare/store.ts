@@ -518,7 +518,7 @@ export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<Bea
     if (alert && own) {
       // Once for each reader a day (RN_EVBANK, lib/evbank/bell.ts): a line already there under this id stays as it is.
       const kind = alert.kind;
-      pushInbox(s, f.memberId, [{ id: `case:${l.id}:${l.many && kind !== "talk" ? "many" : ri}:${today}${kind === "talk" ? ":talk" : ""}`, at: now, kind: "case", ...openBell(seed, s, f.memberId, l, c, kind, ri), href: "/?p=evidence", alert: "case-share" }]);
+      pushInbox(s, f.memberId, [{ id: `case:${l.id}:${l.many && kind !== "talk" ? "many" : ri}:${today}${kind === "talk" ? ":talk" : ""}`, at: now, kind: "case", ...openBell(seed, s, f.memberId, l, c, kind, ri), href: l.many ? "/?p=evidence" : `/?p=evidence&ev=${encodeURIComponent(l.id)}`, alert: "case-share" }]);
     } else if (alert) {
       const title = titleOut(c, l.hideClient);
       const who = l.to.name;

@@ -35,11 +35,14 @@ import { OwnAddress } from "../proof/Own";
 import { Edit, Numbers } from "../proof/Proof";
 import { Address, Public, Start } from "../proof/Public";
 import { Live, Site, type Came } from "../proof/Site";
-import { takeOpenedLead, takeOpenedSite, useAppMaybe } from "../../../../shell/pages";
+import { onOpenReader, takeReader } from "../../../../evidence/openReader";
+import * as evb from "../bank2/api";
+import { BankHome, None, SharePanel } from "../bank2/slot";
+import { openedAddress, takeOpenedLead, takeOpenedSite, useAppMaybe } from "../../../../shell/pages";
 import "./cases.css";
 import "../proof/proof.css";
 
-type Scr = { k: "home" } | { k: "live" } | { k: "site"; came: Came } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" | "menu" | "own" } | { k: "leads"; lead: string | null };
+type Scr = { k: "home" } | { k: "live" } | { k: "site"; came: Came } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView; /** From a reader (RN_EVBANK): Back is Evidence Bank, and `swap` picks another case study first. */ from?: true; swap?: boolean } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" | "menu" | "own" } | { k: "leads"; lead: string | null };
 /** The screens of one case study that a member comes back to. */
 const KEPT = ["check", "ready", "use"];
 interface Asking {
@@ -79,11 +82,19 @@ export function CaseBank() {
   useEffect(() => void (pages && loadWeb()), [pages, loadWeb]);
   const go = (x: Scr) => {
     setScr(x);
+    setAdding(false);
     setKept(KEPT.includes(x.k) && "id" in x ? `${x.k}:${x.id}` : "");
     toTop();
   };
   const put = (r: api.CaseRow) => setV((x) => (x ? { ...x, cases: x.cases.some((y) => y.id === r.id) ? x.cases.map((y) => (y.id === r.id ? r : y)) : [r, ...x.cases] } : x));
-  const gd = useBankDrive(!!useAppMaybe()?.me.gdrive, v, put, toast);
+  const me = useAppMaybe()?.me;
+  const gd = useBankDrive(!!me?.gdrive, v, put, toast);
+  /* Evidence Bank's results and the Share panel (RN_EVBANK, ../bank2). */
+  const results = !!me?.evbank;
+  const [sharing, setSharing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [shared, setShared] = useState(0);
+  const toUse = (id: string) => (results ? setSharing(id) : go({ k: "use", id }));
   const row = (id: string) => v?.cases.find((x) => x.id === id) ?? null;
 
   /** Free holds one: a second start goes back to the first. */
@@ -92,6 +103,18 @@ export function CaseBank() {
   const finish = (r: api.CaseRow) => setFlow({ id: r.id, steps: r.c.page.at || !r.gaps.length ? ASK : gapSteps(r.gaps), then: "ready" });
   const gaps = (r: api.CaseRow) => setFlow({ id: r.id, steps: gapSteps(r.gaps), app: r.from ?? undefined, then: r.at === "check" ? "check" : "ready" });
   const openRow = (r: api.CaseRow) => (r.at === "ready" ? go({ k: "ready", id: r.id }) : r.at === "check" ? (r.gaps.length ? gaps(r) : go({ k: "check", id: r.id })) : finish(r));
+
+  /* Opened at one reader of a private link: the note to them, or what they read. */
+  const toReader = () => {
+    const at = results ? takeReader(openedAddress()) : null;
+    if (!at) return false;
+    void evb.link(at.id).then((l) => {
+      if ("error" in l) return toast(l.error, true);
+      go(at.follow ? { k: "note", id: l.caseId, link: l, from: true, ...(at.another ? { swap: true } : {}) } : { k: "link", id: l.caseId });
+    });
+    return true;
+  };
+  useEffect(() => onOpenReader(() => void toReader()), [results]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Opened from a seat, or from a proposal that has no case study yet. */
   const came = useRef(false);
@@ -107,6 +130,7 @@ export function CaseBank() {
   useEffect(() => {
     if (!v || came.current) return;
     came.current = true;
+    if (toReader()) return;
     const lead = v.pages ? takeOpenedLead() : null;
     if (lead) return go({ k: "leads", lead: lead === "1" ? null : lead });
     const site = v.pages ? takeOpenedSite() : null;
@@ -259,18 +283,18 @@ export function CaseBank() {
       </div>
     );
   } else if ((scr.k === "note" || scr.k === "check" || scr.k === "ready" || scr.k === "use" || scr.k === "link") && at) {
-    const up = scr.k === "note" ? ({ k: "link", id: at.id } as const) : scr.k === "link" ? ({ k: "use", id: at.id } as const) : null;
+    const up = scr.k === "note" ? (scr.from ? null : ({ k: "link", id: at.id } as const)) : scr.k === "link" ? ({ k: "use", id: at.id } as const) : null;
     body = (
       <>
         <button type="button" className="cst-lk cst-back" onClick={() => (up ? go(up) : home())}>
-          <WIc n="back" /> {scr.k === "note" ? "The link" : scr.k === "link" ? "Use it" : "Evidence Bank"}
+          <WIc n="back" /> {scr.k === "note" && !scr.from ? "The link" : scr.k === "link" ? "Use it" : "Evidence Bank"}
         </button>
         {scr.k === "note" ? (
-          <Note key={scr.link.id} row={at} link={scr.link} view={v} />
+          <Note key={scr.link.id} row={at} link={scr.link} view={v} swapping={scr.swap} />
         ) : scr.k === "check" ? (
           <Check key={at.id} row={at} view={v} onRow={put} onDone={(r) => go({ k: "ready", id: r.id })} />
         ) : scr.k === "ready" ? (
-          <Ready key={at.id} row={at} view={v} onRow={put} onUse={() => go({ k: "use", id: at.id })} onChange={() => go({ k: "check", id: at.id })} onDetail={() => setFlow({ id: at.id, steps: DETAIL, then: "ready" })} />
+          <Ready key={at.id} row={at} view={v} onRow={put} onUse={() => toUse(at.id)} onChange={() => go({ k: "check", id: at.id })} onDetail={() => setFlow({ id: at.id, steps: DETAIL, then: "ready" })} />
         ) : scr.k === "use" ? (
           <UseIt row={at} view={v} web={web ? { on: !!web.pages[at.id]?.on, go: () => seePage(at.id) } : undefined} onRow={put} onLink={() => go({ k: "link", id: at.id })} />
         ) : (
@@ -280,21 +304,34 @@ export function CaseBank() {
     );
   } else if (gd.made) body = <BankMade rows={gd.made.map(row).filter((r): r is api.CaseRow => !!r)} side={<ExampleFig />} onOpen={openRow} onBack={() => (gd.done(), void load())} />;
   else if (gd.items.length) body = <BankFiles d={gd} side={<ExampleFig />} onQuestions={() => (gd.done(), ask())} />;
+  else if (results && (!v.cases.length || adding)) body = <None v={v} gd={gd} ask={ask} build={(app) => go({ k: "build", app })} fromRn={fromRn} reading={reading} noRn={noRn} onBack={adding && v.cases.length ? () => (setAdding(false), toTop()) : undefined} />;
+  else if (results)
+    body = (
+      <BankHome
+        v={v}
+        tick={shared}
+        on={{ open: openRow, share: setSharing, use: (id) => go({ k: "use", id }), links: (id) => go({ k: "link", id }), add: () => (setAdding(true), toTop()), reload: load }}
+        more={web ? <ProofTop quiet v={web} onNo={noHome} ready={v.cases.find((r) => r.at === "ready" && !r.locked)?.id ?? null} onProof={openProof} onStart={() => go({ k: "start", name: null })} onLeads={(lead) => go({ k: "leads", lead })} onCase={seePage} /> : null}
+      />
+    );
   else body = <Home files={gd.on ? <BankWay d={gd} /> : null} v={v} top={web ? <ProofTop v={web} onNo={noHome} ready={v.cases.find((r) => r.at === "ready" && !r.locked)?.id ?? null} onProof={openProof} onStart={() => go({ k: "start", name: null })} onLeads={(lead) => go({ k: "leads", lead })} onCase={seePage} /> : null} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} noRn={noRn} />;
   return (
     <div className="cst">
       {body}
       {over}
+      {sharing && row(sharing) ? (
+        <SharePanel row={row(sharing)!} view={v} web={web ? { on: !!web.pages[sharing]?.on, go: () => seePage(sharing) } : undefined} onClose={() => setSharing(null)} onMore={() => go({ k: "use", id: sharing })} onShared={() => (setShared((n) => n + 1), void load())} />
+      ) : null}
     </div>
   );
 }
 
 /** Over the case studies: a message that waits, then the Proof page or the way to one. */
-function ProofTop({ v, onNo, ready, onProof, onStart, onLeads, onCase }: { v: proof.ProofView; onNo: () => void; ready: string | null; onProof: () => void; onStart: () => void; onLeads: (id: string | null) => void; onCase: (id: string) => void }) {
+function ProofTop({ quiet, v, onNo, ready, onProof, onStart, onLeads, onCase }: { /** The messages are on the page already (RN_EVBANK). */ quiet?: boolean; v: proof.ProofView; onNo: () => void; ready: string | null; onProof: () => void; onStart: () => void; onLeads: (id: string | null) => void; onCase: (id: string) => void }) {
   const up = Object.values(v.pages).some((p) => p.on && !p.waits);
   return (
     <>
-      {v.leads?.open ? (
+      {v.leads?.open && !quiet ? (
         <section className="prf-next" data-new-leads>
           <div>
             <span className="prf-tag">New lead</span>

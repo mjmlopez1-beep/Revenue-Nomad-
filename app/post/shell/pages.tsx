@@ -389,6 +389,8 @@ export const takeOpenedGrow = (k: "hi" | "seats" | "invite" | "pick" | "via" | "
   growTaken.add(k);
   return new URLSearchParams(openedWith).get(k);
 };
+/** The address the app opened with, for a page that reads its own part of it once (app/post/evidence/openReader.ts). */
+export const openedAddress = (): string => openedWith;
 /** Evidence Bank opened at one message from a public page (?p=evidence&lead=<id>), or "1" for all of them. Read once. */
 let leadTaken = false;
 export const takeOpenedLead = (): string | null => {

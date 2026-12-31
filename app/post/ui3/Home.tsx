@@ -56,6 +56,7 @@ import { readHomeLine, readOf } from "@/lib/read/theRead";
 import { gapWords, leaderOfRec, type LeaderStatus } from "@/lib/read/leaderStatus";
 import type { MemberProof } from "@/lib/outreachStory";
 import { CaseOpens } from "./work/evidence/share/CaseOpens";
+import { EvHomeCards } from "./work/evidence/bank2/slot";
 import { PageShell } from "./frames";
 import { CodeMissed, Failed } from "../states";
 import { Home4Bones } from "./home4/Bones";
@@ -206,6 +207,7 @@ function EarlyHome() {
       <div className="u3-wrap" data-home-early={jNext ?? ""}>
         <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede="Your path to your next client is below." terrace={{ lit: false, arches: 3 }} />
         {lead.lead ? <HomeLead v={lead.lead} onGone={lead.gone} /> : null}
+        {me.evbank ? <EvHomeCards lead={!!lead.lead} /> : null}
         {noPipe && !pipe ? (
           <p className="dl-lost" role="alert" data-pipe-failed>
             Your deals didn&apos;t load.
@@ -220,7 +222,7 @@ function EarlyHome() {
         <Requests />
         {/* A prospect who read a shared case, or a deal that moved: real events show on the first screen too. */}
         <DealMoves moves={deals} pipe={pipe} />
-        <CaseOpens />
+        {me.evbank ? null : <CaseOpens />}
         {/* The trial's end is a limit at the moment it applies: said on the first screen too. */}
         <TrialSummaryCard plan={me.plan} />
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
@@ -270,6 +272,7 @@ function LoopHome() {
         {me.look2 && !me.look2.home && !first ? <HomeLook /> : null}
         {/* Someone wants to talk to the member: above everything, on every kind of day. */}
         {lead.lead ? <HomeLead v={lead.lead} onGone={lead.gone} /> : null}
+        {me.evbank ? <EvHomeCards lead={!!lead.lead} /> : null}
         <HomeLoop since={hp.sinceAt} lead={lead.deal} look={slot ? <HomeSlot slot={slot} news={news} /> : null} />
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}

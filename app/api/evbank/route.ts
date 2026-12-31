@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { ShareProblem } from "@/lib/caseShare/types";
 import { evbankEnv } from "@/lib/evbank/flag";
-import { dealLink, evView, oneLink, shareView } from "@/lib/evbank/store";
+import { dealLink, evHome, evView, oneLink, shareView } from "@/lib/evbank/store";
 import { EvidenceProblem } from "@/lib/evidence/types";
 import { parseOwn } from "@/lib/ownKeys";
 import { limited } from "@/lib/rateLimit";
@@ -36,6 +36,7 @@ async function answer(work: () => Promise<unknown>) {
  * Nothing here is sent to anyone.
  *
  * GET                                       EvView: who read their case studies, the numbers of the last 30 days, and the companies each one fits.
+ * GET ?home=1                              EvHome: the one who asked to talk, and the newest reader, for Home.
  * GET ?share=<caseId>                       ShareView: those companies with the note for each.
  * GET ?link=<id>                            LinkView: one of their links, for the note that follows up on it.
  * POST { op: "link", caseId, deal }         LinkView: the link for that deal's note, made on the tap, or the one there is.
@@ -50,7 +51,7 @@ export const GET = guarded(async (req: NextRequest) => {
   const q = req.nextUrl.searchParams;
   const share = q.get("share");
   const link = q.get("link");
-  return answer(() => (share ? shareView(token, share) : link ? oneLink(token, link, { origin: origin(req) }) : evView(token)));
+  return answer(() => (share ? shareView(token, share) : link ? oneLink(token, link, { origin: origin(req) }) : q.get("home") ? evHome(token) : evView(token)));
 });
 
 export const POST = guarded(async (req: NextRequest) => {
