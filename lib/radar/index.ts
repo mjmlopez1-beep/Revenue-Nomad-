@@ -71,7 +71,7 @@ import { crystalBucket } from "./bucket";
 import { handBack, inTurn, runSliced } from "./steps";
 import { pick, runSync, STEP_EVERY, together, type Steps } from "../stepping";
 import { createHmac, timingSafeEqual } from "crypto";
-import { alertKindOpen, carriedAcross, committedVersion, isAside, isCommittedState, isOwner, loadSeed, loadState, memberByToken, moneyClientsKey, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
+import { alertKindOpen, carriedAcross, committedVersion, getsOwners, isAside, isCommittedState, loadSeed, loadState, memberByToken, moneyClientsKey, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { localDay } from "../localDay";
 import { siteKey } from "../tableFields";
@@ -234,7 +234,7 @@ async function logosFor(c: Ctx, m: Member, sigs: MemberSignal[]): Promise<Map<st
 function emailFollowUps(c: Ctx, m: Member): (Omit<EmailFollowUp, "url"> & { path: string; due: string })[] {
   if (!c.s.pipeline?.[m.id]?.entries?.length) return [];
   // As the member's own Pipeline has them: one they put off with a reminder is not due before its day.
-  return byTheirRules(m.id, isOwner(m), () => followUpsOf(c.seed, c.s, m, c.nowMs, "merlin", (id) => knownTo(c, m, id))).map((f) => ({ title: f.title, line: f.line, due: f.due, path: `/?c=${encodeURIComponent(f.companyPub)}` }));
+  return byTheirRules(m.id, getsOwners(c.seed, c.s, m), () => followUpsOf(c.seed, c.s, m, c.nowMs, "merlin", (id) => knownTo(c, m, id))).map((f) => ({ title: f.title, line: f.line, due: f.due, path: `/?c=${encodeURIComponent(f.companyPub)}` }));
 }
 /** Your pipeline in the app: the button of an email about follow-ups alone. */
 const PIPELINE_PATH = "/?p=pipeline";
@@ -482,7 +482,9 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   // until the state's own passes are in.
   const token = passToken(c.s);
   if (!hit || hit.b !== b || hit.token !== token) {
-    hit = { b, token, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) };
+    const rows = timed("crystal", () => dayRowsOf(c, m, wanted, opts));
+    // Working them out may be what was given passes from before: the token they are kept with is the one from after.
+    hit = { b, token: passToken(c.s), rows };
     keepDays(c, m, wanted, opts, k, hit);
   }
   return hit.rows;

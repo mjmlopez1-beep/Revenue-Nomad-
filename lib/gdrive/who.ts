@@ -22,4 +22,4 @@ export const driveApplies = (s: { grow?: GrowState }, id: string, nowMs: number)
   return nowMs >= FROM || (a?.how === "join" && atLeast(a.v, DRIVE_SINCE));
 };
 /** On this member's pages. `owner`: lib/table.ts isOwner, false while they see Merlin as a member. */
-export const driveFor = (s: { grow?: GrowState }, id: string, owner: boolean, nowMs: number): boolean => byTheirRules(id, owner, driveOn) && driveApplies(s, id, nowMs);
+export const driveFor = (s: { grow?: GrowState }, id: string, owner: boolean, nowMs: number): boolean => byTheirRules(id, owner ? "owner" : null, driveOn) && driveApplies(s, id, nowMs);

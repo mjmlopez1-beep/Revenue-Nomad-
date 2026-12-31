@@ -72,7 +72,7 @@ import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { changesDeals } from "./look";
-import { askedHere, asOwner, everyones, ownerFirst } from "./ownerFirst";
+import { askedHere, asOwner, byTheirRules, everyones, ownerFirst } from "./ownerFirst";
 import { onceChange, onceReplay, type OnceMark } from "./once";
 import type { MailPut } from "./mailOut";
 import { publicBase } from "./links";
@@ -320,7 +320,7 @@ import { landingOn, leadLandingOn } from "./landing";
 setPipelineHook((s, memberId, ...rest) => {
   const fill = () => proposalToPipeline(s, memberId, ...rest);
   if (!ownerFirst()) return fill();
-  return seedCache && isOwner(memberIndex(seedCache.seed, s).byId.get(memberId) ?? null) ? asOwner(memberId, fill) : everyones(fill);
+  return byTheirRules(memberId, seedCache ? getsOwners(seedCache.seed, s, memberIndex(seedCache.seed, s).byId.get(memberId) ?? null) : null, fill);
 });
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -6940,6 +6940,8 @@ function ownersOwn(seed: Seed, s: State, m: Member): { owner: boolean; ownersTes
   const maker = by ? seed.members.find((x) => x.id === by) ?? s.members.find((x) => x.id === by) ?? null : null;
   return { owner: isOwner(m), ownersTest: isOwner(maker) };
 }
+/** The same rule for what runs in its own turn (lib/ownerFirst.ts): the owner, a test member the owner made, or neither. */
+export const getsOwners = (seed: Seed, s: State, m: Member | null): "owner" | "test" | null => ((w) => (w?.owner ? "owner" : w?.ownersTest ? "test" : null))(m && ownersOwn(seed, s, m));
 /** The shorter set-up (RN_SETUP3) is on for this member: everyone, or the owner and the test members the owner made. */
 export const setup3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!setup3Env() && setup3On(ownersOwn(seed, s, m));
 /** The first day (RN_FIRSTDAY, lib/firstday.ts) is on for this member, the same way. */
@@ -6970,8 +6972,8 @@ export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m
 export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home4Env() && home4On(ownersOwn(seed, s, m));
 /** How Pipeline and Money begin (RN_PIPE_START, lib/pipeStart.ts), the same way. */
 export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
-/** Whether this member has the look their start pages are drawn on: RN_BI, for everyone or for the owner alone. */
-const biFor = (m: Member | null): boolean => !!m && (isOwner(m) ? asOwner(m.id, biOn) : biOn());
+/** Whether this member has the look their start pages are drawn on: RN_BI, for everyone, or for the owner and the test members the owner made. */
+const biFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && byTheirRules(m.id, getsOwners(seed, s, m), biOn);
 /** Whether they ever saved anything in Money: its start page is behind them. Only that, never what. */
 export const usedMoney = (s: State, memberId: string): boolean => !!s.money?.[memberId];
 /** Either of them: both ask for the path's steps one at a time and keep what the member put away. */
@@ -11251,7 +11253,7 @@ async function fullView(
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
       ...(home4For(seed, s, me) ? { home4: true as const } : {}),
-      ...(pipeStartFor(seed, s, me) && biFor(me) ? { pipeStart: true as const } : {}),
+      ...(pipeStartFor(seed, s, me) && biFor(seed, s, me) ? { pipeStart: true as const } : {}),
       ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs, home4For(seed, s, me)), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookOffers?.site || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
