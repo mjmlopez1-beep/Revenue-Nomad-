@@ -90,7 +90,7 @@ async function lib() {
   const s = await E.evView(ETOK.SENT, t0);
   const dun = s.fits.ev_dunmere0001 ?? [];
   const names = (xs: Any[]) => xs.map((x) => x.company);
-  check("an open role in the same function comes first, and says so", dun[0]?.company === "Birchwell Software" && dun[0].why === "Open VP Sales role" && dun[0].person?.first === "Dana", dun);
+  check("an open role in the same function comes first, and says so", dun[0]?.company === "Birchwell Software" && dun[0].why === "Hiring a fractional VP Sales" && dun[0].person?.first === "Dana", dun);
   check("the same industry and size are said when they are on file", dun.find((x) => x.company === "Juniper Field")?.why === "Same size and industry", dun);
   check("never a lost deal, a client, or the company the case study is about", !names(Object.values(s.fits).flat()).some((x) => ["Coppervale Health", "Dunmere Freight", "Harborline Data"].includes(x)), names(Object.values(s.fits).flat()));
   check("every one has a reason", Object.values(s.fits).flat().every((x) => x.why.length > 3));
@@ -103,16 +103,16 @@ async function lib() {
   console.log("The note");
   const p = await E.shareView(ETOK.SENT, "ev_dunmere0001", t0);
   const body = p.people[0].note.body;
-  check("the note is the facts on file and the case study's own numbers", body === `Hi Dana,\n\nI saw Birchwell Software is hiring a VP Sales. I was the fractional CRO at Dunmere Freight last year. Their win rate went from 18% to 31%.\n\nSee how we did it: ${N.LINK}\n\nDo you have 20 minutes this week?\n\nVera`, body);
+  check("the note is the facts on file and the case study's own numbers", body === `Hi Dana,\n\nI saw Birchwell Software is hiring a fractional VP Sales. I was the fractional CRO at Dunmere Freight last year. Their win rate went from 18% to 31%.\n\nSee how we did it: ${N.LINK}\n\nDo you have 20 minutes this week?\n\nVera`, body);
   check("no need on file: the note does not make one up", !/I saw/.test(p.people.find((x) => x.company === "Juniper Field")!.note.body));
   check("no day and no date in any note", p.people.every((x) => !/\b(monday|tuesday|wednesday|thursday|friday|jan|feb|\d{1,2}(st|th))\b/i.test(x.note.body)));
   check("reading the notes makes no link", !(await T.loadState()).caseShare?.[EID.SENT]?.length);
   await T.tableInternals.mutate((d) => void (d.evidence![EID.SENT][0].clientNamed = false));
   const hid = await E.shareView(ETOK.SENT, "ev_dunmere0001", t0);
-  check("a hidden client is not in the note or its subject", hid.people.every((x) => !/Dunmere/i.test(x.note.body + x.note.subject)) && /at a logistics company/.test(hid.people[0].note.body), hid.people[0].note);
+  check("a hidden client is not in the note or its subject", hid.people.every((x) => !/Dunmere/i.test(x.note.body + x.note.subject)) && /at a freight company/.test(hid.people[0].note.body), hid.people[0].note);
   await T.tableInternals.mutate((d) => void (d.evidence![EID.SENT][0].clientNamed = true));
   const fp = await E.shareView(ETOK.FREE, "ev_dunmere0001", t0);
-  check("Free: the note goes with the PDF and has no link in it", !fp.links && fp.people.every((x) => !x.note.body.includes(N.LINK) && /attached/.test(x.note.body)), fp);
+  check("Free: the note goes with the PDF and has no link in it", !fp.links && fp.people.length === 1 && fp.people.every((x) => !x.note.body.includes(N.LINK) && /attached/.test(x.note.body)), fp);
 
   console.log("The link in a note");
   const L1 = await E.dealLink(ETOK.SENT, { caseId: "ev_dunmere0001", deal: "evs_1" }, {}, t0);

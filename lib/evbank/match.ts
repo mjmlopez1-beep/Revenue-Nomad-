@@ -9,6 +9,7 @@ import { companyFactsIn, usable } from "../evidence/store";
 import { scoreCase } from "../evidence/match";
 import type { EvidenceCase } from "../evidence/types";
 import type { PipelineEntry } from "../pipeline";
+import { hireSay, roleWork } from "../roleWork";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
 import { coKey, type Deals } from "./deals";
 import { firstOf } from "./words";
@@ -17,6 +18,8 @@ import { firstOf } from "./words";
 export interface Need {
   /** The one open role's title, or null: there are more, or it has none. */
   title: string | null;
+  /** "a fractional VP Sales", "a contract Head of Sales". */
+  say: string | null;
   n: number;
   fn: string;
 }
@@ -26,7 +29,7 @@ export interface Fit {
   co: string;
   company: string;
   person: { name: string; first: string; role: string | null } | null;
-  /** "Open VP Sales role", "Same size and industry". */
+  /** "Hiring a fractional VP Sales", "Same size and industry". */
   why: string;
   need: Need | null;
 }
@@ -34,15 +37,17 @@ interface Scored extends Fit {
   rank: number;
 }
 
+const an = (w: string) => (/^[aeiou]/i.test(w) && !/^(one|uni|use|eu)/i.test(w) ? "an" : "a");
+
 function needAt(seed: Seed, s: State, companyId: string, fn: string): Need | null {
   if (!fn) return null;
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
   const open = [...g.engagements.values()].filter((e) => e.companyId === companyId && T.live(e, s, "function") === fn && T.hiringRole(g, e, s, tracks));
-  const title = open.length === 1 ? T.live(open[0], s, "role") ?? null : null;
-  return open.length ? { title, n: open.length, fn } : null;
+  const title = open.length === 1 ? T.live(open[0], s, "role")?.replace(/\s+/g, " ").trim() || null : null;
+  return open.length ? { title, say: title && hireSay(title, roleWork(title, T.live(open[0], s, "type")), an), n: open.length, fn } : null;
 }
-export const needWords = (n: Need): string => (n.n > 1 ? `Hiring for ${n.n} ${n.fn} roles` : n.title ? `Open ${n.title} role` : `Open ${n.fn} role`);
+export const needWords = (n: Need): string => (n.n > 1 ? `Hiring for ${n.n} ${n.fn} roles` : n.say ? `Hiring ${n.say}` : `Hiring in ${n.fn}`);
 /** The reason, or null: nothing on file worth saying. */
 function whyOf(same: readonly string[], need: Need | null): string | null {
   if (need) return needWords(need);

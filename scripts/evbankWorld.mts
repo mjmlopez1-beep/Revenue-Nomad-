@@ -21,17 +21,17 @@ export const ETOK = { VERA: "tok-evbank-vera-01", SENT: "tok-evbank-sent-01", AL
 export type EWho = keyof typeof ETOK;
 export const EID = Object.fromEntries(Object.keys(ETOK).map((k) => [k, `mem_ev_${k.toLowerCase()}`])) as Record<EWho, string>;
 export const EC = {
-  birch: ["c_evbirchwell", "Birchwell Software", "Software", "51–200"],
-  lark: ["c_evlarkfield", "Larkfield Energy", "Energy", "201–500"],
-  kestrel: ["c_evkestrel", "Kestrel Bio", "Biotech", "51–200"],
+  birch: ["c_evbirchwell", "Birchwell Software", "Enterprise Software", "51–200"],
+  lark: ["c_evlarkfield", "Larkfield Energy", "Renewable Energy & Cleantech", "201–500"],
+  kestrel: ["c_evkestrel", "Kestrel Bio", "Pharma & Biotech", "51–200"],
   norwood: ["c_evnorwood", "Norwood Dental", "Health Care", "11–50"],
-  juniper: ["c_evjuniper", "Juniper Field", "Logistics", "51–200"],
-  alder: ["c_evalderbrook", "Alderbrook Labs", "Logistics", "201–500"],
+  juniper: ["c_evjuniper", "Juniper Field", "Freight & Trucking", "51–200"],
+  alder: ["c_evalderbrook", "Alderbrook Labs", "Freight & Trucking", "201–500"],
   copper: ["c_evcoppervale", "Coppervale Health", "Health Care", "501–1,000"],
-  mill: ["c_evmillbrook", "Millbrook AI", "Software", "51–200"],
-  dunmere: ["c_evdunmere", "Dunmere Freight", "Logistics", "51–200"],
-  harbor: ["c_evharborline", "Harborline Data", "Software", "51–200"],
-  pine: ["c_evpinecrest", "Pinecrest Labs", "Biotech", "51–200"],
+  mill: ["c_evmillbrook", "Millbrook AI", "Enterprise Software", "51–200"],
+  dunmere: ["c_evdunmere", "Dunmere Freight", "Freight & Trucking", "51–200"],
+  harbor: ["c_evharborline", "Harborline Data", "Enterprise Software", "51–200"],
+  pine: ["c_evpinecrest", "Pinecrest Labs", "Pharma & Biotech", "51–200"],
 } as const;
 type CoKey = keyof typeof EC;
 
@@ -41,14 +41,14 @@ export function writeEvbankWorld(dir: string, t0 = Date.now()): void {
   const who = Object.keys(ETOK) as EWho[];
   const y = new Date(t0).getUTCFullYear() - 1;
   const seat = (id: string, k: CoKey, m: string, role: string, fields: object) => ({ id, companyId: EC[k][0], verified: true, fields: { source: "Member", operator: "Vera Tran", operatorId: m, role, function: "Sales", type: "Fractional", status: "Ended", start: `${y}-02`, end: `${y}-11`, ...fields } });
-  const open = (id: string, k: CoKey, role: string) => ({ id, companyId: EC[k][0], verified: true, fields: { source: "Demand scan", role, function: "Sales", type: "Full-time", status: "Open role", posting: `https://example.com/jobs/${id}`, start: iso(-9 * DAY).slice(0, 10) } });
+  const open = (id: string, k: CoKey, role: string) => ({ id, companyId: EC[k][0], verified: true, fields: { source: "Demand scan", role, function: "Sales", type: "Fractional", status: "Open role", posting: `https://example.com/jobs/${id}` } });
   const seed = {
     builtAt: iso(-20 * DAY),
     members: who.map((k) => ({ id: EID[k], name: "Vera Tran", email: `ev-${k.toLowerCase()}@example.com`, title: "Fractional CRO", token: ETOK[k] })),
     companies: Object.values(EC).map(([id, name, industry, employees]) => ({ id, fields: { name, website: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`, industry, employees, revenue: "$5M–$20M", businessModel: "B2B", hq: "Denver, CO" } })),
     engagements: [
-      open("e_evopen1", "birch", "VP Sales"),
-      open("e_evopen2", "copper", "Sales Director"), open("e_evopen3", "copper", "VP Sales"),
+      open("e_evopen1", "birch", "Fractional VP Sales"),
+      open("e_evopen2", "copper", "Fractional Head of Sales"), open("e_evopen3", "copper", "Fractional VP Sales"),
       seat("e_evnone1", "harbor", EID.NONE, "Fractional CRO", {}), seat("e_evnone2", "norwood", EID.NONE, "Fractional VP Sales", { start: `${y - 1}-02`, end: `${y - 1}-11` }),
     ],
     contacts: [],
@@ -56,7 +56,7 @@ export function writeEvbankWorld(dir: string, t0 = Date.now()): void {
   writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 
   const kase = (id: string, k: CoKey, o: Record<string, unknown> = {}, page: object = {}) => ({
-    id, status: "ready", companyId: EC[k][0], clientNamed: true, clientName: EC[k][1], clientSite: `${EC[k][1].toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`, clientLabel: `A ${EC[k][2].toLowerCase()} company`, title: "", role: "Fractional CRO", fn: "Sales",
+    id, status: "ready", companyId: EC[k][0], clientNamed: true, clientName: EC[k][1], clientSite: `${EC[k][1].toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`, clientLabel: k === "dunmere" ? "A freight company" : k === "harbor" ? "A software company" : "A biotech company", title: "", role: "Fractional CRO", fn: "Sales",
     start: `${y}-02`, end: `${y}-11`, hours: "", size: EC[k][3], revenue: "$5M–$20M", motion: "Sales-led", industry: EC[k][2], soldTo: "", problems: [], workType: ["Sales process design"],
     outcomes: [{ k: "Win rate", before: "18%", after: "31%" }], workedWith: [], answers: { problem: "The founder ran every deal.", did: "Set one sales process.", client: "", why: "", numbers: "" }, took: "",
     page: { ...FULL_PAGE, brand: { ...FULL_PAGE.brand, logo: LOGO }, ...page }, text: "", textBy: "template", showOnCard: false, usedIn: [], createdAt: iso(-60 * DAY), updatedAt: iso(-20 * DAY), ...o,
@@ -99,11 +99,11 @@ export function writeEvbankWorld(dir: string, t0 = Date.now()): void {
   const pro = { proUntil: iso(20 * DAY), paidSince: iso(-76 * DAY), subscriptionId: "sub_made_up", interval: "month", tier: "close", trialStartedAt: iso(-90 * DAY), trialEndsAt: iso(-76 * DAY), notices: { trialEndedSeen: iso(0), proWelcomeSeen: iso(0) } };
   const profile = { function: "Sales", title: "Fractional CRO", onboarded: true, icp: ICP, journey: { explore: iso(-9 * DAY), invite: iso(-9 * DAY), draft: iso(-8 * DAY), slackEmail: iso(-9 * DAY) } };
   writeFileSync(path.join(dir, "intel.json"), JSON.stringify({
-    ledger: [], values: {}, unlocks: {}, inviteJoins: [], conversations: [],
+    ledger: [], values: {}, unlocks: { [`${EC.birch[0]}.identity`]: [EID.FREE] }, inviteJoins: [], conversations: [],
     seen: Object.fromEntries(who.map((k) => [EID[k], iso(-DAY)])),
     profiles: Object.fromEntries(who.map((k) => [EID[k], profile])),
     pipeline: Object.fromEntries(who.map((k) => [EID[k], { entries: deals[k], intros: [] }])),
-    evidence: { [EID.VERA]: three(), [EID.SENT]: three(), [EID.ALONE]: [dun({ industry: "Aerospace", size: "5,000+", revenue: "$1B+", fn: "Finance", motion: "" })], [EID.FREE]: [dun(), kase("ev_freeshut001", "harbor", { createdAt: iso(-5 * DAY) })] },
+    evidence: { [EID.VERA]: three(), [EID.SENT]: three(), [EID.ALONE]: [dun({ industry: "Restaurants", size: "5,000+", revenue: "", fn: "Finance", motion: "" })], [EID.FREE]: [dun(), kase("ev_freeshut001", "harbor", { createdAt: iso(-5 * DAY) })] },
     caseShare: { [EID.VERA]: links },
     proof: { by: { [EID.VERA]: { pages: [], spent: [], leads: [lead] } } },
     billing: { members: { ...Object.fromEntries(who.filter((k) => k !== "FREE").map((k) => [EID[k], pro])), [EID.FREE]: { trialStartedAt: iso(-40 * DAY), trialEndsAt: iso(-26 * DAY), notices: { trialEndedSeen: iso(0) } } }, events: [], payments: [], ended: [] },

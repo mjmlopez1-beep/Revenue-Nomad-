@@ -22,11 +22,10 @@ export interface NoteIn {
   /** Free: the page goes along as a PDF, because a link of its own is on Pro. */
   pdf?: boolean;
 }
-const an = (w: string) => (/^[aeiou]/i.test(w) && !/^(one|uni|use|eu)/i.test(w) ? "an" : "a");
 const NUMS = ["", "", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 export function needLine(company: string, n: Need): string {
   if (n.n > 1) return `I saw ${company} is hiring for ${NUMS[n.n] ?? n.n} ${n.fn} roles.`;
-  return n.title ? `I saw ${company} is hiring ${an(n.title)} ${titleInLine(n.title)}.` : `I saw ${company} is hiring in ${n.fn}.`;
+  return n.say ? `I saw ${company} is hiring ${n.say}.` : `I saw ${company} is hiring in ${n.fn}.`;
 }
 /** "I was the fractional CRO at Dunmere Freight last year." Null when the case study has no role on it. */
 export function workLine(x: Pick<NoteIn, "role" | "end" | "doc">, nowMs: number): string | null {
