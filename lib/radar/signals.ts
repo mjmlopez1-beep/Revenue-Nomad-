@@ -142,7 +142,7 @@ export interface RawSignal {
   /** seat: why it ended, when the seat holder said. */
   endReason?: string | null;
   /** sales-build: the count of full-time sales hires before and now. */
-  /** `first: false`: none were listed before, but the company isn't small (or its size isn't on file), so nobody says "its first". */
+  /** `first: false`: none were listed before, but the company isn't small (or its size isn't on file), so it isn't read as a first team (lib/helpKind.ts). No line says "its first" either way. */
   build?: { from: number; to: number; first?: false };
   /**
    * departure: who was on file (full-time, fractional; the level) and the earlier read that listed them (YYYY-MM-DD). Never a name.

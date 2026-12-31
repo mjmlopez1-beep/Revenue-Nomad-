@@ -229,7 +229,7 @@ export const SIGNALS: readonly MatrixSignal[] = [
     sources: ["careers-ats"],
     needs: "public",
     kind: "first-seats",
-    detector: "Rules: careerRoles' posting cues (first hire, reports to the CEO or founders), or the function's first role on the board; no model",
+    detector: "Rules: careerRoles' posting cues (first hire, reports to the CEO or founders), or a team named; called the first only when the post says so, with no leader in place and no job like it open as long; no model",
     threshold: "The cue in the posting's own words, posted in the last 45 days, no leader of the function known: High",
     reqPerDay: 0,
     fns: each(ALL, "have"),

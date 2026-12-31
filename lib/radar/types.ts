@@ -9,7 +9,7 @@
  *   role      an open role in their function, new since the last radar
  *   seat      a seat in their function just ended (the end was recorded since the last radar)
  *   funding   it raised money (SEC Form D filings with RN_FUNDING=1: lib/funding, lib/radar/sources/funding.ts)
- *   sales-build  its career feed posted its first full-time sales hires (AE, SDR, BDR), or a jump in them
+ *   sales-build  its career feed posted full-time sales hires (AE, SDR, BDR) where it listed none, or a jump in them
  *   departure    a leader its own website listed for the member's function is gone from it
  *   tenure       a fractional seat in their function reached the months seats like it usually last (typical tenure)
  *   rehire       it ended a fractional seat 3 to 24 months ago (it has hired fractionals before)

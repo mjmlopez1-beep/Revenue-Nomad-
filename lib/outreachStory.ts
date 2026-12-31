@@ -551,7 +551,7 @@ function openLine(t: Trigger, nowMs: number, them: string | null = null): string
     case "growth":
       return `I saw ${them ?? "your team"} ${t.from && t.to ? `went from ${t.from} to ${t.to} people` : "is growing"}.`;
     case "salesBuild":
-      return `I saw ${are} hiring ${t.to === 1 ? "a full-time salesperson" : t.to ? `${t.to} full-time salespeople` : `${them ? "its" : "your"} first full-time salespeople`}.`;
+      return `I saw ${are} hiring ${t.to === 1 ? "a full-time salesperson" : t.to ? `${t.to} full-time salespeople` : "full-time salespeople"}.`;
     // A seat ending, a seat a year in, a past fractional hire: a fellow member told Merlin, so no note ever says it.
     default:
       return "";
@@ -579,7 +579,7 @@ function plainNow(t: Trigger, nowMs: number): string {
     case "growth":
       return t.from && t.to ? `I'm writing because the team grew from ${t.from} to ${t.to} people.` : "I'm writing because the team is growing.";
     case "salesBuild":
-      return t.to === 1 ? "I'm writing because you're hiring for a full-time sales role." : t.to ? `I'm writing because you're hiring ${t.to} full-time sales roles.` : "I'm writing because you're hiring your first full-time sales roles.";
+      return t.to === 1 ? "I'm writing because you're hiring for a full-time sales role." : t.to ? `I'm writing because you're hiring ${t.to} full-time sales roles.` : "I'm writing because you're hiring for full-time sales roles.";
   }
 }
 
@@ -825,7 +825,7 @@ function newsLine(t: Trigger, nowMs: number): string {
     case "growth":
       return t.to ? `the team grew to ${t.to} people` : "the team grew";
     case "salesBuild":
-      return t.to === 1 ? "you opened a full-time sales role" : t.to ? `you opened ${t.to} full-time sales roles` : "you opened your first full-time sales roles";
+      return t.to === 1 ? "you opened a full-time sales role" : t.to ? `you opened ${t.to} full-time sales roles` : "you opened full-time sales roles";
     default:
       return plainNow(t, nowMs).replace(/^I'm writing because /, "").replace(/\.$/, "");
   }

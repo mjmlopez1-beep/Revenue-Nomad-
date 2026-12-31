@@ -201,7 +201,7 @@ async function main() {
   const sales = { memberId: "m", fn: "Sales", icp, before: [], beforeFromMember: false };
   const build = raw({ key: "build:x", kind: "sales-build", fn: null, build: { from: 0, to: 2 } });
   const bs = M.scoreFor(build, sales);
-  check("first sales hires posted: Medium for a Sales member, a sales leader usually follows", bs?.band === "Medium" && /First full-time sales roles posted · a fractional Sales leader usually follows$/.test(bs.whyNow), bs);
+  check("first sales hires posted: Medium for a Sales member, a sales leader usually follows", bs?.band === "Medium" && /^2 full-time sales roles posted · a fractional Sales leader usually follows$/.test(bs.whyNow), bs);
   check("RevOps next, weaker", (M.scoreFor(build, revops)?.score ?? 0) < bs!.score);
   check("a company with a fractional Sales already: nothing", M.scoreFor({ ...build, hiredFns: ["Sales"] }, sales) === null);
   check("never a percentage on a line", ![...all3, bs!, depFin!].some((x) => /\d+\s*%/.test(`${x.whyNow} ${x.why}`)));

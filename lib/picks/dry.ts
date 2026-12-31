@@ -10,6 +10,7 @@ import { companyOf } from "../investors/types";
 import { isWarmRoute, wayInOf } from "../paths/ways";
 import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { many, nearSize, picksOf, proofAt, type MemberPicks } from "./engine";
+import { postSaysFirst } from "./facts";
 import { NEAR_MEMBERS_MAX } from "./near";
 import { factSay, type FactSaid } from "./factSay";
 import { PART_KEYS, type NearRead, type PartKey, type PickFact, type PickRead } from "./types";
@@ -133,8 +134,10 @@ function said(p: MemberPicks, s: State, id: string, website: string | null, f: P
   const raise = f.k.startsWith("raise") ? [...(c.raises.get(id) ?? [])].sort((a, b) => raiseDay(b).localeCompare(raiseDay(a)))[0] : undefined;
   const news = f.src.find((x) => x.startsWith("news:"))?.split(":");
   const about = s.about?.companies?.[id];
+  const jobs = (s.careerRoles?.[id]?.roles ?? []).filter((r) => f.src.includes(`job:${r.u}`));
   return factSay(f, {
-    jobs: (s.careerRoles?.[id]?.roles ?? []).filter((r) => f.src.includes(`job:${r.u}`)),
+    jobs,
+    first: !!f.fn && jobs.some((r) => postSaysFirst(c, id, r, f.fn!)),
     team: (fn) => (fn === "Executive" ? rec(s, id)?.top?.url : rec(s, id)?.functions?.[fn]?.url) ?? site,
     site,
     firm: firm ?? null,

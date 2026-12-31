@@ -12,7 +12,7 @@
  *   mail        the weekly email, the alerts and the Crystal Ball emails name none of them
  *   deciding    the CEO, a founder or who leads the function (the COO, for RevOps and Operations); never a director of part of it, a fundraiser for a
  *               sales seat, or someone whose title names another company
- *   first       "their first <role>" only at a company of up to 50 people with nobody in the function
+ *   first       "their first <role>" only when the post itself says so, with nobody in the function
  *   boards      another company's postings never join one with a similar name; one joined before moves aside
  *   names       "(opens in new tab)" and a web address are no part of a company's name
  *   clients     find_clients leads with the member's ideal client
@@ -354,10 +354,11 @@ check("one open sales role at a company of 1,001+ is not its first", !firsts(rol
 check("  nor with its size not on file", !firsts(roleAt(null)), roleAt(null)?.lines);
 check("  nor at 1,001+ when a posting says the founder hires", !firsts(roleAt("1,001+", [], { founder: true })));
 check("  nor at a small company with sales staff on file", !firsts(roleAt("11–50", ["Account Executive"])), roleAt("11–50", ["Account Executive"])?.lines);
-check("at a company of 11 to 50 with nobody in sales, it is", firsts(roleAt("11–50")), roleAt("11–50")?.lines);
+check("  nor at a company of 11 to 50 with nobody in sales, when no post says so", !firsts(roleAt("11–50")), roleAt("11–50")?.lines);
+check("  when the post says so, it is", firsts(roleAt("11–50", [], { first: 1 })), roleAt("11–50", [], { first: 1 })?.lines);
 const P = await import("../lib/radar/present");
 const sb = (build: object) => P.signalWords({ kind: "sales-build", fn: "Sales", why: "", build, co: { name: "Acme" } } as never, "");
-check("Crystal Ball's own line: its first only at a small company, else how many", [sb({ from: 0, to: 2 }), sb({ from: 0, to: 2, first: false }), sb({ from: 0, to: 1, first: false }), sb({ from: 2, to: 4 })].join("|") === "Posted its first full-time sales roles|Posted 2 full-time sales roles|Posted a full-time sales role|Posted 4 full-time sales roles", [sb({ from: 0, to: 2 }), sb({ from: 0, to: 2, first: false }), sb({ from: 0, to: 1, first: false }), sb({ from: 2, to: 4 })]);
+check("Crystal Ball's own line: how many, never its first", [sb({ from: 0, to: 2 }), sb({ from: 0, to: 2, first: false }), sb({ from: 0, to: 1, first: false }), sb({ from: 2, to: 4 })].join("|") === "Posted 2 full-time sales roles|Posted 2 full-time sales roles|Posted a full-time sales role|Posted 4 full-time sales roles", [sb({ from: 0, to: 2 }), sb({ from: 0, to: 2, first: false }), sb({ from: 0, to: 1, first: false }), sb({ from: 2, to: 4 })]);
 
 /* ---------- boards ---------- */
 

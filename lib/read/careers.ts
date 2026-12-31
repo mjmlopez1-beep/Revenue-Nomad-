@@ -50,7 +50,7 @@ export interface PostingCues {
   reportsTo?: string;
   /** It reports to the CEO or the founders. */
   founder?: 1;
-  /** The first hire in the function ("first sales hire", "founding AE"). */
+  /** Its words call it the first hire in the function ("first sales hire", "founding AE"). Said to a member only through saysFirst. */
   first?: 1;
   /** A team in the function is named ("our sales team", "join our 6-person team"): its size when given, else 0. */
   team?: number;
@@ -149,7 +149,8 @@ const cap = (s: string) =>
 const LEADER_WORDS = String.raw`(?:chief revenue officer|chief sales officer|chief marketing officer|chief customer officer|chief financial officer|cro|cso|cmo|cco|cfo|(?:svp|evp|vp|vice president)(?:,| of)? (?:of )?[a-z][a-z &]{1,30}?|head of [a-z][a-z &]{1,30}?|director of [a-z][a-z &]{1,30}?|[a-z]+ director)`;
 const REPORTS = new RegExp(String.raw`\breport(?:s|ing)?\s+(?:directly\s+)?(?:in)?to\s+(?:our|the|a|an)?\s*(${LEADER_WORDS})(?=[\s,.;:)]|$)`, "i");
 const TO_FOUNDER = /\breport(?:s|ing)?\s+(?:directly\s+)?(?:in)?to\s+(?:our|the|a)?\s*(?:ceo|founders?|co-?founders?|founding team|chief executive)\b/i;
-const FIRST = /\b(?:(?:our|the|be|as)\s+(?:very\s+)?first\s+(?:dedicated\s+|full[- ]time\s+)?(?:sales|marketing|revenue|customer success|gtm|go[- ]to[- ]market)?\s*(?:hire|seller|rep|account executive|ae|marketer|csm)\b|founding\s+(?:account executive|ae|sales|seller|marketer|marketing|gtm|csm|customer success))/i;
+/** The function's first hire. The first of one place or one product ("our first sales hire in Europe") is not the company's first. */
+const FIRST = /\b(?:(?:our|the|be|as)\s+(?:very\s+)?first\s+(?:dedicated\s+|full[- ]time\s+)?(?:sales|marketing|revenue|customer success|gtm|go[- ]to[- ]market)?\s*(?:hire|seller|rep|account executive|ae|marketer|csm)\b(?!\s+(?:in|for|on|based|covering|outside)\b)|founding\s+(?:account executive|ae|sales|seller|marketer|marketing|gtm|csm|customer success))/i;
 const TEAM_N = /\bjoin\s+(?:our|a)\s+(\d{1,2})[- ](?:person|people|member|strong)\s+(?:[a-z]+\s+)?team\b/i;
 const TEAM = /\b(?:our|the)\s+(?:growing\s+)?(?:sales|marketing|revenue|gtm|customer success|cs)\s+(?:team|org)\b/i;
 
@@ -200,6 +201,32 @@ export function postingAbout(text: string | null | undefined): PostingAbout[] {
   const t = flat(text).replace(/<[^>]+>/g, " ");
   return t ? POSTING_ABOUT.filter((k) => ABOUT[k].test(t)) : [];
 }
+
+/**
+ * Whether Merlin may call a job "its first" anywhere: only when the post's own words say so (cues.first), and nothing on file
+ * says otherwise. Another open job like it that isn't newer says otherwise. So does a leader already in place (`led`), and so
+ * does a full list, which may have dropped the older ones. `alike`: every open job of its kind there. `listed`: how many
+ * jobs the list holds.
+ */
+export function saysFirst(r: FirstJob, alike: readonly FirstJob[], led: boolean, listed: number): boolean {
+  return !!r.first && !led && listed < CAREER_MAX && !alike.some((o) => o.id !== r.id && o.day <= r.day);
+}
+export interface FirstJob {
+  id: string;
+  /** The first day it is known to be open. */
+  day: string;
+  first?: boolean;
+}
+const firstJob = (r: CareerRole): FirstJob => ({ id: key(r.t, r.u), day: r.p && r.p < r.s ? r.p : r.s, first: !!r.c?.first });
+const sameTitle = (a: string, b: string) => flat(a).toLowerCase() === flat(b).toLowerCase();
+/** saysFirst on the kept list, for one of its jobs. `like`: which jobs are of its kind (its function's, unless told). */
+export const roleSaysFirst = (r: CareerRole, all: readonly CareerRole[], led: boolean, like: (o: CareerRole) => boolean = (o) => !!r.f && o.f === r.f): boolean =>
+  saysFirst(firstJob(r), all.filter((o) => like(o) || sameTitle(o.t, r.t)).map(firstJob), led, all.length);
+/** The same on the list a page has. */
+export const viewSaysFirst = (r: CareerRoleView, all: readonly CareerRoleView[], led: boolean): boolean => {
+  const of = (o: CareerRoleView, i: number): FirstJob => ({ id: String(i), day: o.day, first: !!o.cues?.first });
+  return saysFirst(of(r, all.indexOf(r)), all.map((o, i) => [o, i] as const).filter(([o]) => (!!r.fn && o.fn === r.fn) || sameTitle(o.title, r.title)).map(([o, i]) => of(o, i)), led, all.length);
+};
 
 /* ---------- keeping them ---------- */
 

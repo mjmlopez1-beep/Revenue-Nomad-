@@ -29,7 +29,7 @@ import type { RouteView } from "../paths/types";
 import { canIntroduce, catchUpRoute, helloRoute, metFirst, peerAct, thereNow } from "../paths/ties";
 import type { CompanyCareers } from "./careers";
 import { TEACHING_WORK, notALeadersSeat } from "../seniority";
-import { leaderTitle } from "./careers";
+import { leaderTitle, viewSaysFirst } from "./careers";
 import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
 import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./matrix";
 import { sinceWords } from "../leaders/types";
@@ -100,10 +100,10 @@ export interface Read {
   proof: PickedProof | null;
   /** The newest role in the member's function: what a note opens with. */
   signal: RoleLine | null;
-  /** Crystal Ball saw the first full-time roles in the function posted (no titles on file). */
-  firstPosted: string | null;
+  /** Crystal Ball counted full-time sales roles posted, and no title is on file: "Posted 2 full-time sales roles". */
+  postedSales: string | null;
   /** The day of it: a note opens with it only while it is news (lib/openNow.ts isNews). */
-  firstPostedDay: string | null;
+  postedSalesDay: string | null;
 }
 
 export interface ReadIn {
@@ -230,11 +230,11 @@ export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): Ro
 }
 
 /** Crystal Ball's sales build at the company ("Posted its first full-time sales roles"), with its day, when it is the first. */
-function salesBuildOf(row: ReadIn["row"]): { first: boolean; day: string | null; line: string } | null {
+function salesBuildOf(row: ReadIn["row"]): { day: string | null; line: string } | null {
   const g = (row?.sigs ?? []).find((s) => s.kind === "sales-build") ?? null;
   const line = g?.line ?? (row?.kinds ?? []).map((k, i) => (k === "sales-build" ? row?.lines[i] ?? "" : "")).find(Boolean) ?? null;
   if (!line) return null;
-  return { first: /\bfirst\b/i.test(line), day: g?.at ?? null, line: line.split(" · ")[0].replace(/\.$/, "") };
+  return { day: g?.at ?? null, line: line.split(" · ")[0].replace(/\.$/, "").replace(/\bits first /i, "") };
 }
 
 /**
@@ -260,30 +260,33 @@ export function needTipOf(all: readonly RoleLine[], row: ReadIn["row"], now: num
 }
 
 /** What the company is hiring in the member's function, as the matrix reads it. */
-function hiringOf(roles: readonly RoleLine[], fn: string, c: ReadIn["c"], row: ReadIn["row"]): { kind: Hiring; ics: RoleLine[]; leadRole: RoleLine | null; frac: RoleLine | null; first: boolean } {
+function hiringOf(roles: readonly RoleLine[], fn: string, c: ReadIn["c"], row: ReadIn["row"], led: boolean): { kind: Hiring; ics: RoleLine[]; leadRole: RoleLine | null; frac: RoleLine | null; first: RoleLine | null } {
   const mine = roles.filter((r) => r.mine && !r.old);
   const frac = mine.find((r) => r.fractional) ?? null;
   const leadRole = mine.find((r) => r.lead && !r.fractional && leaderIn(r.title, fn).ok) ?? null;
   const ics = mine.filter((r) => !r.lead && !r.fractional);
   const cues = (c.careers?.roles ?? []).filter((r) => !r.old && r.fn && (r.fn === fn || r.fn === leadFnOf(fn))).map((r) => r.cues ?? {});
   const sb = ["Sales", "Enablement", "RevOps", "AI GTM"].includes(fn) ? salesBuildOf(row) : null;
-  // "First" is said only at a company of up to 50 people with nobody in the function on file: a company of 1,000 with one
-  // open sales role is not hiring its first (live audit, Dec 2026). From 51 to 200 people only the posting's own words
-  // ("our first sales hire") say it, and past 200, or with no size on file, nothing does but Crystal Ball's own line.
+  // Two things. `first` is what the lines may say: the job whose own post says it is the first, with nobody in the function on
+  // file, no leader in place and no older job like it open (careers.ts saysFirst). The kind is only which advice fits: one
+  // open job at a company of up to 50 people with nobody in the function reads as a first team there, and no line says so.
   const stage = stageOf(cellV(c.cells.employees as { s: string; v?: string }));
   const inFn = (c.people ?? []).some((p) => {
     const t = cellV(p.cells.title as { s: string; v?: string });
     return !!t && functionOf(t) === fn && !leaderIn(t, fn).ok && !isTopTitle(t);
   });
-  const firstCue = stage !== "scale" && cues.some((x) => x.first || (x.founder && stage === "early"));
+  const board = c.careers?.roles ?? [];
+  const said = inFn || stage === "scale" ? [] : board.filter((r) => !r.old && (r.fn === fn || r.fn === leadFnOf(fn)) && viewSaysFirst(r, board, led));
+  const first = ics.find((r) => said.some((y) => y.title === r.title && y.day === r.day)) ?? null;
+  const firstCue = said.length > 0 || (stage === "early" && cues.some((x) => x.founder));
   const teamCue = cues.some((x) => x.team !== undefined);
-  if (frac) return { kind: "fractional", ics, leadRole, frac, first: false };
+  if (frac) return { kind: "fractional", ics, leadRole, frac, first: null };
   if (ics.length || sb) {
-    const first = firstCue || (!!sb?.first && !teamCue) || (stage === "early" && !inFn && ics.length === 1 && !teamCue && !sb);
-    return { kind: first ? "first" : "team", ics, leadRole, frac: null, first };
+    const starts = firstCue || (stage === "early" && !inFn && ics.length === 1 && !teamCue && !sb);
+    return { kind: starts ? "first" : "team", ics, leadRole, frac: null, first };
   }
-  if (leadRole) return { kind: "leader", ics, leadRole, frac: null, first: false };
-  return { kind: "none", ics, leadRole: null, frac: null, first: false };
+  if (leadRole) return { kind: "leader", ics, leadRole, frac: null, first: null };
+  return { kind: "none", ics, leadRole: null, frac: null, first: null };
 }
 
 /* ---------- people ---------- */
@@ -394,7 +397,7 @@ export function readOf(x: ReadIn): Read | null {
   // The company's own roles only: one it lists for a client says nothing of what it needs.
   const roles = rolesOf(x.c, fn, now).filter((r) => !r.whom);
   const needTip = needTipOf(roles, x.row, now);
-  const h = hiringOf(roles, fn, x.c, x.row);
+  const h = hiringOf(roles, fn, x.c, x.row, leader.state === "has");
   const stage = stageOf(cellV(x.c.cells.employees as { s: string; v?: string }));
   const st = strategy({ leader: leader.state, fractionalLeader: !!leader.person?.fractional, hiring: h.kind, stage, fn, noFounder: !founderRuns(x.c, x.name, stage) });
   const sb = salesBuildOf(x.row);
@@ -420,16 +423,14 @@ export function readOf(x: ReadIn): Read | null {
   const hireBit =
     h.kind === "fractional"
       ? `Posted ${a(h.frac!.title)} ${roleName(h.frac!)} role${h.frac!.day ? ` ${dayWords(h.frac!.day, now)}` : ""}.`
-      : h.kind === "first"
-        ? h.ics[0]
-          ? `Hiring their first ${roleName(h.ics[0])}.`
-          : `Posted their first full-time ${word} roles${sb?.day ? ` ${dayWords(sb.day, now)}` : ""}.`
-        : h.kind === "team"
+      : h.first
+        ? `Hiring their first ${roleName(h.first)}.`
+        : h.kind === "team" || h.kind === "first"
           ? h.ics.length > 1
             ? `Hiring ${h.ics.length} ${word} roles.`
             : h.ics[0]
               ? `Hiring ${a(h.ics[0].title)} ${roleName(h.ics[0])}.`
-              : `Hiring more ${word} roles.`
+              : sb ? `${sb.line}${sb.day ? ` ${dayWords(sb.day, now)}` : ""}.` : `Hiring more ${word} roles.`
           : h.kind === "leader" && leader.state !== "hiring"
             ? `Also posted ${h.leadRole!.title}.`
             : "";
@@ -445,7 +446,7 @@ export function readOf(x: ReadIn): Read | null {
   const need: ReadLine = {
     label: "Likely need",
     text: `${st.words.need}.`,
-    source: leader.state === "unchecked" ? "The answer changes with who leads it" : `Read from: ${leader.head.toLowerCase()}, ${h.kind === "none" ? "nothing open" : h.kind === "fractional" ? "a fractional role" : h.kind === "leader" ? "a leader posting" : h.kind === "first" ? "first hires" : "more hires"}`,
+    source: leader.state === "unchecked" ? "The answer changes with who leads it" : `Read from: ${leader.head.toLowerCase()}, ${h.kind === "none" ? "nothing open" : h.kind === "fractional" ? "a fractional role" : h.kind === "leader" ? "a leader posting" : h.first ? "a first hire" : h.kind === "first" ? "a new hire" : "more hires"}`,
     // One read of a team page listing nobody is not strong evidence of a need: the need is only as sure as that read.
     confidence: leader.state === "unchecked" ? "Not known" : leader.confidence === "One read" ? "One read" : "Likely",
   };
@@ -533,11 +534,9 @@ export function readOf(x: ReadIn): Read | null {
             : `has no ${word} leader on file`
           : null;
   const hireHead =
-    h.kind === "first"
-      ? h.ics[0]
-        ? `is hiring its first ${roleName(h.ics[0])}`
-        : `posted its first full-time ${word} roles`
-      : h.kind === "team"
+    h.first
+      ? `is hiring its first ${roleName(h.first)}`
+      : h.kind === "team" || h.kind === "first"
         ? `is hiring ${h.ics.length > 1 ? `${h.ics.length} ${word} roles` : h.ics[0] ? `${a(h.ics[0].title)} ${roleName(h.ics[0])}` : `more ${word} roles`}`
         : h.kind === "fractional"
           ? `posted ${a(h.frac!.title)} ${roleName(h.frac!)} role`
@@ -558,8 +557,8 @@ export function readOf(x: ReadIn): Read | null {
     path,
     proof,
     signal,
-    firstPosted: !signal && sb?.first ? sb.line : null,
-    firstPostedDay: !signal && sb?.first ? sb.day : null,
+    postedSales: !signal && sb ? sb.line : null,
+    postedSalesDay: !signal && sb ? sb.day : null,
   };
 }
 
@@ -603,9 +602,9 @@ export function readDraft(r: Read, now: number): ReadDraft {
     const d = s.day ? dayWords(s.day, now) : "";
     opener = `I saw you posted ${a(role)} ${role} role${d ? ` on ${d}` : ""}.`;
     says = `Posted ${s.title}${d ? `, ${d}` : ""}`;
-  } else if (r.firstPosted && isNews(r.firstPostedDay, now)) {
-    opener = `I saw you're hiring your first full-time ${word} roles.`;
-    says = r.firstPosted;
+  } else if (r.postedSales && isNews(r.postedSalesDay, now)) {
+    opener = `I saw you ${r.postedSales.charAt(0).toLowerCase()}${r.postedSales.slice(1)}.`;
+    says = r.postedSales;
   } else if (r.leader.state === "hiring" && r.leader.posting) {
     opener = `I saw you're hiring ${a(r.leader.posting.title)} ${r.leader.posting.title}.`;
     says = `Posted ${r.leader.posting.title}`;
