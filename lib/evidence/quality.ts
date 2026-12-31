@@ -10,6 +10,8 @@
  *                     A stored "ready" without content shows as a draft; nothing stored is rewritten.
  */
 
+import { blankOf } from "../cases/blank";
+
 export const MIN_CHARS = 20;
 export const MIN_WORDS = 4;
 /** The share of words that must read as words. */
@@ -55,7 +57,7 @@ export function readsAsWords(raw: unknown, minChars = MIN_CHARS, minWords = MIN_
   return real / words.length >= REAL_SHARE;
 }
 
-type CaseLike = { status: string; answers: { problem: string; did: string }; text?: string | null; textBy?: string | null; page?: { wrong?: string[]; did?: string[] } };
+type CaseLike = Parameters<typeof blankOf>[0] & { status: string; answers: { problem: string; did: string }; text?: string | null; textBy?: string | null; page?: { wrong?: string[]; did?: string[] } };
 
 /**
  * The problem and what the member did both read as words, or the member wrote the case in their own
@@ -64,8 +66,8 @@ type CaseLike = { status: string; answers: { problem: string; did: string }; tex
 export const caseHasContent = (c: CaseLike) =>
   ((!!c.page?.wrong?.length || readsAsWords(c.answers.problem)) && (!!c.page?.did?.length || readsAsWords(c.answers.did))) || (c.textBy === "member" && readsAsWords(c.text));
 
-/** Ready as every screen, match and proposal reads it: stored as ready, with real words in it. */
-export const caseReady = (c: CaseLike) => c.status === "ready" && caseHasContent(c);
+/** Ready as every screen, match and proposal reads it: stored as ready, with real words in it and no blank left on its page ("[add your own part]"). */
+export const caseReady = (c: CaseLike) => c.status === "ready" && caseHasContent(c) && !blankOf(c);
 
 /** The status to show: "ready" only when caseReady. */
 export const shownStatus = (c: CaseLike): "ready" | "draft" => (caseReady(c) ? "ready" : "draft");

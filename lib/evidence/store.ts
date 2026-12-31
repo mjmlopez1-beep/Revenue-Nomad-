@@ -283,7 +283,8 @@ export function proofItem(seed: Seed, s: State, c0: EvidenceCase, match?: CaseMa
     title: safeText(c, c.title),
     client: whoOf(c),
     named: c.clientNamed && !!c.clientName,
-    text: safeText(c, c.text),
+    // A blank someone never filled is not read out to a client: the case is joined from its own answers instead.
+    text: safeText(c, blanksIn(c.text).length ? caseText(c) : c.text),
     outcomes: c.outcomes.map((o) => ({ ...o, k: safeText(c, o.k) })),
     workType: [...c.workType],
     ...(quoteOut(c) ? { quote: quoteOut(c) } : {}),

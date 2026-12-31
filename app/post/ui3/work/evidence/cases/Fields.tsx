@@ -103,14 +103,17 @@ export interface NumDraft {
   src?: CaseSource;
   change?: string;
   noBefore?: boolean;
+  /** The dates said with them. */
+  was?: string;
+  when?: string;
 }
 export const draftOf = (n: CaseNum): NumDraft => {
   const [b, a] = [unitOf(n.before, n.k), unitOf(n.after, n.k)];
-  return { k: n.k, b: b.v, a: a.v, unit: n.after ? a.unit : b.unit, own: true, ...(n.src ? { src: n.src } : {}), ...(n.change ? { change: n.change } : {}), ...(n.noBefore ? { noBefore: true } : {}) };
+  return { k: n.k, b: b.v, a: a.v, unit: n.after ? a.unit : b.unit, own: true, ...(n.src ? { src: n.src } : {}), ...(n.change ? { change: n.change } : {}), ...(n.noBefore ? { noBefore: true } : {}), ...(n.was ? { was: n.was } : {}), ...(n.when ? { when: n.when } : {}) };
 };
 export const numOf = (d: NumDraft): CaseNum => {
   const after = withUnitOf(d.a, d.unit, d.k);
-  return { k: d.k.trim(), before: withUnitOf(d.b, d.unit, d.k), after, ...(d.change && !after ? { change: d.change } : {}), ...(d.src ? { src: d.src } : {}), ...(d.noBefore && !d.b.trim() ? { noBefore: true as const } : {}) };
+  return { k: d.k.trim(), before: withUnitOf(d.b, d.unit, d.k), after, ...(d.change && !after ? { change: d.change } : {}), ...(d.src ? { src: d.src } : {}), ...(d.noBefore && !d.b.trim() ? { noBefore: true as const } : {}), ...(d.was?.trim() ? { was: d.was.trim() } : {}), ...(d.when?.trim() ? { when: d.when.trim() } : {}) };
 };
 
 export function NumRow({ d, set, off, focus }: { d: NumDraft; set: (x: NumDraft) => void; off?: () => void; focus?: "b" }) {
@@ -143,6 +146,20 @@ export function NumRow({ d, set, off, focus }: { d: NumDraft; set: (x: NumDraft)
           </select>
         </label>
       </div>
+      {d.was !== undefined || d.when !== undefined ? (
+        <div className="cst-2">
+          {d.was === undefined ? null : (
+            <Field label="When the before was">
+              <input className="cst-in" value={d.was} maxLength={L.when} onChange={(e) => set({ ...d, was: e.target.value })} />
+            </Field>
+          )}
+          {d.when === undefined ? null : (
+            <Field label={d.change ? "When it changed" : "When the after was"}>
+              <input className="cst-in" value={d.when} maxLength={L.when} onChange={(e) => set({ ...d, when: e.target.value })} />
+            </Field>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

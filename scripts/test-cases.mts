@@ -656,10 +656,11 @@ async function served() {
         await g.locator(".cst-page .two").evaluate((x) => x.scrollIntoView({ block: "start" }));
         await shot("10-two-pages-second");
       }
-      await g.getByRole("button", { name: "Change a line" }).click();
+      await g.getByRole("button", { name: "Change it" }).click();
       await g.locator("[data-check]").waitFor();
       await shot("11-check", phone);
       await g.locator("[data-looks-right]").click();
+      await g.locator("[data-approve]").click();
       await g.locator("[data-use]").click();
       await g.locator("[data-useit]").waitFor();
       check("the notes row says what it does", /Merlin offers it when you write to a similar company/.test(await g.locator('[data-usein="notes"]').innerText()));
@@ -670,7 +671,7 @@ async function served() {
       await g.locator('[data-usein="link"] button').click();
       await g.getByLabel("Their name").fill("Dana Whitfield");
       await g.getByLabel("Their company").fill("Millbrook AI");
-      await g.getByRole("button", { name: "Make the link" }).click();
+      await g.getByRole("button", { name: "Create the link" }).click();
       await g.locator("[data-made]").waitFor();
       const url = await g.evaluate(() => navigator.clipboard.readText());
       check("the link is copied", /\/c\/[\w-]+$/.test(url), url);
@@ -691,7 +692,7 @@ async function served() {
       await g.locator("[data-bank]").waitFor({ timeout: 40_000 });
       check("the bank: the page, and that Dana opened it", /Dana Whitfield opened the link/.test(await g.locator("[data-bank]").innerText()), await g.locator("[data-bank]").innerText());
       await shot("14-bank", phone);
-      await g.locator('[data-case="Larkfield Energy"]').getByRole("button", { name: "Use it" }).click();
+      await g.locator('[data-case="Larkfield Energy"]').getByRole("button", { name: "Share" }).click();
       await g.locator('[data-usein="link"] button').click();
       await g.getByRole("button", { name: "Draft a follow-up" }).click();
       await g.locator("[data-note]").waitFor();
@@ -819,7 +820,7 @@ async function served() {
       await d.locator('[data-got="Harborline Data"]').getByRole("button", { name: /Answer 1 question/ }).click();
       await d.locator("[data-flow]").first().waitFor();
       await d.reload();
-      await d.locator('[data-case="Alderbrook Labs"]').getByRole("button", { name: "Use it" }).click();
+      await d.locator('[data-case="Alderbrook Labs"]').getByRole("button", { name: "Share" }).click();
       await d.locator('[data-usein="link"] button').click();
       const card = d.locator("[data-booking]");
       check("the email their pages show is said, and starts as the sign-in one", /Your pages show dana\.pulserig@example\.com/.test(await card.innerText()) && (await d.getByLabel("The email on your pages").inputValue()) === "dana.pulserig@example.com");

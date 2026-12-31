@@ -37,6 +37,9 @@ export interface CaseNum {
   src?: CaseSource;
   /** The member said they don't know the before. */
   noBefore?: true;
+  /** The date said with the before ("in late June"), and with the after ("by Nov 28, 2022") or the whole change ("Q1 to Q3 2026"). */
+  was?: string;
+  when?: string;
   /** Its own two dates ("2024", "2025-06"), when they are not the work's start and end. Shown on the public page (lib/proof). */
   on?: [string, string];
 }
@@ -98,6 +101,8 @@ export interface CaseStudy {
   asked?: true;
   /** Kept out of the notes Merlin drafts. */
   notes?: false;
+  /** The member typed or picked their own title here: it is shown as they wrote it. */
+  titled?: true;
   /** "Not now" on Add the detail. */
   later?: true;
 }
@@ -113,6 +118,7 @@ export const CASE_LIMITS = {
   numLabel: 60,
   num: 20,
   change: 40,
+  when: 40,
   chartLabel: 60,
   years: 6,
   months: 12,

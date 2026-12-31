@@ -86,6 +86,8 @@ export interface ShareLink {
   parts?: Record<string, number>;
   /** A reader tapped Talk to <member>: when, and which reader. */
   asks?: ShareOpen[];
+  /** The last time its own member opened it. Their visits never count. */
+  ownAt?: string;
 }
 
 /** State.caseShare: by member id. */
@@ -211,6 +213,10 @@ export interface LinkView {
   /** Only with RN_PULSE_CASE: seconds by part, in page order, and the newest time a reader asked to talk (null once Mark done). */
   parts?: { id: SectionId; secs: number }[];
   askedAt?: string | null;
+  /** Who sent the form on its page (RN_CASE_TALK), the newest message nobody answered. */
+  wrote?: { id: string; name: string; email: string; note: string | null };
+  /** The last time the member opened it themselves: nothing of it is counted. */
+  ownAt?: string;
   /** The address changed when the client's name was hidden: the buyer needs this one. */
   resend?: true;
 }
@@ -264,6 +270,8 @@ export interface CasePage {
   /** A link made with RN_CASES: the two-page case study, and where Talk to <first name> goes (their booking link, else an email to them). */
   paper?: PaperDoc;
   talk?: string;
+  /** Merlin's own form in place of `talk` (RN_CASE_TALK): what the member typed for whom the link is for, their booking page, and the mark of when the page was made. */
+  form?: { name: string; email: string; book: string; stamp: string };
 }
 
 /* ---------- small helpers (pure) ---------- */

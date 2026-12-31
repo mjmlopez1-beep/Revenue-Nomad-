@@ -12,6 +12,7 @@
  */
 import { rankCases, type CompanyFacts } from "./match";
 import type { MatchLabel } from "./types";
+import { twoEnds } from "../cases/read";
 
 /** A case as the proof list carries it (lib/outreachStory.ts CaseProof). */
 export interface ProofCase {
@@ -41,7 +42,7 @@ export interface ClosestProof<C extends ProofCase = ProofCase> {
 
 const flat = (x: unknown) => String(x ?? "").trim();
 /** A case with a result: what was measured, before and after. */
-export const hasResult = (c: Pick<ProofCase, "outcome">) => !!c.outcome && !!flat(c.outcome.k) && !!flat(c.outcome.before) && !!flat(c.outcome.after);
+export const hasResult = (c: Pick<ProofCase, "outcome">) => !!c.outcome && !!flat(c.outcome.k) && !!flat(c.outcome.before) && !!flat(c.outcome.after) && twoEnds(c.outcome);
 
 /** Every case with a result that reads Same or Close to the company, closest first. */
 export function closestCases<C extends ProofCase>(cases: readonly C[] | null | undefined, co: ProofCompany): ClosestProof<C>[] {

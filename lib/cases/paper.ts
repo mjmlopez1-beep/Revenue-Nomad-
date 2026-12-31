@@ -12,6 +12,7 @@ import { clientSpellings, everyText, scrubClient } from "../evidence/scrub";
 import { monthWords, withUnit, type EvidenceCase } from "../evidence/types";
 import { nameMayShow } from "../california";
 import { colorsFrom, paletteColors, type PaperColors } from "./color";
+import { doneLine, pairsOf, resultOf, resultsIn, roleOf, type Built } from "./read";
 import type { CaseSource, CaseStudy, Look, PageQuote } from "./types";
 import { builtOf, byName, changeWords, joinAnd, lowerStart, situationOf, upperStart } from "./words";
 
@@ -30,6 +31,9 @@ export interface PaperNum {
   after: string;
   /** Only the change is known: "up 45%". */
   change?: string;
+  /** When the before was ("in late June"), and the after ("by Nov 28, 2022") or the whole stretch ("Q1 to Q3 2026"): beside the number, never as one. */
+  was?: string;
+  when?: string;
 }
 export interface PaperChart {
   kind: "bars" | "share";
@@ -57,6 +61,9 @@ export interface PaperDoc {
   chart: PaperChart | null;
   sit: string;
   built: string;
+  /** What they built, when it was written as short labels with a sentence each: up to six here, the rest on page 2. */
+  list: Built[];
+  more: Built[];
   quote: { text: string; by: string } | null;
   src: string;
   owned: { name: string; detail: string }[];
@@ -130,9 +137,10 @@ export function sourceLine(figs: { k: string; src?: CaseSource }[], client: stri
 }
 
 /** A case's numbers as its page shows them, units on. Old cases have them in `outcomes`. */
-export function numsOf(c: Pick<PaperIn, "outcomes" | "page">): (PaperNum & { src?: CaseSource; on?: [string, string] })[] {
-  if (c.page?.nums) return c.page.nums.filter((n) => n.k && (n.after || n.change)).map((n) => ({ k: n.k, before: n.before, after: n.after, ...(n.change && !n.after ? { change: n.change } : {}), ...(n.src ? { src: n.src } : {}), ...(n.on ? { on: n.on } : {}) }));
-  return c.outcomes.filter((o) => o.k && (o.after || o.before)).slice(0, 3).map((o) => ({ k: o.k, before: o.after ? withUnit(o.before, o.unit) : "", after: withUnit(o.after || o.before, o.unit) }));
+export function numsOf(c: Pick<PaperIn, "outcomes" | "page" | "answers">): (PaperNum & { src?: CaseSource; on?: [string, string] })[] {
+  if (c.page?.nums) return c.page.nums.filter((n) => n.k && (n.after || n.change)).flatMap((n) => ((r) => (r ? [{ ...r, ...(n.src ? { src: n.src } : {}), ...(n.on ? { on: n.on } : {}) }] : []))(resultOf(n)));
+  const had = c.outcomes.filter((o) => o.k && (o.after || o.before));
+  return (had.length ? had.flatMap((o) => resultOf(o) ?? []) : resultsIn(c.answers.numbers)).slice(0, 3);
 }
 
 /** "Hours to a quote" and "4" as a sentence: "Quotes go out in 4 hours". A time Merlin has no sentence for reads "4 hours to first reply". */
@@ -151,19 +159,35 @@ export function timeHead(k: string, after: string): string {
 }
 
 /** The headline from the case's own facts, when the member wrote none. */
-export function headOf(o: { client: string; nums: PaperNum[]; now: string; role: string; keep?: string[]; /** The client's name is not on the page: the number says it alone. */ hidden?: boolean }): string {
+export function headOf(o: { client: string; nums: PaperNum[]; now: string; role: string; /** What was done, in the member's own words: it leads when nothing was counted. */ done?: string; keep?: string[]; /** The client's name is not on the page: the number says it alone. */ hidden?: boolean }): string {
   const n = o.nums[0];
   const mid = (x: string) => lowerStart(x, o.keep);
   if (n) {
+    // "Quarterly sales value up 33.5%", with "Q1 to Q3 2026" under the number.
+    if (n.change && n.when) return `${upperStart(n.k)} ${lowerStart(n.change)}`;
     const only = n.change || n.before ? "" : timeHead(n.k, n.after);
     if (only) return o.hidden ? only : `${only} at ${o.client}`;
     const who = o.hidden ? upperStart(n.k) : `${possess(o.client)} ${mid(n.k)}`;
     return n.change ? `${who} ${changeWords(n.change)}` : n.before ? `${who} went from ${n.before} to ${n.after}` : `${who} came to ${n.after}`;
   }
   if (o.now) return o.hidden ? upperStart(o.now) : `${upperStart(o.now)} at ${/^An? /.test(o.client) ? lowerStart(o.client) : o.client}`;
+  if (o.done) return o.done;
   if (o.role && o.client === NO_LABEL) return o.role;
   return o.role ? `${o.role} at ${/^An? /.test(o.client) ? lowerStart(o.client) : o.client}` : `The work at ${/^An? /.test(o.client) ? lowerStart(o.client) : o.client}`;
 }
+
+/** What an old case's headline says when it has no number to lead with: its own words about the result, else about the work. "": none is short enough, and Merlin asks for a line. */
+export const doneOf = (c: Pick<PaperIn, "answers" | "page">): string => (c.page?.did?.length ? upperStart(builtOf([c.page.did[0]], "")).replace(/\.$/, "") : (/\d/.test(c.answers.numbers) && doneLine(c.answers.numbers)) || doneLine(c.answers.did));
+/** The page leads with the member's title because nothing on it says what was done: one line from them would. */
+export const wantsHead = (c: PaperIn): boolean => !numsOf(c).length && !c.page?.now && !ownHead(c) && !doneOf(c);
+/** An old case whose title the member wrote themselves keeps it as its headline. */
+export const ownHead = (c: PaperIn): string => {
+  const own = c.page?.head || (!c.page && c.title && !/ seat, |^Fractional work/.test(c.title) ? c.title : "");
+  const flat = (x: string) => x.replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim().toLowerCase();
+  // "… went from Q1 to Q3 2026" was put together by Merlin from the saved parts, not written by anyone.
+  const joined = [...c.outcomes, ...(c.page?.nums ?? [])].some((o) => o.before && flat(own) === flat(`${o.k} went from ${withUnit(o.before, o.unit)} to ${withUnit(o.after, o.unit)}`));
+  return joined ? "" : own;
+};
 
 function chartOf(c: PaperIn, first: string, t: (x: string) => string): PaperChart | null {
   const ch = c.page?.chart;
@@ -202,6 +226,8 @@ export function wordsFor(c: Pick<PaperIn, "clientNamed" | "clientName" | "client
   return { named, t: (x) => say(named ? (x ?? "") : scrubClient(x ?? "", spell)).trim() };
 }
 
+/** How many labels "What <first> built" holds on page 1. */
+export const BUILT_SHOWN = 6;
 /** The page's own parts and the member's, which say nothing of the client. A client who shows is written as the member wrote them. */
 const PAPER_OWN = ["look", "colors", "logo", "me"];
 /** One case, laid out. */
@@ -213,10 +239,12 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
   const keep = [first, ...(named ? [c.clientName!] : [])];
   const off = o.off ?? (() => false);
   const q = (x: PageQuote | EvidenceCase["quote"] | undefined) => (x?.text.trim() ? { text: t(quoteless(x.text)), by: t(byOf(x, named, off)) } : null);
-  const nums = numsOf(c).map((n) => ({ ...n, k: t(n.k), ...(n.change ? { change: t(n.change) } : {}) }));
+  const nums = numsOf(c).map((n) => ({ ...n, k: t(n.k), ...(n.change ? { change: t(n.change) } : {}), ...(n.was ? { was: t(n.was) } : {}), ...(n.when ? { when: t(n.when) } : {}) }));
   const now = nums.length ? "" : t(p.now);
   const sit = p.wrong?.length ? t(situationOf(p.wrong)) : t(c.answers.problem);
   const built = p.did?.length ? t(builtOf(p.did, first)) : t(c.answers.did);
+  const all = p.did?.length ? [] : (pairsOf(c.answers.did) ?? []).map((x) => ({ name: t(x.name), detail: t(x.detail) }));
+  const [list, more] = [all.slice(0, BUILT_SHOWN), all.slice(BUILT_SHOWN)];
   const chart = chartOf(c, first, t);
   const owned = (p.owned ?? []).filter((x) => x.name).map((x) => ({ name: t(x.name), detail: t(x.detail) }));
   const steps = [...(p.steps ?? [])].filter((x) => x.date && x.what).sort((a, b) => a.date.localeCompare(b.date)).map((x) => ({ d: monthWords(x.date), what: t(byName(x.what, first)) }));
@@ -226,8 +254,7 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
   const size = c.revenue ? `${band(c.revenue)} in revenue` : c.size ? `${band(c.size)} people` : "";
   const facts = [c.industry, size].filter(Boolean).join(", ");
   const does = named ? t(p.does) || facts : facts;
-  // An old case whose title the member wrote themselves keeps it as its headline.
-  const own = p.head || (!c.page && c.title && !/ seat, |^Fractional work/.test(c.title) ? c.title : "");
+  const own = ownHead(c);
   const doc: PaperDoc = {
     look: p.look ?? "full",
     colors: named && p.brand?.c && !p.color ? colorsFrom(p.brand.c, p.brand.a) : paletteColors(p.color),
@@ -235,14 +262,16 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
     named,
     logo: named ? (p.brand?.logo ?? null) : null,
     does,
-    role: t(c.role),
+    role: t(p.titled ? c.role : roleOf(c.role)),
     dates: datesLong(c.start, c.end),
-    head: t(own) || t(headOf({ client, nums, now, role: c.role, keep, hidden: !named })),
+    head: t(own) || t(headOf({ client, nums, now, role: p.titled ? c.role : roleOf(c.role), done: doneOf(c), keep, hidden: !named })),
     nums: nums.map(({ src: _s, on: _o, ...n }) => n),
     swap: now ? [upperStart(t(p.wrong?.[0] ?? "")) || upperStart(t(c.answers.problem)), upperStart(now)] : null,
     chart,
     sit,
     built,
+    list,
+    more,
     quote: q(c.quote),
     src: t(sourceLine([...nums, ...(chart ? [{ k: chart.title, src: p.chart?.src }] : [])], named ? client : "the client", first)),
     owned,
@@ -250,7 +279,7 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
     quote2,
     still,
     me: { name: o.me.name, first, initials: o.me.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?", email: o.me.email ?? "", photo: o.me.photo ?? null },
-    pages: owned.length || steps.length || quote2 || still.length ? 2 : 1,
+    pages: more.length || owned.length || steps.length || quote2 || still.length ? 2 : 1,
   };
   if (doc.swap && (!doc.swap[0] || doc.swap[0].length > 90)) doc.swap = null;
   // Last of all, every word on it once more: a bar's label, a figure with words in it, and whatever is added to this page later.

@@ -12,6 +12,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, popGraphicsState, pushGraphicsState, rgb, setCharacterSpacing, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import type { PaperDoc, PaperNum } from "./paper";
 import { workAt } from "./paper";
+import { upperStart } from "./words";
 
 /** The drawing's own size, in the page's CSS pixels; a letter page is 612 by 792 points. */
 const W = 816;
@@ -235,7 +236,9 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
     };
     const lh = Math.max(...labels.map((l) => l.length)) * lt.s * 1.3;
     const bh = 38 * 1.2 * k * (classic ? 1.2 : 1);
-    const h = 14 + lh + 4 + bh + 21 * k + 10;
+    const small: Type = { f: "body", s: 14 * k, lh: 1.5 };
+    const under = ns.map((n) => [n.when ? upperStart(n.when) : "", n.before && !n.change ? (n.was ? `${n.before} ${n.was}` : `${n.before} before`) : ""].filter(Boolean).flatMap((x) => pen.wrap(x, small, w - 2 * px)));
+    const h = 14 + lh + 4 + bh + Math.max(1, ...under.map((u) => u.length)) * 21 * k + 10;
     return {
       h,
       draw: (y) =>
@@ -245,7 +248,7 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
           pen.para(labels[i], x + px, y + 14, lt, "#44504b");
           const b = big(n);
           pen.line(n.change ?? n.after, x + px, y + 14 + lh + 4 + (bh - b.s * 1.15) / 2, b, C.c);
-          if (n.before && !n.change) pen.line(`${n.before} before`, x + px, y + 14 + lh + 4 + bh, { f: "body", s: 14 * k, lh: 1.5 }, SOFT);
+          pen.para(under[i], x + px, y + 14 + lh + 4 + bh, small, SOFT);
         }),
     };
   };
@@ -257,7 +260,7 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
     const wd = (z: number) => (b ? pen.width(b, { f: head, s: z, ls: -z * 0.03 }) + 120 : 0) + pen.width(a, { f: head, s: z, ls: -z * 0.03 });
     while (s > 20 && wd(s) > IN - 2 * px) s -= 2;
     const t: Type = { f: head, s, lh: 1.05, ls: -s * 0.03 };
-    const h = 20 + 20 * k + 8 + s * 1.05 + (b ? 24 : 6) + 16;
+    const h = 20 + 20 * k + 8 + s * 1.05 + (b || n.when ? 24 : 6) + 16;
     return {
       h,
       draw: (y) => {
@@ -267,12 +270,12 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
         let x = M + px;
         if (b) {
           pen.line(b, x, at, t, "#6b736e");
-          pen.line("Before", x + 2, at + s * 1.05, { f: "body", s: 14 }, SOFT);
-          x += pen.width(b, t) + 40;
+          pen.line(n.was ? upperStart(n.was) : "Before", x + 2, at + s * 1.05, { f: "body", s: 14 }, SOFT);
+          x += Math.max(pen.width(b, t), n.was ? pen.width(upperStart(n.was), { f: "body", s: 14 }) : 0) + 40;
           pen.arrow(x, at + s * 0.55, 38, "#8a928d");
           x += 80;
-          pen.line("After", x + 2, at + s * 1.05, { f: "body", s: 14 }, SOFT);
         }
+        if (b || n.when) pen.line(n.when ? upperStart(n.when) : "After", x + 2, at + s * 1.05, { f: "body", s: 14 }, SOFT);
         pen.line(a, x, at, t, C.c);
       },
     };
@@ -359,9 +362,69 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
       },
     };
   };
+  /** Labels in bold, each with what follows it on the same line. */
+  const rich = (xs: PaperDoc["list"], w: number, s: number): { h: number; draw: (x: number, y: number) => void } => {
+    const [bt, st]: [Type, Type] = [{ f: "bold", s, lh: 1.45 }, { f: "body", s, lh: 1.45 }];
+    const items = xs.map((x) => {
+      const rows: { t: string; b: boolean }[][] = [[]];
+      let at = 0;
+      const gap = pen.width(" ", st);
+      for (const [text, b] of [[`${x.name}.`, true], [x.detail, false]] as const)
+        for (const word of text.split(/\s+/).filter(Boolean).flatMap((q) => pen.wrap(q, b ? bt : st, w))) {
+          const ww = pen.width(word, b ? bt : st);
+          if (at && at + gap + ww > w) (rows.push([]), (at = 0));
+          rows[rows.length - 1].push({ t: word, b });
+          at += (at ? gap : 0) + ww;
+        }
+      return rows;
+    });
+    const lh = s * 1.45;
+    return {
+      h: items.reduce((n, r) => n + r.length * lh, 0) + (items.length - 1) * 7,
+      draw: (x, y) => {
+        for (const rows of items) {
+          for (const r of rows) {
+            let at = x;
+            for (let i = 0; i < r.length; ) {
+              let j = i;
+              while (j < r.length && r[j].b === r[i].b) j++;
+              const t = r.slice(i, j).map((q) => q.t).join(" ");
+              pen.line(t, at, y, r[i].b ? bt : st, TEXT);
+              at += pen.width(`${t} `, r[i].b ? bt : st);
+              i = j;
+            }
+            y += lh;
+          }
+          y += 7;
+        }
+      },
+    };
+  };
+  const listed = (xs: PaperDoc["list"], few: boolean, mid: boolean, k: number): Block => {
+    const w = d.sit ? (IN - 40) / 2 : IN;
+    const s = (few ? 19 : mid ? 17 : 15) * k;
+    const t: Type = { f: "body", s, lh: 1.5 };
+    const sit = d.sit ? pen.wrap(d.sit, t, w) : [];
+    const r = rich(xs, w, s);
+    return {
+      h: 24 + Math.max(sit.length * s * 1.5, r.h),
+      draw: (y) => {
+        if (d.sit) (pen.line("The situation", M, y, { f: "bold", s: 14, lh: 1.3 }, C.c), pen.para(sit, M, y + 24, t, TEXT));
+        const x = d.sit ? M + w + 40 : M;
+        pen.line(`What ${d.me.first} built`, x, y, { f: "bold", s: 14, lh: 1.3 }, C.c);
+        r.draw(x, y + 24);
+      },
+    };
+  };
+  const moreBuilt = (k: number): Block => {
+    const r = rich(d.more, IN - 44, 15.5 * k);
+    const h = 15 + 18.2 + 8 + r.h + 16;
+    return { h, draw: (y) => (card(M, y, IN, h, false), pen.line(`More of what ${d.me.first} built`, M + 22, y + 15, { f: "bold", s: 14, lh: 1.3 }, C.c), r.draw(M + 22, y + 41)) };
+  };
   const story = (few: boolean, mid: boolean, k: number): Block | null => {
     const parts = [d.sit ? ["The situation", d.sit] : null, d.built ? [`What ${d.me.first} built`, d.built] : null].filter((x): x is string[] => !!x);
     if (!parts.length) return null;
+    if (d.list.length) return listed(d.list, few, mid, k);
     const w = parts.length === 2 ? (IN - 40) / 2 : IN;
     const t: Type = { f: "body", s: (few ? 19 : mid ? 17 : 15) * k, lh: 1.5 };
     const ls = parts.map((p) => pen.wrap(p[1], t, w));
@@ -472,7 +535,7 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
       const body = (
         n === 1
           ? [headline(d.head, few ? 52 : 35, k), d.nums.length === 1 ? one(d.nums[0], k) : d.nums.length ? numbers(d.nums, k) : null, d.swap ? swap(d.swap, k) : null, d.chart ? chart(d.chart, k) : null, story(few, mid, k), d.quote ? said(d.quote, k) : null, d.src ? small(d.src) : null]
-          : [headline(workAt(d), 32, k), d.owned.length ? owned(k) : null, d.steps.length ? dates(k) : null, d.quote2 ? said(d.quote2, k) : null, d.still.length ? still(k) : null]
+          : [headline(workAt(d), 32, k), d.more.length ? moreBuilt(k) : null, d.owned.length ? owned(k) : null, d.steps.length ? dates(k) : null, d.quote2 ? said(d.quote2, k) : null, d.still.length ? still(k) : null]
       ).filter((b): b is Block => !!b);
       const gap = (few ? 34 : mid ? 26 : 15) * k;
       return { top, body, gap, h: top.h + (few ? 40 : 24) + body.reduce((a, b) => a + b.h, 0) + gap * (body.length - 1) };

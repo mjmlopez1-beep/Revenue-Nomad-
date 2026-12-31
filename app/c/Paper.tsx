@@ -7,6 +7,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { PaperBlockData, PaperChart, PaperDoc, PaperNum } from "@/lib/cases/paper";
 import { workAt } from "@/lib/cases/paper";
+import { upperStart } from "@/lib/cases/words";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "@fontsource-variable/fraunces/wght.css";
 import "@fontsource-variable/fraunces/wght-italic.css";
@@ -41,7 +42,8 @@ function Num({ n }: { n: PaperNum }) {
     <div className={`pp-nc${(n.change ?? n.after).length > 7 ? " lo" : ""}`}>
       <small>{n.k}</small>
       <b>{n.change ?? n.after}</b>
-      {n.before && !n.change ? <span>{n.before} before</span> : null}
+      {n.when ? <span>{upperStart(n.when)}</span> : null}
+      {n.before && !n.change ? <span>{n.was ? `${n.before} ${n.was}` : `${n.before} before`}</span> : null}
     </div>
   );
 }
@@ -54,6 +56,7 @@ function One({ n }: { n: PaperNum }) {
         <div>
           <span>
             <b>{n.change ?? n.after}</b>
+            {n.when ? <em>{upperStart(n.when)}</em> : null}
           </span>
         </div>
       </div>
@@ -64,12 +67,12 @@ function One({ n }: { n: PaperNum }) {
       <div>
         <span>
           <b className="was">{n.before}</b>
-          <em>Before</em>
+          <em>{n.was ? upperStart(n.was) : "Before"}</em>
         </span>
         <i aria-hidden="true">→</i>
         <span>
           <b>{n.after}</b>
-          <em>After</em>
+          <em>{n.when ? upperStart(n.when) : "After"}</em>
         </span>
       </div>
     </div>
@@ -131,6 +134,20 @@ function Said({ q }: { q: { text: string; by: string } }) {
       <p>“{q.text}”</p>
       {q.by ? <footer>{q.by}</footer> : null}
     </blockquote>
+  );
+}
+
+/** Short labels with a sentence each, as a list. */
+function Labels({ xs }: { xs: PaperDoc["list"] }) {
+  return (
+    <ul className="pp-lb">
+      {xs.map((x, i) => (
+        <li key={i}>
+          <b>{x.name}</b>
+          {x.detail ? <span>{x.detail}</span> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -237,7 +254,7 @@ export function Paper({ d, only, edit, on, foot }: { d: PaperDoc; /** One page a
                 {d.built ? (
                   <section data-sec="did">
                     <h3>What {d.me.first} built</h3>
-                    {t("built", <p>{d.built}</p>)}
+                    {t("built", d.list.length ? <Labels xs={d.list} /> : <p>{d.built}</p>)}
                   </section>
                 ) : null}
               </div>
@@ -253,6 +270,12 @@ export function Paper({ d, only, edit, on, foot }: { d: PaperDoc; /** One page a
           <Top d={d} n={2} t={t} />
           <div className="pp-in">
             <h1>{workAt(d)}</h1>
+            {d.more.length ? t("built", (
+              <section className="pp-bx">
+                <h3>More of what {d.me.first} built</h3>
+                <Labels xs={d.more} />
+              </section>
+            )) : null}
             {d.owned.length ? t("owned", (
               <section className="pp-bx">
                 <h3>What {d.me.first} owned</h3>
