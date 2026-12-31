@@ -93,7 +93,7 @@ const facts = (r: TRow): string => {
 const place = (r: TRow): string | null => shown(r.i.c.cells.hq) ?? regionOf(r.i.c) ?? countryOf(r.i.c);
 
 const Star = () => (
-  <span className="cn-star" role="img" aria-label={W.friendly} title={W.friendly}>
+  <span className="cg3-star" role="img" aria-label={W.friendly} title={W.friendly}>
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="m12 2 2.9 6.6 7.1.7-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.3l7.1-.7z" />
     </svg>
@@ -109,7 +109,7 @@ interface RowActs {
 function CoLink({ r, s, acts }: { r: TRow; s: number; acts: RowActs }) {
   return (
     <a
-      className="cn-co"
+      className="cg3-co"
       href={`?c=${encodeURIComponent(r.i.c.id)}`}
       onClick={(e) => {
         if (!ownClick(e)) return;
@@ -122,7 +122,7 @@ function CoLink({ r, s, acts }: { r: TRow; s: number; acts: RowActs }) {
     </a>
   );
 }
-function CoButton({ r, tab, acts, short, className = "cn-btn" }: { r: TRow; tab: CoTab; acts: RowActs; short?: boolean; className?: string }) {
+function CoButton({ r, tab, acts, short, className = "cg3-btn" }: { r: TRow; tab: CoTab; acts: RowActs; short?: boolean; className?: string }) {
   const c = useApp();
   const ui = useUi();
   const [busy, setBusy] = useState(false);
@@ -167,7 +167,7 @@ function CoCard({ r, tab, acts, flash }: { r: TRow; tab: CoTab; acts: RowActs; f
   const s = saysOf(r, tab);
   const f = facts(r);
   return (
-    <article className={`cn-card${flash ? " row-flash" : ""}`} style={{ "--cn-c": s.sig ? SIG_SAY[s.sig].c : NO_SIG } as CSSProperties} data-row={r.i.c.id} data-sig={s.sig ?? undefined}>
+    <article className={`cg3-card${flash ? " row-flash" : ""}`} style={{ "--cg3-c": s.sig ? SIG_SAY[s.sig].c : NO_SIG } as CSSProperties} data-row={r.i.c.id} data-sig={s.sig ?? undefined}>
       <header>
         <CoLink r={r} s={34} acts={acts} />
         {fracHires(r.i.c).n > 0 && <Star />}
@@ -185,9 +185,9 @@ const SPARKS: [number, number, number, string][] = [[52, 58, 13, "#f2b63a"], [53
 function Hero({ r, acts, onNotNow, busy }: { r: TRow; acts: RowActs; onNotNow: () => void; busy: boolean }) {
   const s = saysOf(r, "opps");
   return (
-    <section className="cn-hero" data-hero={r.i.c.id} data-sig={s.sig ?? undefined}>
-      <div className="cn-say">
-        <span className="cn-who">
+    <section className="cg3-hero" data-hero={r.i.c.id} data-sig={s.sig ?? undefined}>
+      <div className="cg3-say">
+        <span className="cg3-who">
           <CoLink r={r} s={44} acts={acts} />
           {fracHires(r.i.c).n > 0 && <Star />}
         </span>
@@ -199,14 +199,14 @@ function Hero({ r, acts, onNotNow, busy }: { r: TRow; acts: RowActs; onNotNow: (
         ) : (
           facts(r) && <p>{facts(r)}</p>
         )}
-        <div className="cn-acts">
-          <CoButton r={r} tab="opps" acts={acts} className="cn-go" />
-          <button type="button" className="cn-ln" disabled={busy} onClick={onNotNow}>
+        <div className="cg3-acts">
+          <CoButton r={r} tab="opps" acts={acts} className="cg3-go" />
+          <button type="button" className="cg3-ln" disabled={busy} onClick={onNotNow}>
             {W.notNow}
           </button>
         </div>
       </div>
-      <div className="cn-art" aria-hidden="true">
+      <div className="cg3-art" aria-hidden="true">
         <svg viewBox="0 0 580 280" preserveAspectRatio="xMidYMid slice">
           <rect width="580" height="280" fill="#1d6a7a" />
           <circle cx="290" cy="140" r="240" fill="#22727f" />
@@ -216,7 +216,7 @@ function Hero({ r, acts, onNotNow, busy }: { r: TRow; acts: RowActs; onNotNow: (
             <path key={`${x}-${y}`} d={spark(x, y, z)} fill={f} />
           ))}
         </svg>
-        <span className="cn-tile">
+        <span className="cg3-tile">
           <CoLogo i={r.i} s={72} />
         </span>
       </div>
@@ -225,7 +225,7 @@ function Hero({ r, acts, onNotNow, busy }: { r: TRow; acts: RowActs; onNotNow: (
 }
 
 /* ---------- filters ---------- */
-function Pop({ label, on, children, end, className = "cn-f" }: { label: string; on?: boolean; children: (close: () => void) => ReactNode; end?: boolean; className?: string }) {
+function Pop({ label, on, children, end, className = "cg3-f" }: { label: string; on?: boolean; children: (close: () => void) => ReactNode; end?: boolean; className?: string }) {
   const [at, setAt] = useState<HTMLElement | null>(null);
   return (
     <>
@@ -236,7 +236,7 @@ function Pop({ label, on, children, end, className = "cn-f" }: { label: string; 
         </svg>
       </button>
       {at && (
-        <Anchored anchor={at} width={280} align={end ? "end" : "start"} onClose={() => setAt(null)} role="dialog" label={label} className="cn-pop">
+        <Anchored anchor={at} width={280} align={end ? "end" : "start"} onClose={() => setAt(null)} role="dialog" label={label} className="cg3-pop">
           {children(() => setAt(null))}
         </Anchored>
       )}
@@ -245,7 +245,7 @@ function Pop({ label, on, children, end, className = "cn-f" }: { label: string; 
 }
 function Opt({ l, on, many, go }: { l: string; on: boolean; many?: boolean; go: () => void }) {
   return (
-    <button type="button" role={many ? "checkbox" : "radio"} aria-checked={on} className="cn-opt" onClick={go}>
+    <button type="button" role={many ? "checkbox" : "radio"} aria-checked={on} className="cg3-opt" onClick={go}>
       <span aria-hidden="true">{on ? "\u2713" : ""}</span>
       {l}
     </button>
@@ -257,7 +257,7 @@ function Many({ label, of, on, set, end }: { label: string; of: readonly string[
   return (
     <Pop label={on.length ? `${label}: ${on.length === 1 ? withCommas(on[0]) : on.length}` : label} on={!!on.length} end={end}>
       {() => (
-        <div className="cn-opts" role="group" aria-label={label}>
+        <div className="cg3-opts" role="group" aria-label={label}>
           {all.map((x) => (
             <Opt key={x} many l={label === W.size ? withCommas(x) : x} on={on.includes(x)} go={() => set(on.includes(x) ? on.filter((y) => y !== x) : [...on, x])} />
           ))}
@@ -272,7 +272,7 @@ function One<T extends string | number>({ label, of, on, set, end, always }: { l
   return (
     <Pop label={picked || always ? `${label}: ${now?.l ?? of[0].l}` : label} on={picked && !always} end={end}>
       {(close) => (
-        <div className="cn-opts" role="radiogroup" aria-label={label}>
+        <div className="cg3-opts" role="radiogroup" aria-label={label}>
           {of.map((x) => (
             <Opt key={String(x.k)} l={x.l} on={x.k === on} go={() => (set(x.k === on && !always ? null : x.k), close())} />
           ))}
@@ -289,7 +289,7 @@ function Knows({ r }: { r: TRow }) {
   const n = Math.max(r.ways?.n ?? 0, first.length);
   if (!n) return null;
   return (
-    <span className="cn-faces" title={first.length ? first.map((p) => p.name).join(", ") : undefined}>
+    <span className="cg3-faces" title={first.length ? first.map((p) => p.name).join(", ") : undefined}>
       {first.slice(0, 2).map((p) => (
         <Av key={p.key} name={p.name} s={30} />
       ))}
@@ -299,14 +299,14 @@ function Knows({ r }: { r: TRow }) {
     </span>
   );
 }
-const ell = (x: string | null) => (x ? <span className="cn-ell" title={x}>{x}</span> : null);
+const ell = (x: string | null) => (x ? <span className="cg3-ell" title={x}>{x}</span> : null);
 function CoTable({ rows, tab, acts, cols, f, onSort, flashId, mine, name }: { rows: TRow[]; tab: CoTab; acts: RowActs; cols: readonly string[]; f: CoFilters; onSort: (k: Order) => void; flashId: string | null; mine: string | null; name: string }) {
   const heads = HEADS.filter((h) => h.k === "company" || cols.includes(h.k));
   const extra = EXTRA.filter((x) => cols.includes(x.id));
   const cells = extra.length ? rowsFor("companies", rows.map((r) => r.i)) : [];
   return (
-    <div className="cn-tw">
-      <div className="cn-scroll" tabIndex={0} role="region" aria-label={name}>
+    <div className="cg3-tw">
+      <div className="cg3-scroll" tabIndex={0} role="region" aria-label={name}>
         <table>
           <thead>
             <tr>
@@ -351,7 +351,7 @@ function CoTable({ rows, tab, acts, cols, f, onSort, flashId, mine, name }: { ro
               return (
                 <tr key={c.id} data-row={c.id} data-sig={s.sig ?? undefined} className={flashId === c.id ? "row-flash" : undefined}>
                   <td>
-                    <span className="cn-cell">
+                    <span className="cg3-cell">
                       <CoLink r={r} s={32} acts={acts} />
                       {fracHires(c).n > 0 && <Star />}
                     </span>
@@ -387,14 +387,14 @@ function MoreFriendly({ not, acts, ask, page, onAll }: { not: ReadonlySet<string
   const rows = pg.rows.filter((r) => !not.has(r.i.c.id)).slice(0, 8);
   if (!rows.length) return null;
   return (
-    <section className="cn-more-f" aria-labelledby="cn-more-h">
-      <div className="cn-h">
-        <h2 id="cn-more-h">{W.friendly}</h2>
-        <button type="button" className="cn-f" onClick={onAll}>
+    <section className="cg3-more-f" aria-labelledby="cg3-more-h">
+      <div className="cg3-h">
+        <h2 id="cg3-more-h">{W.friendly}</h2>
+        <button type="button" className="cg3-f" onClick={onAll}>
           {W.seeAll}
         </button>
       </div>
-      <div className="cn-grid" data-n={Math.min(4, rows.length)}>
+      <div className="cg3-grid" data-n={Math.min(4, rows.length)}>
         {rows.map((r) => (
           <CoCard key={r.i.c.id} r={r} tab="friendly" acts={acts} />
         ))}
@@ -604,10 +604,10 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
   };
 
   return (
-    <PageShell template="list" className={`cn cn-t-${tab}`}>
+    <PageShell template="list" className={`cg3 cg3-t-${tab}`}>
       <h1 className="sr-only">Companies</h1>
-      <div className="cn-top">
-        <div className="cn-tabs" role="tablist" aria-label="Companies">
+      <div className="cg3-top">
+        <div className="cg3-tabs" role="tablist" aria-label="Companies">
           {CO_TABS.map((t) => {
             // All never says a count, nor does a tab that would say close to how many companies Merlin holds.
             const num = t.k === "all" ? null : counts?.tabs[t.k] ?? null;
@@ -619,7 +619,7 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
             );
           })}
         </div>
-        <div className="cn-face" role="group" aria-label="View">
+        <div className="cg3-face" role="group" aria-label="View">
           <button type="button" className={face === "cards" ? "on" : ""} aria-pressed={face === "cards"} onClick={() => setFace("cards")}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
               <rect x="4" y="4" width="7" height="7" rx="2" />
@@ -639,7 +639,7 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
       </div>
 
       {chips.length > 0 && (
-        <div className="cn-sigs" role="group" aria-label={W.allSigs}>
+        <div className="cg3-sigs" role="group" aria-label={W.allSigs}>
           <button type="button" className={f.sig ? "" : "on"} aria-pressed={!f.sig} onClick={() => set({ sig: undefined })}>
             {W.allSigs}
             {/* The chips add up to this on Opportunities: every company there is under one of them. */}
@@ -654,12 +654,12 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
         </div>
       )}
 
-      {repeat && <h2 className="cn-title">{repeatHead(n!)}</h2>}
+      {repeat && <h2 className="cg3-title">{repeatHead(n!)}</h2>}
       {!(empty && !on) && (
-      <div className="cn-filters">
+      <div className="cg3-filters">
         {tab === "friendly" && (
           <>
-            <button type="button" className={`cn-f${hired.repeat ? " on" : ""}`} aria-pressed={!!hired.repeat} onClick={() => setHired({ ...hired, repeat: hired.repeat ? undefined : true } as HiredAsk)}>
+            <button type="button" className={`cg3-f${hired.repeat ? " on" : ""}`} aria-pressed={!!hired.repeat} onClick={() => setHired({ ...hired, repeat: hired.repeat ? undefined : true } as HiredAsk)}>
               {W.repeat}
             </button>
             <One label={W.fn} of={FUNCTIONS.map((x) => ({ k: x, l: x }))} on={hired.fn ?? null} set={(x) => setHired({ ...hired, fn: x ?? undefined } as HiredAsk)} />
@@ -672,18 +672,18 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
         <Many label={W.place} of={ch?.place ?? []} on={f.place ?? []} set={(x) => set({ place: x })} />
         {pg.pathsOn && <One label={W.know} of={KNOWS.map((k) => ({ k, l: KNOW_SAY[k] }))} on={f.know ?? null} set={(x) => set({ know: x ?? undefined })} />}
         {on && (
-          <button type="button" className="cn-ln" onClick={clear}>
+          <button type="button" className="cg3-ln" onClick={clear}>
             {W.clear}
           </button>
         )}
-        <span className="cn-rt">
+        <span className="cg3-rt">
           {face === "cards" ? (
             <One always end label={W.sort} of={SORT_SAY} on={sort} set={(x) => set({ sort: x === "fit" || !x ? undefined : x, rev: undefined })} />
           ) : (
             <>
               <Pop end label={W.columns}>
                 {() => (
-                  <div className="cn-opts" role="group" aria-label={W.columns}>
+                  <div className="cg3-opts" role="group" aria-label={W.columns}>
                     {[...HEADS.filter((h) => h.k !== "company").map((h) => ({ id: h.k, label: h.l })), ...EXTRA].map((x) => (
                       <Opt key={x.id} many l={x.label} on={cols.includes(x.id)} go={() => setCols(cols.includes(x.id) ? cols.filter((y) => y !== x.id) : [...cols, x.id])} />
                     ))}
@@ -693,21 +693,21 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
               {views.length ? (
                 <Pop end label={W.save}>
                   {(close) => (
-                    <div className="cn-opts">
+                    <div className="cg3-opts">
                       {views.map(({ v }) => (
-                        <button key={v.id} type="button" className="cn-opt" onClick={() => (close(), c.table.openView(v))}>
+                        <button key={v.id} type="button" className="cg3-opt" onClick={() => (close(), c.table.openView(v))}>
                           <span aria-hidden="true" />
                           {v.name}
                         </button>
                       ))}
-                      <button type="button" className="cn-btn" onClick={() => (close(), askSave())}>
+                      <button type="button" className="cg3-btn" onClick={() => (close(), askSave())}>
                         {W.save}
                       </button>
                     </div>
                   )}
                 </Pop>
               ) : (
-                <button type="button" className="cn-f" onClick={askSave}>
+                <button type="button" className="cg3-f" onClick={askSave}>
                   {W.save}
                 </button>
               )}
@@ -717,15 +717,15 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
       </div>
       )}
 
-      <div id="tp-results" tabIndex={-1} className="cn-body" data-list-n={n ?? undefined}>
+      <div id="tp-results" tabIndex={-1} className="cg3-body" data-list-n={n ?? undefined}>
         {pg.failed ? (
           <ListFailed what="Your companies" retry={pg.retry} />
         ) : loading ? (
           <Wait line="Loading this list" retry={pg.retry} shape={face === "table" ? "table" : "cards"} />
         ) : empty ? (
-          <div className="cn-empty" data-empty>
+          <div className="cg3-empty" data-empty>
             <h2>{empty.h}</h2>
-            <button type="button" className="cn-go" onClick={() => (empty.act === "clear" && on ? clear() : setTab("all"))}>
+            <button type="button" className="cg3-go" onClick={() => (empty.act === "clear" && on ? clear() : setTab("all"))}>
               {empty.act === "clear" && !on ? W.seeAll : empty.l}
             </button>
           </div>
@@ -735,7 +735,7 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
           <>
             {lead && <Hero r={lead} acts={acts} busy={saying} onNotNow={() => void notNow(lead)} />}
             {rest.length > 0 && (
-              <div className="cn-grid" data-n={Math.min(4, rest.length)}>
+              <div className="cg3-grid" data-n={Math.min(4, rest.length)}>
                 {rest.map((r) => (
                   <CoCard key={r.i.c.id} r={r} tab={tab} acts={acts} flash={flashId === r.i.c.id} />
                 ))}
@@ -744,8 +744,8 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
           </>
         )}
         {!loading && hasMore && (
-          <div className="cn-more" ref={endRef}>
-            <button type="button" className="cn-f" disabled={pg.busy} aria-busy={pg.busy || undefined} onClick={pg.more}>
+          <div className="cg3-more" ref={endRef}>
+            <button type="button" className="cg3-f" disabled={pg.busy} aria-busy={pg.busy || undefined} onClick={pg.more}>
               {pg.busy ? "Loading 50 more" : n !== null ? `Show ${Math.min(PAGE, Math.max(1, n - pg.rows.length))} more` : W.more}
             </button>
             {pg.moreFailed && <span role="alert">{failedBusy() ? BUSY_WORDS : "The next companies didn't load. Try again."}</span>}
@@ -754,16 +754,16 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
         {few && <MoreFriendly not={oppIds} acts={acts} ask={friendlyAsk} page={{ ...pageOpts, first: PAGE }} onAll={() => setTab("friendly")} />}
       </div>
 
-      <div className="cn-foot">
+      <div className="cg3-foot">
         {(counts?.hiddenN ?? 0) > 0 && (
           <span>
             {plural(counts?.hiddenN ?? 0, "company", "companies")} hidden from these lists.{" "}
-            <button type="button" className="cn-ln" onClick={() => (me.ui3Hidden ?? []).forEach((id) => void c.act(ui3Action({ ui3Hide: { id, on: false } }), { quiet: true }))}>
+            <button type="button" className="cg3-ln" onClick={() => (me.ui3Hidden ?? []).forEach((id) => void c.act(ui3Action({ ui3Hide: { id, on: false } }), { quiet: true }))}>
               Show them again
             </button>
           </span>
         )}
-        <button type="button" className="cn-ln" onClick={onTable}>
+        <button type="button" className="cg3-ln" onClick={onTable}>
           {W.full}
         </button>
       </div>
