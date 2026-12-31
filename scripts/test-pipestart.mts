@@ -137,7 +137,7 @@ try {
 
   console.log("\n3b. A name typed in Add a deal");
   const names = async (): Promise<string[]> => (await T.loadState()).companies.map((c) => c.name);
-  const typed = (company: string, website?: string) => act("Deal", { type: "add", company, website, deal: true });
+  const typed = (company: string, website?: string) => act("Deal", { type: "add", company, website, askSite: true });
   const SITE = "Add their website so Merlin knows the company.";
   const list0 = await names();
   for (const n of ["Vera Tran", "Marcus Bell", "Dana", "123", "12 34", "https://", "Client 1", "client #2"]) {

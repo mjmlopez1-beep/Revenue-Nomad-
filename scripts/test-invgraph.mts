@@ -373,12 +373,12 @@ eq("  beside the daily signals, never in them (owner call 1)", [match.signalsFor
 
 out("\n11b. The headline: what the source says, and nothing more (owner call 5)");
 eq("a buyout, a minority stake, both or neither", ["Buyout", "Majority recapitalization", "Minority investment", "Growth equity", "Minority and majority", "Healthcare services"].map(graph.statedStake), ["control", "control", "minority", "minority", undefined, undefined]);
-eq("just bought, just invested in, just added", [
+eq("just acquired, just invested in, just added", [
   graph.dealHeadline("Northfield Capital", "Pinecrest Optics", { deal: "platform" }),
   graph.dealHeadline("Northfield Capital", "Pinecrest Optics", { stake: "control" }),
   graph.dealHeadline("Northfield Capital", "Pinecrest Optics", { stake: "minority" }),
   graph.dealHeadline("Northfield Capital", "Pinecrest Optics", {}),
-], ["Northfield Capital just bought Pinecrest Optics.", "Northfield Capital just bought Pinecrest Optics.", "Northfield Capital just invested in Pinecrest Optics.", "Northfield Capital just added Pinecrest Optics to its portfolio."]);
+], ["Northfield Capital just acquired Pinecrest Optics.", "Northfield Capital just acquired Pinecrest Optics.", "Northfield Capital just invested in Pinecrest Optics.", "Northfield Capital just added Pinecrest Optics to its portfolio."]);
 eq("  a card's stake is read with the graph on", read.portfolioOf(`<html><body><main><ul class="portfolio">${["Pinecrest Optics|Buyout", "Ashgrove Tools|Minority investment", "Bellmere Foods|Consumer"].map((x) => `<li class="portfolio-item"><a href="https://${x.split("|")[0].split(" ")[0].toLowerCase()}.example/"><h3>${x.split("|")[0]}</h3></a><span class="tag">${x.split("|")[1]}</span></li>`).join("")}</ul></main></body></html>`, "https://northfieldcap.example/portfolio", ["northfieldcap.example"], { graph: true }).items.map((x) => [x.name, x.stake ?? null]), [["Pinecrest Optics", "control"], ["Ashgrove Tools", "minority"], ["Bellmere Foods", null]]);
 
 out("\n11c. The member's history view (lib/history/view.ts)");

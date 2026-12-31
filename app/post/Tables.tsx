@@ -37,6 +37,7 @@ import { Anchored, FactCell, UiCtx, YourSeat, earnNote, useCellUi, type AppPage,
 import { RoleDate, datesAreStatus, statusText } from "./RoleDate";
 import { useFitWhy } from "./Hunt";
 import { VerifyName } from "./Verify";
+import { CoLink } from "./CoLink";
 import { companyLater, fnChipPlan, freeCompanyNow, proOpensUsed } from "./display";
 import { CAPPED_SHORT, CONTACT_SAY } from "@/lib/priceWords";
 import { leadPhrase, monthYear, type LeadLine } from "@/lib/leaders/types";
@@ -306,7 +307,7 @@ export const lockedTip = (i: Pick<CoInfo, "engs">) => (noPostingHere(i) ? LOCKED
  * `bare` leaves out the industry, size and region line where the same facts are printed right under it.
  * `quiet` leaves out the lock button where the row has its own Unlock company button (the radar's day).
  */
-export function HiddenCompany({ i, big, bare, quiet }: { i: CoInfo; big?: boolean; bare?: boolean; quiet?: boolean }) {
+export function HiddenCompany({ i, big, bare, quiet, link }: { i: CoInfo; big?: boolean; bare?: boolean; quiet?: boolean; link?: boolean }) {
   const ui = useCellUi();
   const why = useFitWhy(i);
   const teaser = !bare && <span className="tp-co-dom" title={why ?? undefined}>{i.teaser || "Industry, size and HQ not on file yet"}</span>;
@@ -324,21 +325,33 @@ export function HiddenCompany({ i, big, bare, quiet }: { i: CoInfo; big?: boolea
       </span>
     );
   const table = ui.layout !== "phone";
+  const words = (
+    <>
+      <span className="tp-co-name">
+        <span className="tp-hidden-name" title={i.c.shownName ? `${i.c.shownName}. ${lockedTip(i)}` : lockedTip(i)}>
+          <LockedName seed={i.c.id} shown={i.c.shownName} />
+        </span>
+        {table && !quiet && !companyLater(ui.me, i.c) && (
+          <span className="tp-co-price" aria-hidden>
+            {proOpensUsed(ui.me, i.c) ? CAPPED_SHORT : freeCompanyNow(ui.me, i.c) ? "Free" : `${COMPANY_PRICE} credits`}
+          </span>
+        )}
+      </span>
+      {teaser}
+    </>
+  );
   return (
     <span className={`tp-co tp-co-hidden${table ? " in-table" : ""}`}>
       <CompanyLogo name="" domain={null} hidden seed={i.c.id} />
       <span className="tp-co-text">
-        <span className="tp-co-name">
-          <span className="tp-hidden-name" title={lockedTip(i)}>
-            <LockedName seed={i.c.id} shown={i.c.shownName} />
-          </span>
-          {table && !quiet && !companyLater(ui.me, i.c) && (
-            <span className="tp-co-price" aria-hidden>
-              {proOpensUsed(ui.me, i.c) ? CAPPED_SHORT : freeCompanyNow(ui.me, i.c) ? "Free" : `${COMPANY_PRICE} credits`}
-            </span>
-          )}
-        </span>
-        {teaser}
+        {/* The lock is a button of its own, so it stays outside the link. */}
+        {link ? (
+          <CoLink id={i.c.id} label={i.c.shownName ? `Open ${i.c.shownName}` : "Open this company"} className="tp-co-link">
+            {words}
+          </CoLink>
+        ) : (
+          words
+        )}
         {table && !quiet && <UnlockCompanyCell i={i} />}
       </span>
     </span>
@@ -348,13 +361,14 @@ export function HiddenCompany({ i, big, bare, quiet }: { i: CoInfo; big?: boolea
 /**
  * `tagged`: a hiring company the member unlocked says "Unlocked" beside its name. The companies
  * table says it beside its Hiring now chip instead (Fit), so it passes false.
+ * `link`: the name opens the company, in a row that opens something else (People: the person).
  */
-export function CompanyName({ i, following, tagged = true, quiet }: { i: CoInfo; following?: boolean; tagged?: boolean; quiet?: boolean }) {
+export function CompanyName({ i, following, tagged = true, quiet, link }: { i: CoInfo; following?: boolean; tagged?: boolean; quiet?: boolean; link?: boolean }) {
   const why = useFitWhy(i);
   // Best fit for you: a maybe (part of the ideal client not on file) says so under the name, not only in the tooltip.
   const unknown = why?.match(/(?:^|· )([^·]*not on file)$/)?.[1] ?? null;
-  if (i.c.hidden) return <HiddenCompany i={i} quiet={quiet} />;
-  return (
+  if (i.c.hidden) return <HiddenCompany i={i} quiet={quiet} link={link} />;
+  const co = (
     <span className="tp-co">
       <CompanyLogo name={i.c.name} domain={i.c.iconDomain ?? i.domain} seed={i.c.id} />
       <span className="tp-co-text">
@@ -375,6 +389,13 @@ export function CompanyName({ i, following, tagged = true, quiet }: { i: CoInfo;
         {unknown && <span className="hunt-unknown">{unknown}</span>}
       </span>
     </span>
+  );
+  return link ? (
+    <CoLink id={i.c.id} label={`Open ${i.c.name}`}>
+      {co}
+    </CoLink>
+  ) : (
+    co
   );
 }
 

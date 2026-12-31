@@ -89,7 +89,7 @@ const Home4 = onDemand((loading) => dynamic(() => import("./home4/Home4").then((
 const FirstHome = onDemand((loading) => dynamic(() => import("./firstday/FirstHome").then((m) => m.FirstHome), { ssr: false, loading }), { wait: Waiting });
 const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
-export function oppTitle(row: Pick<RadarRow, "kinds"> & Partial<Pick<RadarRow, "lines" | "whole">>, fn: string | null, lead?: LeaderStatus | null): string {
+export function oppTitle(row: Pick<RadarRow, "kinds"> & Partial<Pick<RadarRow, "lines" | "whole" | "sigs">>, fn: string | null, lead?: LeaderStatus | null): string {
   const f = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
   const emerging = f ? `An emerging ${f} opportunity` : "An emerging opportunity";
   switch (row.kinds[0]) {

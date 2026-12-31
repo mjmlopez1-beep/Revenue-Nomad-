@@ -6,6 +6,7 @@
  * Never here: money raised, a guess, a project's name or a price.
  */
 import type { HelpKind } from "../helpKind";
+import type { SigFacts } from "../radar/types";
 import type { CareerRole } from "../read/careers";
 import { geoKey } from "../geo";
 import { placeAt } from "../facts/place";
@@ -107,6 +108,12 @@ export function newsWork(e: NewsEvent, f: NewsFacts): NewsWork[] {
 }
 
 const an = (w: string) => `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`;
+/** Which line it is on the Companies page (words.ts sigHead), with nothing that tells which company. A deal not closed yet or a merger has none, nor has a place that is no office. */
+export const newsFacts = (e: NewsEvent): Pick<SigFacts, "news" | "office" | "vague"> => ({
+  news: e.k === "site" && e.place ? "market" : e.k,
+  ...(e.k === "site" && e.site === "office" ? { office: 1 as const } : {}),
+  ...(e.k === "joined" ? (e.side !== "buyer" || e.signed ? { vague: 1 as const } : {}) : e.k === "launch" || e.k === "market" || e.site === "office" ? {} : { vague: 1 as const }),
+});
 /** What happened, without the company, starting lower case, and the short form. `day`: "Dec 3". */
 export function newsSaid(e: NewsEvent, day: string, ends: string): string {
   switch (e.k) {

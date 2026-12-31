@@ -7,7 +7,7 @@
  * their own, with the same words and buttons.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { WIN_CHOICES, aimHead, aimNumbers, changesOf, changesTitle, clientHead, dayFull, examplePage, sharesOf, shortOf, sinceOf, standOf, startBy, toAdd, winTime, type Aim, type StartBy, type WinMonths } from "@/lib/moneyAim";
+import { WIN_CHOICES, aimHead, aimNumbers, changesOf, changesTitle, clientHead, dayFull, examplePage, onlySigned, sharesOf, shortOf, sinceOf, standOf, startBy, toAdd, winTime, type Aim, type StartBy, type WinMonths } from "@/lib/moneyAim";
 import type { ClientView, DealView, Face, MoneyPage, RowView } from "@/lib/moneyTypes";
 import { SiteAsk } from "../../../../../ui/SiteAsk";
 import { useUi } from "../../../../ui";
@@ -287,7 +287,7 @@ function Numbers({ page }: { page: MoneyPage }) {
             usd(gap.cents),
             <Bar n={gap.cents} of={n.most} c="#b8432f" />,
             <>
-              {gap.months === 0 ? "You hit your goal every month" : gap.months === 1 ? "1 month short" : `${gap.months} months short`}
+              {gap.months === 0 ? (page.months.some(onlySigned) ? "No gap if they sign" : "You hit your goal every month") : gap.months === 1 ? "1 month short" : `${gap.months} months short`}
               <span>{link("Change goal", () => go({ k: "aim" }))}</span>
             </>,
             gap.cents > 0,

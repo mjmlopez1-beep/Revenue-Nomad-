@@ -92,7 +92,8 @@ const WbRow = memo(function WbRow({ r, n, type, cols, mine, on, onPick, onOpen, 
 
 export function Workbench({ type, rows, cols: picked, mine, selected, onPick, onPickAll, onOpen, sort, onSort, sorter, onAddColumn, hero, fillNote, fresh, start = 0, cell, rowClass, canPick }: WorkbenchProps) {
   // A column where every row in view says the same placeholder is left out, and one line says which (owner audit 2026-12-11).
-  const hidden = picked.filter((c) => allBlank(c, rows));
+  // Never the column that sorts: a click can bring a page of blanks to the top (People, Email), and the header has to stay to click again.
+  const hidden = picked.filter((c) => c.id !== sorter?.key && allBlank(c, rows));
   const cols = hidden.length ? picked.filter((c) => !hidden.includes(c)) : picked;
   // "+1" once on the screen: one line over the table, never on every empty cell (the add buttons show it on hover).
   const earns = rows.length > 0 && cols.some((c) => !c.blank && rows.some((r) => c.fill(r) === "empty"));

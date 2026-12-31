@@ -1,5 +1,5 @@
 /**
- * What Merlin may record about a step a member takes (Privacy 1.9, "The steps you take in Merlin"), and nothing else: 13 events,
+ * What Merlin may record about a step a member takes (Privacy 1.9, "The steps you take in Merlin"), and nothing else: 14 events,
  * and for each its fields and the only values each may hold. Every value is a fixed word, a yes or no, or a band, so what a
  * member types, a name, an id, an email or an amount has no field it could be put in. A row with an unknown event, an unknown
  * field, a value off its list or a field missing is refused whole and never stored (cleanStep).
