@@ -42,7 +42,9 @@ import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits"
 import { staleW2, useW2 } from "./data";
 import { DeeperCard, FoundCard, KeepSheet } from "./Deeper";
 import { MapView, type Fresh } from "./Map2";
-import { JobSheet, useSame, type Job } from "./Notes";
+import { JobSheet, startOf, useSame, type Job } from "./Notes";
+import { MeetCards, PathCards, Paths5 } from "../look5/Paths5";
+import { SourceLogo } from "../SourceLogo";
 import "../auditPages.css";
 import "./warm2.css";
 
@@ -193,7 +195,7 @@ export function Warm2() {
           </button>
         </div>
       )}
-      <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : "w2"}>
+      <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : c.me.look5 && (view.v === "home" || view.v === "list") ? "w2 l5" : "w2"}>
         <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v} data-w2-fresh={(view.v === "home" && added?.a.show === "map") || undefined}>
           {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} added={added && { ...added, bring, usual: () => setAdded((x) => x && { ...x, lit: false }) }} onAdded={onAdded} see={see && { ...see, lit: seeLit, bring, usual: () => setSeeLit(false) }} /> : null}
           {view.v === "person" ? <Person key={view.id} id={view.id} nav={nav} /> : null}
@@ -210,7 +212,7 @@ export function Warm2() {
   );
 }
 
-interface Nav {
+export interface Nav {
   person: (id: string) => void;
   co: (id: string) => void;
   nobody: (name: string) => void;
@@ -328,6 +330,26 @@ function Home({ nav, map, setMap, added, onAdded, see }: { nav: Nav; map: boolea
   // Just after "Explore network" the map comes first, and the ask for a source waits under it.
   const source = <Source h={h} onLinkedin={() => setLi(true)} />;
   const theMap = <MapView key={see ? (seeCo?.id ?? "see") : fresh ? "added" : "all"} onPerson={nav.person} onCo={nav.co} onAll={() => (cards.length && n > cards.length ? nav.list(h.lead as ListK) : nav.all())} added={fresh ?? opened} see={see ? (seeCo ? { co: seeCo } : { meet: true }) : undefined} />;
+  if (me.look5)
+    return (
+      <>
+        <Paths5
+          h={h}
+          nav={nav}
+          map={map}
+          setMap={setMap}
+          theMap={(map && cards.length) || added?.a.show === "map" || (see && map) ? theMap : null}
+          title={added ? addedHead(added.a) : seeCo && (map || !cards.length) ? `${seeCo.name} on your map` : null}
+          line={added?.a.kept && added.a.left ? `The other ${added.a.left} can be added tomorrow.` : null}
+          note={(way, co) => startOf(jobOf(way, co), { name: me.name ?? "", title: me.title ?? null }).body}
+          onLinkedin={() => setLi(true)}
+          onFound={() => setFound(true)}
+          deeper={!h.found && !srcFirst && !sourceMissing(h) && h.deeper ? <DeeperCard on={h.deeper} look5 /> : null}
+        />
+        {found ? <KeepSheet onClose={() => setFound(false)} onAdded={onAdded} /> : null}
+        {li ? <ImportPicker start="linkedin" onClose={() => (setLi(false), staleW2())} backLabel="Back to Warm Paths" /> : null}
+      </>
+    );
   return (
     <>
       {added ? (
@@ -479,6 +501,7 @@ function Meets({ list, nav, bare }: { list: W2Meet[]; nav: Nav; bare?: boolean }
 
 const LIST_LINE: Partial<Record<ListK, string>> = { keep: "They fit you and you have a way in.", find: "They have a need now." };
 function List({ k, nav }: { k: ListK; nav: Nav }) {
+  const { me } = useApp();
   const [from, setFrom] = usePlace<number>(`warm.from.${k}`, 0);
   const r = useW2<W2List>(`list&k=${k}&from=${from}`);
   const home = useW2<W2Home>("home");
@@ -489,8 +512,8 @@ function List({ k, nav }: { k: ListK; nav: Nav }) {
   return (
     <>
       <PageHead title={d.n ? head : "Nothing is left on this list."} line={d.n ? LIST_LINE[k] : undefined} />
-      {d.cards.length ? <Cards cards={d.cards} google={!!home.data?.has.google} nav={nav} lime /> : null}
-      {d.meet.length ? <Meets list={d.meet} nav={nav} /> : null}
+      {d.cards.length && me.look5 ? <PathCards cards={d.cards} google={!!home.data?.has.google} nav={nav} /> : d.cards.length ? <Cards cards={d.cards} google={!!home.data?.has.google} nav={nav} lime /> : null}
+      {d.meet.length ? me.look5 ? <MeetCards list={d.meet} nav={nav} /> : <Meets list={d.meet} nav={nav} /> : null}
       {d.waiting.length ? (
         <section className="m-panel m-panel-b w2-ppl" aria-label="Waiting for an answer">
           <ul>
@@ -527,7 +550,7 @@ function List({ k, nav }: { k: ListK; nav: Nav }) {
 /* ---------- one person ---------- */
 
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
-const Who = ({ pic, name, line, onName }: { pic: ReactNode; name: string; line: string | null; onName?: () => void }) => (
+const Who = ({ pic, name, line, onName, mark }: { mark?: ReactNode; pic: ReactNode; name: string; line: string | null; onName?: () => void }) => (
   <div className="w2-who">
     {pic}
     <span>
@@ -536,7 +559,10 @@ const Who = ({ pic, name, line, onName }: { pic: ReactNode; name: string; line: 
           {name}
         </button>
       ) : (
-        <b>{name}</b>
+        <b>
+          {name}
+          {mark ? <> {mark}</> : null}
+        </b>
       )}
       {line ? <small>{line}</small> : null}
     </span>
@@ -593,7 +619,7 @@ function Person({ id, nav }: { id: string; nav: Nav }) {
   const end: FanNode[] = p.cos.slice(0, 3).map((x) => ({ key: x.co.id, label: coSay(x.co), pic: <Logo co={x.co} s={34} />, tone: x.co.zone ?? "keep" }));
   return (
     <>
-      <Who pic={<Face w={w} />} name={w.name} line={statusOf(w)} />
+      <Who pic={<Face w={w} />} name={w.name} line={statusOf(w)} mark={w.marks?.length ? <SourceLogo marks={w.marks} /> : null} />
       <PageHead title={personHead(p)} line={personLead(p, google)} />
       <div className={end.length || w.rel === "requested" ? "w2-split" : undefined}>
         {end.length || w.rel === "requested" ? <Fan mid={[{ key: w.id, label: w.first, pic: <Face w={w} s={40} />, tone: w.rel === "new" || w.rel === "requested" ? "new" : w.met ? "warm" : "own" }]} end={end} /> : null}
@@ -724,7 +750,9 @@ function WayRow({ w, co, lime, google, nav, help }: { w: W2Way; co: W2Co; lime: 
         <Face w={w.who} />
       </button>
       <span>
-        <b>{w.who.name}</b>
+        <b>
+          {w.who.name} {w.who.marks?.length ? <SourceLogo marks={w.who.marks} /> : null}
+        </b>
         <small>{line}</small>
       </span>
       {!s ? null : s.still ? (

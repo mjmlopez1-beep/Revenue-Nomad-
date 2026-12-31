@@ -83,7 +83,7 @@ export function useSame(who: W2Who | null): ReactNode {
 const drafts = new Map<string, { subject: string; body: string }>();
 const firstWord = (n: string) => n.trim().split(/\s+/)[0] ?? "";
 
-function startOf(j: Job, me: { name: string; title: string | null }): { subject: string; body: string } {
+export function startOf(j: Job, me: { name: string; title: string | null }): { subject: string; body: string } {
   const f = j.who.first;
   const sign = firstWord(me.name);
   switch (j.kind) {

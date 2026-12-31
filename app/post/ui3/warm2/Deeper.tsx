@@ -10,15 +10,32 @@ import { copyText } from "../../hooks";
 import { HowThis } from "../../HowThis";
 import { networkChanged } from "../../network/usePaths";
 import { Av, Wait } from "../parts";
+import { Card5 } from "../look5/parts";
 import { useW2, w2Post } from "./data";
 import { Sheet } from "./Notes";
 
 type App = "claude" | "chatgpt";
 const NAME: Record<App, string> = { claude: "Claude", chatgpt: "ChatGPT" };
 
-export function DeeperCard({ on }: { on: NonNullable<W2Home["deeper"]> }) {
+export function DeeperCard({ on, look5 }: { on: NonNullable<W2Home["deeper"]>; look5?: boolean }) {
   const [app, setApp] = useState<App | null>(null);
   const apps = (["claude", "chatgpt"] as const).filter((a) => on[a]);
+  if (look5)
+    return (
+      <Card5 tone="mint" data-w2-deeper="">
+        <h3>Find people you forgot you know.</h3>
+        <p>{`${apps.map((a) => NAME[a]).join(" or ")} checks your own email history.`}</p>
+        <div className="l5-two">
+          {apps.map((a) => (
+            <button key={a} type="button" className="l5-bt" onClick={() => setApp(a)}>
+              <BrandLogo brand={a} size={18} named />
+              {`Ask ${NAME[a]}`}
+            </button>
+          ))}
+        </div>
+        {app ? <AskSheet2 app={app} onClose={() => setApp(null)} /> : null}
+      </Card5>
+    );
   return (
     <section className="m-panel m-panel-b w2-src" data-w2-deeper>
       <p className="w2-tab gold">Go deeper</p>
