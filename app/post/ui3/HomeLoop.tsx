@@ -386,8 +386,8 @@ export function usePick(p: DayPick) {
     run(async () => {
       if (!(await open!())) return;
       void loadDay();
-      // What was unlocked is what they came to see.
-      c.openCompany(p.co.id);
+      // In the first days, what was unlocked is what they came to see.
+      if (c.me.firstday || c.me.session) c.openCompany(p.co.id);
     });
   return { name, busy, waiting: !!p.entry?.startsWith("new:"), add, undo, notNow, openFree };
 }
@@ -462,7 +462,7 @@ function PickRow({ p }: { p: DayPick }) {
                 {CAPPED_SHORT}
               </button>
             ) : (
-              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named onOpened={() => c.openCompany(id)} />
+              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named onOpened={c.me.firstday || c.me.session ? () => c.openCompany(id) : undefined} />
             )}
             <button type="button" className="dl-link" data-pick-notnow disabled={busy} aria-label={`Not now: ${name}`} onClick={() => void notNow()}>
               Not now

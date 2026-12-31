@@ -129,6 +129,8 @@ for (const w of WIDTHS) {
       check("what was typed is the last row, below the real matches", /^\+?\s*Add “juni”/.test(rows.at(-1) ?? "") && !rows.slice(0, -1).some((r) => /Add “/.test(r)), rows);
       const boxes = await page.locator(".qs .cf-opt").evaluateAll((xs) => xs.map((x) => x.getBoundingClientRect().bottom));
       check("every match is on the screen", Math.max(...boxes) <= (w < 800 ? 844 : 900), boxes);
+      const past = await page.locator(".qs .cf-opt").evaluateAll((xs) => xs.map((x) => (x.parentElement!.parentElement!.getBoundingClientRect().right) - x.getBoundingClientRect().right));
+      check("no match runs off its card", past.every((n) => n >= 0), past);
       await type("Harborline Data");
       await shot("0b-clients-typing", false);
       await page.locator(".qs .cf-opt.own").click();

@@ -122,11 +122,12 @@ button.gsn-nd:hover b, .gsn-row:hover b, button.gsn-deal:hover strong { text-dec
 .gsn-row-t > span { text-wrap: balance; }
 .gsn-rows b { display: block; font: 700 var(--m-fs-20)/1.25 var(--m-f-text); overflow-wrap: anywhere; }
 .gsn-write { min-width: 76px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 13px; background: #0b1d18; color: #fff; font: 700 var(--m-fs-16)/1 var(--m-f-text); cursor: pointer; }
-.gsn-pipe { display: grid; grid-template-columns: 1.9fr repeat(5, minmax(0, 1fr)); gap: 12px; }
-.gsn-col { min-height: 238px; padding: 16px; border-radius: 18px; background: rgb(255 255 255 / 13%); }
+/* The stage the deal is in is the wide one. */
+.gsn-pipe { display: flex; gap: 12px; }
+.gsn-col { flex: 1 1 0; min-width: 0; min-height: 238px; padding: 16px; border-radius: 18px; background: rgb(64 101 82 / 92%); }
 .gsn-col > b { font: 700 var(--m-fs-16)/1 var(--m-f-text); }
 .gsn-col > s { display: block; height: 74px; margin-top: 16px; border: 2px dashed rgb(255 255 255 / 35%); border-radius: 12px; }
-.gsn-col.hit { background: #c9f24d; color: #0b1d18; }
+.gsn-col.hit { flex-grow: 2.2; background: #c9f24d; color: #0b1d18; }
 .gsn-deal { border: 0; color: #0b1d18; text-align: left; cursor: pointer; width: 100%; display: grid; justify-items: start; gap: 7px; margin-top: 14px; padding: 16px; border-radius: 14px; background: #fffdf7; box-shadow: 0 14px 26px -12px rgb(0 0 0 / 50%); }
 .gsn-deal strong { margin-top: 4px; font: 700 var(--m-fs-20)/1.2 var(--m-f-text); }
 .gsn-deal small { font: 500 var(--m-fs-14)/1.3 var(--m-f-text); }
@@ -211,8 +212,8 @@ button.gsn-nd:hover b, .gsn-row:hover b, button.gsn-deal:hover strong { text-dec
   .gsn-slk { grid-template-columns: 34px minmax(0, 1fr); }
   .gsn-slk-side { padding: 20px 8px; }
   .gsn-slk-msg { padding: 20px 16px; }
-  .gsn-pipe { grid-template-columns: minmax(0, 1fr); }
-  .gsn-col { min-height: 0; }
+  .gsn-pipe { flex-direction: column; }
+  .gsn-col, .gsn-col.hit { flex: none; min-height: 0; }
   .gsn-col:not(.hit) { display: none; }
   .gsn-col:nth-child(2) { display: block; }
   .gsn-col > s { height: 40px; }
@@ -240,3 +241,7 @@ button.gsn-nd:hover b, .gsn-row:hover b, button.gsn-deal:hover strong { text-dec
   .gsn-map.look .gsn-ask { animation: none; }
   .gsn-spin { animation-duration: 2.4s; }
 }
+/* A put-off stop, back above today's Home: the page's own edges. */
+.ui3 .gsn-back { padding: 12px 40px 32px; }
+@media (max-width: 1100px) { .ui3 .gsn-back { padding-left: 32px; padding-right: 32px; } }
+@media (max-width: 767px) { .ui3 .gsn-back { padding-left: 16px; padding-right: 16px; } }

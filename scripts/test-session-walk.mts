@@ -166,7 +166,17 @@ for (const w of WIDTHS) {
       await page.keyboard.press("Escape");
       await at(page, "note");
       check("copied: the note is ticked", (await api("NEW")).me.session.next === "people", (await api("NEW")).me.session);
-      check("the note used: their first deal", /Your first deal is in your pipeline\./.test(await h(page)) && (await page.locator(".gsn-deal").innerText()).includes(lead));
+      const fits = await page.evaluate(() => {
+        const pipe = document.querySelector(".gsn-pipe")!, hit = pipe.querySelector(".gsn-col.hit")!, deal = pipe.querySelector<HTMLElement>(".gsn-deal")!, at = hit.nextSibling;
+        const over = () => [...deal.querySelectorAll("strong, small")].some((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > deal.getBoundingClientRect().right - 8; });
+        const got = [over()];
+        pipe.append(hit);
+        got.push(over());
+        pipe.insertBefore(hit, at);
+        return got;
+      });
+      check("the deal's words stay on its card, in the first stage or a later one", !fits.includes(true), fits);
+      check("the note used: their first deal", /Your first deal is in your pipeline\./.test(await h(page)) && (await page.locator(".gsn-deal").innerText()).includes(lead) && /Note copied/.test(await page.locator(".gsn-deal").innerText()));
       check("the headline has the focus", await page.evaluate(() => document.activeElement?.tagName === "H1"));
       await shot(page, "02-note-used");
       await page.locator("[data-session-next]").click();
@@ -275,6 +285,7 @@ for (const w of WIDTHS) {
       await page.waitForTimeout(800);
       const t = await page.locator("[data-session=all]").innerText();
       check("what they have, all of it true", /Here's what you've got, Vera\./.test(t) && /companies that fit you/.test(t) && /companies where you know someone/.test(t) && /alerts on/.test(t) && !/minutes in/.test(t), t);
+      check("the note they copied is called copied, and nobody asks for it again", /note copied/.test(t) && !/ready to send|Send my first note/.test(t), t);
       check("every stop ticked", (await line(page)).split(",").every((x) => x === "did"), await line(page));
       await shot(page, "13-all");
       check("done is kept", !!(await api("NEW")).me.session.done);
@@ -403,7 +414,11 @@ for (const w of WIDTHS) {
         const card = page.locator("[data-session-back]");
         if (!(await card.waitFor({ timeout: 8000 }).then(() => true, () => false))) break;
         backs.push((await card.getAttribute("data-session-back"))!);
-        if (i === 0) await shot(page, "32b-home-put-off");
+        if (i === 0) {
+          await shot(page, "32b-home-put-off");
+          const edge = await card.locator(".gsn-card").first().evaluate((x) => [x.getBoundingClientRect().left - (x.closest(".tp-col,.tp-main,body")?.getBoundingClientRect().left ?? 0), innerWidth - x.getBoundingClientRect().right]);
+          check("the card keeps the page's edges", edge.every((n) => n >= 15), edge);
+        }
         check(`put off, back the next day: ${backs[i]}, one card with Not now`, (await card.count()) === 1 && /Not now/.test(await card.innerText()) && !/Next,/.test(await card.innerText()), await card.innerText());
         await card.getByRole("button", { name: "Not now" }).click();
         await page.waitForFunction((k) => document.querySelector("[data-session-back]")?.getAttribute("data-session-back") !== k, backs[i]);

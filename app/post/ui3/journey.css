@@ -676,7 +676,7 @@
 .ui3 .jr-day1 .jr-step.quiet:nth-child(4n) { background: #f6c9a4; }
 .ui3 .jr-day1 .jr-step.quiet .jr-mark { border-color: transparent; background: #fffdf7; color: #0b1d18; }
 .ui3 .jr-day1 .jr-step.quiet .jr-l, .ui3 .jr-day1 .jr-step.quiet .jr-l-go { color: #0b1d18; }
-.ui3 .jr-day1 .jr-step.now { border: 0; background: #24503a; color: #fff; padding: 24px; }
-.ui3 .jr-day1 .jr-step.now :is(.jr-l, .jr-gets, .jr-why, .jr-ask, .jr-ask a) { color: #fff; }
+.ui3 .jr-day1 .jr-step.now { border: 0; background: #24503a; color: #fffdf7; padding: 24px; }
+.ui3 .jr-day1 .jr-step.now :is(.jr-l, .jr-gets, .jr-why, .jr-ask, .jr-ask a) { color: #fffdf7; }
 .ui3 .jr-day1 .jr-step.now .jr-next { background: #f2b63a; color: #0b1d18; }
 .ui3 .jr-day1 .jr-step.now .jr-mark { border-color: transparent; background: #c9f24d; color: #0b1d18; }

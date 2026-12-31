@@ -3188,7 +3188,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const mine = [writeNext, ...(journeyPipe?.entries ?? []).map((e) => e.company)].find((id) => !!id && has(byId.get(id)));
     return mine ?? infos.find(has)?.c.id ?? null;
   }, [infos, byId, writeNext, journeyPipe]);
-  const noMail = !mailCo && !waiting && !me.started?.emailOn;
+  // The first day's members only (RN_FIRSTDAY, RN_SESSION).
+  const noMail = !!(me.firstday || me.session) && !mailCo && !waiting && !me.started?.emailOn;
   const journey = useMemo(
     () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, noMail, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts, ...(me.asks ? { setupAt: keptPhase(me.id), mail: journeyMail } : {}) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3693,7 +3694,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // Explore a company you have a warm way into: Warm Paths lists them. Never Home, where this button itself sits.
     if (k === "explore") return openShellPage("warm" as ShellPage);
     // Steps 4 to 7 happen on Day 1's company (the warm way in the member explored first), else an open target, else Warm Paths.
-    if (k === "unlock" && mailCo && ui3) {
+    if (k === "unlock" && mailCo && ui3 && (me.firstday || me.session)) {
       setCompanyIntent(mailCo, "email");
       return openCompany(mailCo);
     }

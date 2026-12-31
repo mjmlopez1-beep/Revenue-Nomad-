@@ -109,7 +109,8 @@ export function FirstHome({ onNoteUsed, onNoteOpen, onLater, slack = true, child
       </PageShell>
     );
   const cos = 1 + d.more.length;
-  const tiles = ([["fit", "g", ["companies", "that fit you"], ["company", "that fits you"]], ["roles", "y", ["open", `${d.fn ?? "leadership"} roles`], ["open", `${d.fn ?? "leadership"} role`]], ["people", "b", ["fractionals have", "worked with them"], ["fractional has", "worked with them"]]] as const).filter(([k]) => d.counts[k]);
+  // Fewer matches than the companies below: "1 company that fits you" over five of them reads wrong, so it is left out, and who worked "with them" too.
+  const tiles = ([["fit", "g", ["companies", "that fit you"], ["company", "that fits you"]], ["roles", "y", ["open", `${d.fn ?? "leadership"} roles`], ["open", `${d.fn ?? "leadership"} role`]], ["people", "b", ["fractionals have", "worked with them"], ["fractional has", "worked with them"]]] as const).filter(([k]) => d.counts[k] && (k === "roles" || (d.counts.fit ?? 0) >= cos));
   return (
     <PageShell template="summary">
       <div className="fh" data-first-home="on">
@@ -261,6 +262,7 @@ function Hero({ l, d, read, onLater, onOpenNote }: { l: FirstdayLead; d: Firstda
   const entry = pipe?.entries.find((e) => e.company === l.id);
   const here = pipe ? !!entry : !!l.deal;
   const sent = entry ? wentOut(entry) : !!l.sent;
+  const copied = !!c.me.session?.stops.some((x) => x.k === "note" && x.s === "done");
   /** The company goes to the pipeline once, however often it is tapped (the server keeps one deal a company), and its note opens. */
   const use = async () => {
     if (busy || !l.name) return;
@@ -283,7 +285,7 @@ function Hero({ l, d, read, onLater, onOpenNote }: { l: FirstdayLead; d: Firstda
       <div className="fh-hh">
         <span className="fh-lg">{l.name ? <button type="button" className="fh-logo" onClick={() => c.openCompany(l.id)} aria-label={`Open ${l.name}`}><CoTile id={l.id} name={l.name} s={76} /></button> : <span className="fh-shut big"><Shut s={36} /></span>}</span>
         <div>
-          <span className="fh-pill">{sent ? "Sent" : here ? "Your note is ready" : l.name ? "Ready for you" : "Your best fit"}</span>
+          <span className="fh-pill">{sent ? "Sent" : here ? (copied ? "Note copied" : "Your note is ready") : l.name ? "Ready for you" : "Your best fit"}</span>
           <h2 id="fh-lead" tabIndex={-1}>
             {l.name && title.startsWith(l.name) ? (
               <>
