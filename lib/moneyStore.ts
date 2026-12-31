@@ -568,12 +568,15 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
       if (post.stage && post.stage !== e.stage) return changed;
       if (prev.stage && P.isOpen(prev.stage) && !P.isOpen(e.stage) && P.otherOpen(log!, e)) return { ok: false, say: NO.undoDeal(merlin.face(e.companyId)?.name ?? LOCKED) };
     }
+    // A company this tap put on the shared list goes with it, while nobody else has used it.
+    const put = was.parts.flatMap((p) => ((id) => (id && id !== (p.was as { made?: string } | null)?.made && ownCompany(d, seed, me.id, id, true) ? [id] : []))(/^[cp]:/.test(p.k) ? (now.get(p.k) as { made?: string } | undefined)?.made : undefined));
     for (const p of was.parts) putBack(book, p);
     if (was.fixed) putCompany(d, was.fixed);
     for (const m of was.moved ?? []) ((x) => x?.companyId === m.now && (x.companyId = m.was))(log?.entries.find((x) => x.id === m.id));
     if (e && was.deal) (e.markUndo = was.deal.mark), P.undoTap(e, nowMs);
     book.taps = taps.map((x) => (x === t ? { ...omit(x, "prev"), undone: true as const } : x));
     save(book, t.made);
+    for (const id of put) dropWrong(d, me.id, id);
     for (const p of was.parts) if (p.k.startsWith("d:") && p.was) driveUnkept(d, me.id, p.was as SowDraft);
     return { ...did, ...(was.deal || was.moved ? { deals: true as const } : {}) };
   }

@@ -7,11 +7,14 @@
  */
 import { useEffect, useId, useState } from "react";
 import { hostOf, likelySite, suggestCompanies } from "@/lib/companyDirectory";
+import { looksLikePerson } from "@/lib/clientNames";
 import { namedOnFile, type OnFile } from "./companyMatch";
 import { CompanyLogo } from "./shared";
 import "./siteAsk.css";
 
 export const SITE_ASK = "Website";
+/** Asked of a client who was typed as a person: their company comes from it. */
+const THEIR_SITE = "What's their website?";
 export const SITE_SHAPE = "Type a website, like company.com.";
 const SHOWS = 3;
 interface Offer {
@@ -69,7 +72,7 @@ export function SiteAsk({ name, onSave, onSkip, onDraft, autoFocus }: { name: st
   };
   return (
     <div className="site-ask" role="group" aria-label={`Website of ${name}`}>
-      <label htmlFor={id}>{SITE_ASK}</label>
+      <label htmlFor={id}>{looksLikePerson(name) ? THEIR_SITE : SITE_ASK}</label>
       <span>
         <input
           id={id}

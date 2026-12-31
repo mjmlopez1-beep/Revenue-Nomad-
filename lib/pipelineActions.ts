@@ -18,7 +18,7 @@
  */
 import { firstOrFormer, isReferredLine, keptWithoutName } from "./formerName";
 import { randomBytes } from "crypto";
-import { ActionError, loadSeed, loadState, memberByToken, normName, pipeStartFor, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
+import { ActionError, loadSeed, loadState, memberByToken, normName, pipeStartFor, tableInternals as T, usedMoney, zoneOf, type Member, type Seed, type State } from "./table";
 import { isLooking } from "./look";
 import { everyones, ownerRules } from "./ownerFirst";
 import * as P from "./pipeline";
@@ -559,7 +559,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     if (P.isOpen(e.stage) && e.value) (view.openMonthly += e.value.amount), view.valued++;
   }
   view.entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  if (view.bi && pipeStartFor(seed, s, me)) view.start = startOf(s.pipeline?.[me.id], view.entries, today, !!s.money?.[me.id]);
+  if (view.bi && pipeStartFor(seed, s, me)) view.start = startOf(s.pipeline?.[me.id], view.entries, today, usedMoney(s, me.id));
   const introAt = new Map(log.entries.map((e) => [e.id, e.introId]));
   for (const x of P.dueFollowUps(s, me.id, nowMs, undefined, own ?? undefined, other)) {
     if (!g.companies.has(x.companyId)) continue;

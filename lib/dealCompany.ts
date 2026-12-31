@@ -8,6 +8,7 @@
 import { ownCompany, dropWrong, nameAnew, type Fixed } from "./companyFix";
 import { hiddenInCases, namedToday, tallyNamed } from "./cases/named";
 import type { BookClient } from "./moneyTypes";
+import { sharedName } from "./clientNames";
 import { hostOf } from "./companyDirectory";
 import { nameIn, whoIs } from "./moneyBook";
 import { MONEY_LIMITS, NO, SAY } from "./moneyWords";
@@ -64,7 +65,7 @@ export function changeCompany(seed: Seed, s: State, me: Member, log: P.PipelineL
     const put = T.nameCompanies(seed, s, me.id, [{ name: v.name, ...(v.site ? { site: v.site } : {}) }], nowMs, namedToday(s, me.id, nowMs));
     tallyNamed(s, me.id, put.n, nowMs);
     to = put.made[0] ?? null;
-    if (!to) return refuse(NO.company);
+    if (!to) return refuse(sharedName(v.name, v.site) ? NO.company : NO.site);
     e.made = to;
   } else if (to !== from) delete e.made;
   if (client) {

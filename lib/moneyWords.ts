@@ -984,6 +984,8 @@ export const NO = {
   hidden: (name: string): string => `You hid ${said(name)} in a case study. Show the name there first.`,
   practice: "A test member can only name a company already on Merlin.",
   company: "Merlin couldn't add that company. Check its name, then try again.",
+  /** A deal is with a company, and a person's name or "Client 1" is none until its website is known. */
+  site: "Add their website so Merlin knows the company.",
   priceFrom: "Pick the month the new price starts.",
   priceProject: "A project has one price. Change it on the contract.",
   pause: "Pick the month the pause starts.",

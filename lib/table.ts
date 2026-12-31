@@ -135,6 +135,7 @@ import { emptyConnector, type ConnectorState } from "./mcp/types";
 import { alertMatches } from "./mcp/alerts";
 import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
+import { sharedName } from "./clientNames";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
 import { casesOn } from "./cases/flag";
@@ -6943,6 +6944,8 @@ export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m
 export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home4Env() && home4On(ownersOwn(seed, s, m));
 /** How Pipeline and Money begin (RN_PIPE_START, lib/pipeStart.ts), the same way. */
 export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
+/** Whether they ever saved anything in Money: its start page is behind them. Only that, never what. */
+export const usedMoney = (s: State, memberId: string): boolean => !!s.money?.[memberId];
 /** Either of them: both ask for the path's steps one at a time and keep what the member put away. */
 const newHomeFor = (seed: Seed, s: State, m: Member | null): boolean => home3For(seed, s, m) || home4For(seed, s, m);
 
@@ -7314,7 +7317,7 @@ function sitesAndNames(seed: Seed, s: State): SiteNames {
 
 /**
  * Companies a member named in Money that Merlin does not have: each is added with its name and website, by the rules Add goes by
- * (never a placeholder, a fractional firm or a line that names no company). Whose clients they are stays in their own Money, so
+ * (never a placeholder, a fractional firm, a person or a line that names no company: lib/clientNames.ts). Whose clients they are stays in their own Money, so
  * a record here has no author, the day and no time, and nothing is earned or logged. One on file under that name with no website
  * takes the one that was typed; whatever else is on file stands. At most as many as this member may still add today, `more` of
  * those counted in their Money. `n`: how many changed. `made`: beside each of the list, the id of the company this call added for
@@ -7332,11 +7335,14 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
   let n = 0;
   for (const [i, raw] of list.entries()) {
     if (left <= 0) break;
-    const name = withoutLinkNote(tidy(raw.name, COMPANY_NAME_MAX));
-    const key = keyOfCompany(name);
+    let name = withoutLinkNote(tidy(raw.name, COMPANY_NAME_MAX));
+    let key = keyOfCompany(name);
     const site = raw.site ? (cleanValue(fieldDef("company", "website")!, raw.site).value ?? null) : null;
     const host = siteKey(site);
-    if (!key || (host && (on.site.has(host) || hosts.has(host)))) continue;
+    if (host && (on.site.has(host) || hosts.has(host))) continue;
+    // "Client 1", "https://" or a person's name is no company's: with a website it goes by that one's name, without one it stays theirs.
+    if (!key || !on.name.has(key)) (name = sharedName(name, site) ?? ""), (key = keyOfCompany(name));
+    if (!key) continue;
     let id = on.name.get(key);
     if (id) {
       const c = g.companies.get(id);
@@ -7361,10 +7367,11 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
  * another company on file has that name or that website.
  */
 function nameToAdd(seed: Seed, s: State, raw: string, rawSite: string | undefined, id: string): { name: string; site: string | null } | null {
-  const name = withoutLinkNote(tidy(raw, COMPANY_NAME_MAX));
-  const key = keyOfCompany(name);
+  const typed = withoutLinkNote(tidy(raw, COMPANY_NAME_MAX));
   const site = rawSite ? (cleanValue(fieldDef("company", "website")!, rawSite).value ?? null) : null;
   const host = siteKey(site);
+  const name = sharedName(typed, site) ?? "";
+  const key = keyOfCompany(name);
   if (!key || name.length < 2 || placeholderName(name) || companyFirm(name) || scrapKind(name, site) || standInPhrase(name)) return null;
   const on = sitesAndNames(seed, s);
   const other = (x: string | null | undefined) => !!x && x !== id;
