@@ -15,6 +15,7 @@
  "app/post/partnersModel.ts": "seat",
  "app/post/ui3/coIntel.ts": "seat",
  "app/post/workbench/pickItems.ts": "buy",
+  "lib/evidence/onRecord.ts": "seat",
  "lib/evidence/store.ts": "seat",
  "lib/firstWinView.ts": "seat",
  "lib/google/odds.ts": "seat",
