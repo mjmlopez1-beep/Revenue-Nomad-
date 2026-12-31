@@ -26,6 +26,7 @@ import { useApp } from "../shell/pages";
 import { SlackConnect } from "../../ui/SlackConnect";
 import { LINKEDIN } from "@/lib/externalSteps";
 import { Ic } from "./icons";
+import { HowThis } from "../HowThis";
 import "./journey.css";
 
 /** LinkedIn's own page to ask for your data (lib/externalSteps.ts). */
@@ -154,6 +155,15 @@ function StepRow({ s, now, just, onNotNow }: { onNotNow?: (k: JourneyKey) => voi
   const cls = `jr-step${quiet ? " quiet" : ""}${s.done ? " done" : ""}${now ? " now" : ""}${just ? " just" : ""}${s.wait ? ` wait-${s.wait}` : ""}`;
   // Network, not connected yet: LinkedIn's file takes about a day, so asking for it is a step of its own that counts.
   const linkedinAsk = now && s.key === "network" && !s.done && !s.wait && c.me.started?.filesOn;
+  const file = (
+    <p className="jr-ask">
+      Using your LinkedIn connections? LinkedIn emails the file in about a day.{" "}
+      <a href={LINKEDIN_EXPORT_URL} target="_blank" rel="noopener noreferrer">
+        Ask LinkedIn for it
+      </a>
+      , then tell Merlin.
+    </p>
+  );
   return (
     <li className={cls} data-step={s.key} data-done={s.done ? "1" : "0"} data-wait={s.wait ?? undefined} data-just={just ? "1" : undefined}>
       <span className="jr-mark" aria-hidden>
@@ -161,7 +171,7 @@ function StepRow({ s, now, just, onNotNow }: { onNotNow?: (k: JourneyKey) => voi
       </span>
       <div className="jr-tx">
         {now ? <span className="jr-next">{s.wait === "due" ? "Your file should be in" : "Next"}</span> : s.wait === "waiting" ? <span className="jr-next jr-wait">Waiting for LinkedIn</span> : null}
-        {!s.done && !quiet && <p className="jr-gets">{s.gets}</p>}
+        {!s.done && !quiet && !onNotNow && <p className="jr-gets">{s.gets}</p>}
         <h3 className="jr-l">
           {/* A later step is one line, and still one tap: the member can do a step before its turn. */}
           {quiet && !s.done && !s.wait ? (
@@ -181,15 +191,8 @@ function StepRow({ s, now, just, onNotNow }: { onNotNow?: (k: JourneyKey) => voi
           // Short cards: the how of a step shows on the step that is next, never on all of them at once.
           <p className="jr-why">{s.why}</p>
         ) : null}
-        {linkedinAsk && (
-          <p className="jr-ask">
-            Using your LinkedIn connections? LinkedIn emails the file in about a day.{" "}
-            <a href={LINKEDIN_EXPORT_URL} target="_blank" rel="noopener noreferrer">
-              Ask LinkedIn for it
-            </a>
-            , then tell Merlin.
-          </p>
-        )}
+        {/* The new Home's panel: a headline, one line and the buttons; how LinkedIn sends the file is one tap away. */}
+        {linkedinAsk ? onNotNow ? <HowThis>{file}</HowThis> : file : null}
       </div>
       <div className="jr-act">
         {quiet ? null : s.done ? (

@@ -20,10 +20,10 @@ export const STEP_ASK: Record<JourneyKey, StepAsk> = {
   work: { tab: "Set-up", head: "Tell Merlin about your work", line: "Your past clients show who fits next.", go: "Finish set-up" },
   check: { tab: "Set-up", head: "Check your ideal client", line: "Merlin picks companies from this.", go: "Finish set-up" },
   slack: { tab: "Crystal Ball", tone: "gold", head: "Know when a company may need you", line: "Merlin posts it in your Slack.", go: "Connect" },
-  network: { tab: "Warm Paths", head: "Connect your network", line: "See who can get you into the companies you want.", go: "Connect Google" },
+  network: { tab: "Warm Paths", head: "Connect your network", line: "See who can introduce you to companies you want.", go: "Connect Google" },
   invite: { tab: "Your Fractional Network", head: "Invite a fractional you know", line: "Get introduced to their clients.", go: "Invite fractionals" },
   explore: { tab: "Warm Paths", head: "See your warm paths", line: "Know who to ask.", go: "See warm ways in" },
-  pipeline: { tab: "Pipeline", tone: "dark", head: "Add your first target", line: "Merlin tracks it from Target to Won.", go: "Add a target" },
+  pipeline: { tab: "Pipeline", tone: "dark", head: "Add your first company to Pipeline", line: "Merlin tracks it from Target to Won.", go: "Add a target" },
   unlock: { tab: "Who decides", tone: "gold", head: "Get the decision maker's email", line: `The email costs ${CONTACT_SAY}.`, go: "See the email" },
   draft: { tab: "Your targets", tone: "dark", head: "Write to the decision maker", line: "Merlin drafts the note. You check it.", go: "Write a note" },
   sent: { tab: "Your targets", tone: "dark", head: "Send your first note", line: "Merlin moves the company to Sent.", go: "Send the note" },
@@ -38,7 +38,7 @@ export const emailLine = (free: number | undefined): string =>
 export const askOf = (k: JourneyKey): Offer => (k === "start" || k === "work" || k === "check" ? "setup" : k);
 /** The step Home asks for: the path's own next one, else the first open one the member can do now. Null: nothing to ask, or not today. */
 export function nextAsk(j: Pick<Journey, "steps" | "next">, asks: Asks, /** The new Home has a card for "Share one fact" too. */ fact = false): JourneyStep | null {
-  // A step that is not on this member's path holds nothing back (Add your first target, once set-up added it).
+  // A step that is not on this member's path holds nothing back (Add your first company to Pipeline, once set-up added it).
   const isDone = (k: PathKey) => j.steps.find((s) => s.key === k)?.done ?? true;
   const can = (s: JourneyStep) => {
     const k = s.key as PathKey;

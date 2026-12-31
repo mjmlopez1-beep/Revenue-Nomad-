@@ -191,8 +191,6 @@ export function Home4() {
   ) : null;
   // One ask for Pro on the page: the card that says the trial ended has it already.
   const asksPro = ended && ["aha", "halfway"].includes(me.plan!.afterTrial!.lane);
-  // The news that the trial ended comes first, and right under what can't wait.
-  const top = ended && !lead.lead && !now;
   const away = awayWords(day.away);
   // The first note out and the first reply: the card that says so has the party, and no second line about it.
   const marked = marks(mark.current, said);
@@ -203,13 +201,11 @@ export function Home4() {
       <div className="h4" data-home4={kind} data-day={day.day}>
         <PlanSaid />
         {away ? <p className="h4-away" data-day-away>{away}</p> : null}
-        {top ? plan : null}
         {hero}
         <Today day={day} pipe={pipe} lead={said} names={!!me.names?.ask} led={kind === said.k} />
-        {ended && !top ? plan : null}
         {marked ? null : <Firsts home4 me={me} pipe={pipe} wait={firstWaits(news, lead.deal, me.milestone, pipe.entries)} />}
         <Cards ps={ps} day={day} more={!!over} pro={!asksPro} />
-        {ended ? null : plan}
+        {plan}
         <div className="h4-two">
           <Trail day={day} />
           {noMap ? null : <Map day={day} />}
@@ -527,8 +523,12 @@ function Today({ day, pipe, lead, names, led }: { day: HomeDay; pipe: PipelineVi
         <Sheet title="More for today" onClose={() => setOpen(false)} className="h4-sheet">
           <div className="ui3 u3 dl">
             {names ? <NameAsk at="home" c={c} /> : null}
-            {r.follow.length ? <ul className="dl-rows">{r.follow.map((f) => <FollowRow key={f.key} f={f} pipe={pipe} />)}</ul> : null}
-            {r.targets.length ? <ul className="dl-cards" data-n={1}>{r.targets.map((t) => <TargetCard key={t.co.id} t={t} />)}</ul> : null}
+            {r.follow.length || r.targets.length ? (
+              <ul className="dl-rows">
+                {r.follow.map((f) => <FollowRow key={f.key} f={f} pipe={pipe} />)}
+                {r.targets.map((t) => <TargetCard key={t.co.id} t={t} row />)}
+              </ul>
+            ) : null}
             <CaseOpens />
             <ConfirmQueueCard />
           </div>

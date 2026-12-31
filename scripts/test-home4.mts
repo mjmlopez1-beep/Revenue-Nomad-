@@ -103,6 +103,7 @@ try {
   check("someone who works somewhere else is never at the company", !/ at /.test(map([row("cold", false)]).h) && /introduce you to/.test(map([row("warm", false)]).h));
   check("nothing connected: an example, and Google", map([], 0, { google: false, linkedin: false, csv: false }).kind === "example" && map([], 0, { google: false, linkedin: false, csv: false }).button === "Connect Google");
   check("Google is in: LinkedIn is what is left", map([], 0, { google: true, linkedin: false, csv: false }).button === "Add LinkedIn");
+  check("steps put away: the headline says the count the mountain draws", P.stepsHead(7, 11, 1) === "You've done 7 of 11 steps.");
   check("the steps left", P.stepsHead(8, 11) === "Only 3 steps left." && P.stepsHead(10, 11) === "Only 1 step left." && P.stepsHead(5, 11) === "You've done 5 of 11 steps.");
   const pick = (x: Any) => ({ co: { id: "c", name: null, locked: true }, head: "", fits: true, facts: "SaaS · 51–200 people · Colorado", ...x }) as Any;
   check("a locked card says what it is, then why, and never twice", P.kindOf(pick({})) === "SaaS company" && P.reasonOf(pick({ head: "This company matches your ideal client on size." })) === "51–200 people · Colorado");
@@ -132,7 +133,7 @@ try {
     const act = (a: Any) => T.perform(tok, a as never);
     const steps = (m: Any) => J.journeySteps(m, new Set(), { targets: 0 }).steps;
     let m = await me(tok);
-    check("a deal that was lost doesn't bring back Add your first target", steps(m).find((x: Any) => x.key === "pipeline")!.done);
+    check("a deal that was lost doesn't bring back Add your first company to Pipeline", steps(m).find((x: Any) => x.key === "pipeline")!.done);
     const J2 = (off: string[]) => P.stepsLeft({ steps: steps(m), next: null }, off);
     check("every step left was put away: the path gives way to the pipeline", J2(m.asks.off).next === null && !!steps(m).find((x: Any) => !x.done), J2(m.asks.off));
     const four = J2([]).of - J2([]).done;
@@ -324,7 +325,7 @@ try {
           check(`${at}: every tap is large enough, and the map's words don't meet`, !x.small.length && !x.over, { small: x.small, over: x.over });
           if (width === 1440 && s === "note" && p === "pro") first4 = [...reads4];
           if (/^note$/.test(s)) {
-            const paper = (await page.locator("[data-home4-paper] > p").allInnerTexts()).map((t: string) => t.trim()).join("\n\n");
+            const paper = (await page.locator("[data-home4-paper] p").allInnerTexts()).map((t: string) => t.trim()).join("\n\n");
             await page.locator("[data-home4-read]").click();
             const box = page.getByRole("dialog").locator("textarea").first();
             await box.waitFor();
@@ -363,6 +364,17 @@ try {
             const order = await page.evaluate(() => ["[data-home4-more]", "[data-home4-plan=ended]", ".h4-hero"].map((q) => document.querySelector(q)?.getBoundingClientRect().top ?? null));
             if (order[0] !== null && order[1] !== null && order[2] !== null && order[2] < order[1]) check(`${at}: the rest of today stands right under the first card`, order[0] < order[1], order);
           }
+          {
+            // Every word on the note's paper shows whole: the last line ends above the card's edge.
+            const cut = await page.evaluate(() => {
+              const d = document.querySelector<HTMLElement>("[data-home4-paper] > div");
+              if (!d) return null;
+              const art = d.closest(".h4-art")!.getBoundingClientRect(), box = d.getBoundingClientRect();
+              const y = [...d.children].flatMap((p) => { const lh = parseFloat(getComputedStyle(p).lineHeight), t = (p as HTMLElement).offsetTop - d.offsetTop; return Array.from({ length: Math.round((p as HTMLElement).offsetHeight / lh) }, (_, k) => [t + k * lh, t + (k + 1) * lh]); });
+              return { half: y.filter(([a, b]) => a < d.clientHeight - 1 && b > d.clientHeight + 1).length, over: Math.round(box.bottom - art.bottom), lines: y.filter(([, b]) => b <= d.clientHeight + 1).length };
+            });
+            if (cut) check(`${at}: the note ends on a whole line`, cut.half === 0 && cut.over <= 0 && cut.lines >= 2, cut);
+          }
           if (s === "alone" || s === "ended") {
             const hits = await page.evaluate(() => {
               const box = (q: string) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect());
@@ -387,8 +399,8 @@ try {
               const h4 = document.querySelector<HTMLElement>(".h4")!;
               return { plan: top("[data-home4-plan=ended]"), hero: top(".h4-hero"), cards: top("[data-home4-cards]"), grey: h4.querySelectorAll(".td-trial, .hm-trial").length, pro: [...h4.querySelectorAll("button, a")].filter((e) => /\bPro\b/.test((e as HTMLElement).innerText)).length, was: (h4.innerText.match(/during your trial\.?$/gim) ?? []).length };
             });
-            const first = s !== "late" ? o.plan >= 0 && o.plan < o.hero : o.hero >= 0 && o.hero < o.plan && o.plan < o.cards;
-            check(`${at}: the trial's card is ${s !== "late" ? "first" : "right under what can't wait"}, one ask for Pro, no second box`, first && o.pro === 1 && !o.grey, o);
+            const first = o.hero >= 0 && o.hero < o.cards && o.cards < o.plan;
+            check(`${at}: the trial's card stands under the companies, one ask for Pro, no second box`, first && o.pro === 1 && !o.grey, o);
             if (s === "ended") check(`${at}: the 2 companies the trial opened say it once each`, o.was === 2, o);
             if (s !== "late") {
               const chips = (await page.evaluate(() => { const see = (e: Any) => ((c) => [c.backgroundColor, c.color, c.borderTopStyle])(getComputedStyle(e)); return { b: see(document.querySelector(".h4-plan :is(.m-btn-primary,.m-btn-secondary)") ?? [...document.querySelectorAll(".h4 button")].find((e) => /Pro$/.test((e as HTMLElement).innerText.trim()))), all: [...document.querySelectorAll(".h4-plan .at-facts .add")].map((e) => ({ s: see(e), h: e.getBoundingClientRect().height })) }; })) as Any;
@@ -419,6 +431,8 @@ try {
               return { rows: rows.length, mark: Math.max(...[...d.querySelectorAll(".jr-mark")].map((e) => e.getBoundingClientRect().height)), tall: Math.max(...rows.map((e) => e.getBoundingClientRect().height)), ink: ((e) => e && getComputedStyle(e).backgroundColor)(d.querySelector(".jr-step.now")), pale: rows.filter((e) => /rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)/.test(getComputedStyle(e).backgroundColor)).length, twice: (d.innerText.match(/Your (path|next steps)/g) ?? []).length };
             });
             check(`${at}: the steps are colored rows with small marks, under one title`, panel.rows > 3 && panel.mark < 60 && panel.tall < 260 && !panel.pale && panel.ink !== undefined && (panel.ink === null || panel.ink === "rgb(36, 80, 58)") && !panel.twice, panel);
+            const say = await page.getByRole("dialog").innerText();
+            check(`${at}: the next step says one line, and how LinkedIn sends the file is one tap away`, !/easiest warm ways|emails the file/.test(say), say);
             await page.keyboard.press("Escape");
             if (p === "pro") {
               await page.locator("[data-home4-cards] [data-pick-add]").first().click();

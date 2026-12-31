@@ -127,9 +127,9 @@ export function cardsHead(ps: readonly Pick<DayPick, "fits">[], more: boolean): 
   const n = ps.length;
   return `${n} ${more ? "more " : ""}${n === 1 ? "company" : "companies"} ${ps.every((p) => p.fits) ? (n === 1 ? "that fits you" : "that fit you") : "to go after"}`;
 }
-/** `of` is the whole path from the first day on: it never changes, and the number left never grows. */
+/** `of` is the whole path from the first day on: it never changes, and the number left never grows. With steps put away, the words count what the mountain draws. */
 export function stepsHead(done: number, of: number, left = of - done): string {
-  return left <= 3 ? `Only ${left} ${left === 1 ? "step" : "steps"} left.` : done ? `You've done ${done} of ${of} steps.` : "Your path to your first client.";
+  return left <= 3 && left === of - done ? `Only ${left} ${left === 1 ? "step" : "steps"} left.` : done ? `You've done ${done} of ${of} steps.` : "Your path to your first client.";
 }
 
 /** The path without the steps they put away. `of` stays the whole path, `left` is what is still open. `next` is null once every step is done or put away. */

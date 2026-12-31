@@ -23,6 +23,7 @@
 .h4-paper header span { display: grid; gap: 3px; min-width: 0; }
 .h4-paper b { font: 700 var(--m-fs-16)/1.2 var(--m-f-text); }
 .h4-paper small { color: #4b5a54; font: 500 var(--m-fs-14)/1.25 var(--m-f-text); }
+.h4-paper > div { overflow: hidden; }
 .ui3 .h4-paper p { margin: 0 0 10px; color: #0b1d18; font: 500 var(--m-fs-16)/1.5 var(--m-f-text); overflow-wrap: anywhere; }
 .h4-poster { position: relative; display: grid; justify-items: center; gap: 12px; width: min(330px, calc(100% - 48px)); padding: 28px 26px; border-radius: 22px; background: #fff; transform: rotate(-2deg); box-shadow: 0 30px 50px -22px rgb(0 0 0 / 60%); text-align: center; }
 .h4-poster ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
@@ -157,19 +158,19 @@
 }
 /* The panels Home opens: the panel is the frame, so what it holds has none of its own. */
 .h4-sheet .ui3 :is(.jr, .dl-net) { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
-.h4-sheet .ui3 .jr.m-tabbed { margin-top: 0; padding-top: 0; }
-.h4-sheet .ui3 .jr.jr-day1 .jr-step.quiet.done .jr-l { color: #2c3f38; }
+.h4-sheet .ui3 .jr.m-tabbed { margin-top: 0 !important; padding-top: 0; }
+.h4-sheet .ui3 .jr.jr-day1 .jr-step.quiet.done .jr-l { color: #0b1d18; }
 .h4-sheet .dl-net .dl-tab { display: none; }
 .h4-sheet .pb-bar { grid-template-columns: minmax(0, 1fr); }
 .h4-sheet .pb-g.d { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .h4-sheet .pb { margin: 0; }
 .h4-sheet .jr .jr-steps { display: grid; gap: 8px; }
 .h4-sheet .ui3 .jr.jr-day1 .jr-step { grid-template-columns: 36px minmax(0, 1fr) auto; }
-/* The step that is next: its words across the panel, its buttons under them. What it gets them says why. */
+/* The step that is next: its words across the panel, its buttons under them. */
 .h4-sheet .ui3 .jr.jr-day1 .jr-step.now { align-items: start; }
 .h4-sheet .jr-step.now .jr-act { grid-column: 2 / -1; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; margin-top: 12px; }
 .h4-sheet .jr-step.now .jr-act > * { width: auto; }
-.h4-sheet .ui3 .jr.jr-day1 .jr-step.now .jr-why { display: none; }
+.h4-sheet .jr-step.now .how-this-b { color: #fffdf7; }
 .h4-sheet .ui3 .jr.jr-day1 .jr-step.now .jr-not { color: #fffdf7; }
 .h4-sheet .dl-rows { display: grid; gap: 8px; }
 .h4-sheet .ui3 .dl-rows > .dl-f { padding: 12px 16px; border: 0; border-radius: 16px; background: #f9dca0; }
