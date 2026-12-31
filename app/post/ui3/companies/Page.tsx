@@ -81,9 +81,10 @@ function saysOf(r: TRow, tab: CoTab, icp: Me["icp"]): Says {
   const team = r.role ? /^(\d+) .+ roles$/.test(r.role.title) : false;
   const hiring = !r.role ? null : `Hiring ${team ? r.role.title : hireSay(r.role.title, r.role.work, (t) => aAn(t).split(" ")[0])}`;
   if (r.hire && r.role) return { head: hiring, sig: "hiring", day, frac: !team && /fractional/i.test(`${r.role.title} ${r.role.work ?? ""}`), line: null };
-  if (r.said) return { head: sigHead(r.said), sig, day, frac: false, line: null };
+  const match = () => W.matches(icp ? metOn(icp, coFitFacts(r.i.c)) : []);
+  if (r.said) return { head: sigHead(r.said) || match(), sig, day, frac: false, line: null };
   // Only somebody the member knows who is there now, by the way in Merlin has.
-  if (sig === "fit") return { head: r.ways?.at ? W.fits : hiring ?? W.matches(icp ? metOn(icp, coFitFacts(r.i.c)) : []), sig, day, frac: false, line: null };
+  if (sig === "fit") return { head: r.ways?.at ? W.fits : hiring ?? match(), sig, day, frac: false, line: null };
   if (hiring) return { head: hiring, sig: null, day, frac: false, line: null };
   if (h.n) return { head: hiredSay(h.n), sig: null, day: null, frac: false, line: null };
   return { head: null, sig: null, day: null, frac: false, line: null };

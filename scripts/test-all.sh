@@ -548,6 +548,9 @@ run sells2 env SELLS2_PORT="$PORT" npx tsx scripts/test-sells2.mts
 # Companies' own news pages (lib/news, RN_NEWS): made-up releases in eight layouts, half of them traps; robots.txt; the second sign each
 # function needs; a dry run that stops at 100 and changes nothing; the list only an admin opens, gone after 14 days.
 run news env NEWS_PORT="$PORT" npx tsx scripts/test-news.mts
+# Merlin's own dated history (lib/past, RN_HISTORY): jobs, seats, the menu, software, prices and dated news, first and last seen, never written over; no name kept; the store
+# beside the state, 24 months, the weekly copy; off keeps nothing; Monday's frozen lists and their rules. In process, made-up companies, no network.
+run past npx tsx scripts/test-past.mts
 # Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
 run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 # Every company the nightly readers read is kept (scripts/test-reads-kept.mts): 90 made-up sites answer after different waits, twelve at a time, so every save of 20 has reads still on their way. About and leaders both: none lost, none left uncounted. In process.
@@ -724,6 +727,9 @@ run warmfix npx tsx scripts/test-warmfix.mts
 # Companies' lists from the index (scripts/test-list-index.mts, lib/list/targets.ts): the same companies, order and counts as the rules worked
 # out from every row, over random members, asks and changes; every field of a member and a company from the types, one at a time; the page byte for byte.
 run list-index npx tsx scripts/test-list-index.mts
+# Merlin's picks (RN_NEED, scripts/test-picks.mts): two changes that make one story, the member's own proof, a person and a way in; the one order
+# Opportunities, Home, Crystal Ball and find_clients share; what the night reads first; what is kept of what came of a pick.
+run picks npx tsx scripts/test-picks.mts
 # Every company a member could help, past hire or not (RN_NEED, scripts/test-need.mts): a dated Crystal Ball sign counts in Opportunities, its
 # number and find_clients; Free's ten alone, never named; what a confirmed fractional hire is; "Same" takes two facts, one about the work.
 run need npx tsx scripts/test-need.mts

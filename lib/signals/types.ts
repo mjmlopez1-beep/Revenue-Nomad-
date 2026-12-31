@@ -40,7 +40,7 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   "gtm-ai": { name: "Posted a GTM engineer role", sub: "A first GTM engineer or automation role." },
   migration: { name: "Moving systems", sub: "Roles that name a CRM, billing or finance system move." },
   "leader-change": { name: "Changed its CEO or a leader", sub: "A new CEO or leader on its own website." },
-  "second-raise": { name: "Raised again", sub: "A second raise in 18 months, from its SEC filings." },
+  "second-raise": { name: "Raised again", sub: "A second raise in 24 months, from its SEC filings." },
   regulated: { name: "Works under regulation", sub: "Regulated work named on its own website." },
   trust: { name: "Starting compliance work", sub: "A first security or compliance role, or a compliance claim." },
   plg: { name: "Moving to product-led", sub: "Its website changed to product-led sales." },

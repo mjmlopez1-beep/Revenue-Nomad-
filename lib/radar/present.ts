@@ -360,7 +360,7 @@ export function factsSaid(sig: MemberSignal): SigFacts | undefined {
     case "arrival":
       return { ...fn, ...((j) => (j ? { job: j } : {}))(leaderSays(sig.fn, sig.arrived?.level)) };
     case "sales-build":
-      return { fn: "Sales", n: sig.build?.to, ...(!sig.build || (sig.build.from === 0 && sig.build.first !== false) ? { first: 1 as const } : {}) };
+      return { fn: "Sales", n: sig.build?.to };
     case "team-build":
       return { ...fn, n: sig.team?.to };
     case "headcount":

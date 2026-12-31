@@ -943,6 +943,8 @@ export interface MoveCandidate {
   know?: KnowPerson;
   /** A warm path in (MoveWire.warm). */
   warm?: boolean;
+  /** One of Merlin's whole picks (lib/firstThree.ts F3In.pick). */
+  pick?: number;
 }
 
 /**

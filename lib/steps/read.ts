@@ -348,3 +348,14 @@ export async function setFixed(key: unknown, fixed: boolean, nowMs = Date.now())
     }
   });
 }
+
+/* ---------- what came of suggestions ---------- */
+
+/** A week's count below this is said as "fewer than 5". */
+export const SUGGESTION_FEWEST = 5;
+/** By week, rule and what came of it ("sa01", "reply"): the weekly totals nobody's name is on (store.ts countSuggestion). */
+export async function suggestionCounts(): Promise<{ week: string; rule: string; result: string; n: number | string }[]> {
+  if (!stepsOn()) return [];
+  const r = await (await stepsPool()).query("SELECT week::text, word, n FROM step_weeks WHERE member = '' AND name = 'suggestion' ORDER BY week DESC, word");
+  return r.rows.map((x) => { const [rule, result] = String(x.word).split(":"); return { week: x.week, rule, result, n: Number(x.n) < SUGGESTION_FEWEST ? `fewer than ${SUGGESTION_FEWEST}` : Number(x.n) }; });
+}
