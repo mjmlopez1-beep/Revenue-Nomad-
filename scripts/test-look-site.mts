@@ -653,12 +653,23 @@ try {
     check("a tap on Lookalikes opens it and marks it", (await now()) === "Lookalikes" && (await tabsOn()) === 0, await now());
     await pic("42-menu-lookalikes");
     await menu.locator('[data-half="deals"]').click();
-    await p.waitForFunction(() => document.querySelector('aside.m-nav [data-nav="pipeline"]')?.getAttribute("aria-current") === "page");
+    await menu.locator('[data-half][aria-current]').waitFor();
+    // With no deal yet, a first visit to Pipeline starts with Money's set-up. Deals is one more tap.
+    await sleep(800);
+    if ((await now()) !== "Deals") await menu.locator('[data-half="deals"]').click();
+    await menu.locator('[data-half="deals"][aria-current]').waitFor();
+    await p.locator("#tp-page").getByRole("button").first().waitFor();
     check("in Pipeline, Deals is marked and nothing of Crystal Ball", (await now()) === "Deals", await now());
     await pic("43-menu-pipeline");
+    await menu.locator('[data-nav="community"]').click();
+    await menu.locator("[data-line]").first().waitFor();
+    const room = await menu.evaluate((e) => { const l = e.querySelector(".u3-navlist")!; return { all: l.scrollHeight, seen: l.clientHeight, left: e.querySelector(".m-account")!.getBoundingClientRect().top - l.lastElementChild!.getBoundingClientRect().bottom }; });
+    check("in Community too, with all three groups open, nothing scrolls", room.all <= room.seen, room);
+    console.log("     the menu's room at 900 high:", JSON.stringify(room));
+    await pic("43b-menu-community");
     await line("looking").click();
     await p.locator("[data-looking]").waitFor();
-    check("from Pipeline, a tap on Visitors goes straight there", (await now()) === "Visitors", await now());
+    check("from another page, a tap on Visitors goes straight there", (await now()) === "Visitors", await now());
     await menu.getByRole("button", { name: "Collapse the sidebar" }).click();
     await line("looking").waitFor({ state: "detached" });
     check("folded to its icons, the menu has no lines and the page has its tabs back", (await tabsOn()) === 1 && (await menu.locator(".u3-half").count()) === 0);
