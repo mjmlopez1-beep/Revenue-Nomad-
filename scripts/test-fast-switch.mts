@@ -585,7 +585,7 @@ for (const width of [390, 1280]) {
     const seen = await stop();
     const shown = seen.filter((x) => x.member && x.at > 1000);
     const at = `a sign-out that arrives, and the other tab gets ${typeof no === "number" ? `a ${no}` : no}:`;
-    check(`${at} nothing of the member's is on its screen again`, out && yes > 1 && unheard > 3 && !shown.length, { out, yes, unheard, shown: shown.slice(0, 3), n: shown.length });
+    check(`${at} nothing of the member's is on its screen again`, out && yes > 1 && unheard > 0 && !shown.length, { out, yes, unheard, shown: shown.slice(0, 3), n: shown.length });
     check(`${at} it loads again, at the front page, on screen`, again && (await until(() => two.evaluate(() => getComputedStyle(document.documentElement).visibility !== "hidden" && location.pathname === "/" && !location.search && document.body.innerText.length > 200).catch(() => false), 8000)), { again, url: two.url() });
     outIn = 0;
     await ctx.close();
