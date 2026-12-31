@@ -30,6 +30,8 @@ function parts(name: string): { first: string; lasts: string[] } | null {
   const lasts = [...new Set([w[w.length - 1], ...words(raw[raw.length - 1])])].filter((x) => x.length > 1);
   return lasts.length ? { first: w[0], lasts } : null;
 }
+/** Whether a word is a first name with a short form, or the short form. */
+export const shortNames = { has: (word: string): boolean => FIRSTS.has(word) };
 /** What a name can be looked up by: two names that share one of these are likely one person's. */
 export function likelyKeys(name: string | null | undefined): string[] {
   const p = parts(String(name ?? ""));

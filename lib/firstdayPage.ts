@@ -6,6 +6,7 @@
  * The companies are the ones today's Home would lead with (lib/movesView.ts). Someone on file who decides comes first, since
  * the first one is worked out in full. They are kept on the member's profile, so the step and the first Home show the same ones.
  */
+import { knownOf } from "./knownThere";
 import { slackAppConfigured } from "./notify/slackApp";
 import { movesFor } from "./movesView";
 import { pipelineViewFor } from "./pipelineActions";
@@ -17,8 +18,12 @@ import { calledDecider } from "./decidesTitle";
 import { crystalFits, icpIsBlank } from "./idealClient";
 import { companyFacts, isHireRaw } from "./radar/signals";
 import { runSliced } from "./radar/steps";
+import { companyRecords } from "./company/records";
+import { homeNote } from "./homeNote";
+import { wayInOf } from "./paths/ways";
+import { personDraftsOf } from "./personDrafts";
 import { STEP_EVERY, type Steps } from "./stepping";
-import { benchmarksFor, firstdayFor, loadSeed, loadState, memberByToken, tableInternals as T, viewPatch, voiceOf, zoneOf, type Seed, type State } from "./table";
+import { benchmarksFor, firstdayFor, home4For, loadSeed, loadState, memberByToken, tableInternals as T, viewPatch, voiceOf, zoneOf, type Seed, type State } from "./table";
 import { FACT_ASKS, FIRST_FACTS, FIRST_PICKS, STEP_PICKS, stepOpen, type Firstday } from "./firstday";
 import { COMPANY_PRICE, fieldDef } from "./tableFields";
 import { fillsFor, standsOf, type Stand } from "./todayLadder";
@@ -94,6 +99,31 @@ async function keep(x: Ctx, ids: string[], open: boolean): Promise<void> {
   });
 }
 
+/**
+ * The new Home (RN_HOME4): the first note is the one its button opens, and the one Home shows tomorrow (lib/homeNote.ts): the same
+ * person, the same words. Null where that has no note to read: the first day's own stays.
+ */
+async function sameNote(x: Ctx, me: Me, c: CompanyRec, name: string | null): Promise<{ who: FirstdayWho; note: { subject: string; body: string } } | null> {
+  const m = memberByToken(x.seed, x.token, x.s);
+  const co = T.companyOf(T.graph(x.seed, x.s), c.id);
+  if (!m || !co || c.hidden || !home4For(x.seed, x.s, m)) return null;
+  if (name) await keepTo(x, c.id, name);
+  const way = (await companyRecords(x.token, [c.id], { tz: x.tz, nowMs: x.nowMs })).get(c.id)?.wayIn ?? null;
+  const s = await loadState();
+  const n = await homeNote({ entry: "", rec: c, way, me, token: x.token, nowMs: x.nowMs, kept: personDraftsOf(s.personDrafts, x.id), routes: () => wayInOf(x.seed, s, m, co, x.nowMs).routes }).catch((e) => (console.error("first note", e), null));
+  if (!n) return null;
+  if (n.to !== name) await keepTo(x, c.id, n.to);
+  return { who: namedOf(c, n.to) ?? { name: n.to, title: n.role }, note: { subject: n.subject, body: n.body } };
+}
+/** The new Home names the same person there until the note is sent or put away. */
+async function keepTo(x: Ctx, pub: string, name: string): Promise<void> {
+  const co = T.companyOf(T.graph(x.seed, x.s), pub);
+  const had = x.s.profiles[x.id]?.firstday?.to;
+  const m = memberByToken(x.seed, x.token, x.s);
+  if (!co || !home4For(x.seed, x.s, m) || (had?.co === co && had.name === name)) return;
+  await T.mutate((d) => ((f) => void (f && !f.used && (f.to = { co, name })))(d.profiles[x.id]?.firstday));
+}
+
 const factsLine = (c: CompanyRec) => {
   const emp = v(c.cells.employees);
   return [v(c.cells.industry), emp && `${sizeWords(emp)} people`, c.region ?? c.country ?? null].filter(Boolean).join(" · ") || moveFacts(c);
@@ -107,10 +137,10 @@ function coOf(c: CompanyRec, row: RadarRow, me: Me, stands: Map<string, Stand>, 
   // The news first. A quiet company says why it was picked.
   return { id: c.id, name, head: open || row.kinds.length || !stand ? factOf(name, c, row, open, me.function ?? null) : stand.head, facts: factsLine(c), ...(open?.posted && open.since ? { when: `Posted ${shortDay(dayAt(open.since, tz))}` } : {}) };
 }
-function whoOf(c: CompanyRec, fn: string | null): FirstdayWho | undefined {
-  if (c.hidden) return undefined;
-  const b = bestBuyer(c, fn);
-  const p: PersonRec | undefined = b?.p;
+const whoOf = (c: CompanyRec, fn: string | null): FirstdayWho | undefined => (c.hidden ? undefined : asWho(bestBuyer(c, fn)?.p));
+/** The person of that name, while they are on file there. */
+const namedOf = (c: CompanyRec, name: string): FirstdayWho | undefined => (c.hidden ? undefined : asWho([...c.people, ...c.engagements.flatMap((e) => e.people)].find((p) => v(p.cells.name) === name)));
+function asWho(p: PersonRec | undefined): FirstdayWho | undefined {
   const name = p && v(p.cells.name);
   if (!p || !name) return undefined;
   const at = v(p.cells.linkedin);
@@ -153,6 +183,7 @@ export async function firstdayStep(token: string | null, zone: string | null = n
     asks,
     earned: theirs.filter((l) => refs.has(l.ref) && (l.reason === "fill" || l.reason === "reversal")).reduce((n, l) => n + l.delta, 0),
     ...(opened && !clients && refs.size < FIRST_FACTS ? { addClient: true as const } : {}),
+    ...(icpIsBlank(me.icp ?? null) ? { plain: true as const } : {}),
     trial: T.trialWaits(x.s, x.id, nowMs),
   };
 }
@@ -188,9 +219,10 @@ function asksFor(x: Ctx, f: Firstday): { asks: FirstdayAsk[]; clients: number } 
 
 /* ---------- the first Home ---------- */
 
-export async function firstdayHome(token: string | null, zone: string | null = null, nowMs = Date.now()): Promise<FirstdayHome | null> {
+/** `session`: the guided session's screens read it too, and go on once the first card was used. */
+export async function firstdayHome(token: string | null, zone: string | null = null, nowMs = Date.now(), session = false): Promise<FirstdayHome | null> {
   const at = await ctxOf(token, zone, nowMs);
-  if (!at || !at.f.done) return null;
+  if (!at || !at.f.done || (at.f.used && !session)) return null;
   const { x, f } = at;
   const { ids: five, rows } = await picksOf(x, f);
   // The one they opened leads.
@@ -206,14 +238,26 @@ export async function firstdayHome(token: string | null, zone: string | null = n
   const recs = new Map((patch.companies ?? []).map((c) => [c.id, c] as const));
   const cos = ids.map((id) => recs.get(T.pubId(id))).filter((c): c is CompanyRec => !!c);
   // Free, with none opened: today's free company or one that is open leads, never a locked one worked out for nobody.
-  const lead = cos.find((c) => !c.hidden) ?? cos[0] ?? null;
-  const deals = new Map((pipe?.entries ?? []).map((e) => [e.company, e.id] as const));
-  const card = (c: CompanyRec): FirstdayPick => {
-    const who = whoOf(c, fn);
-    const deal = deals.get(c.id);
-    return { ...coOf(c, rowOf(rows, c.id), me, stands, x.tz), ...(who ? { who } : {}), ...(c.hidden || who ? {} : { find: linkedInPeopleSearch(c.name, fn) }), ...(c.hidden && c.id === gift ? { free: true as const } : {}), ...(deal ? { deal } : {}) };
+  // The new Home: the company whose note they have, for as long as it waits.
+  const lead = cos.find((c) => !c.hidden && c.id === (f.to && T.pubId(f.to.co))) ?? cos.find((c) => !c.hidden) ?? cos[0] ?? null;
+  const deals = new Map((pipe?.entries ?? []).map((e) => [e.company, e] as const));
+  // Nobody on file there: someone the member knows, once Google or their file is in.
+  const mem = memberByToken(x.seed, x.token, x.s)!;
+  const know = cos.some((c) => !c.hidden && !whoOf(c, fn)) ? await knownOf(x.seed, x.s, mem, nowMs) : null;
+  const knownAt = (c: CompanyRec): FirstdayWho | undefined => {
+    const id = !c.hidden && know ? T.companyOf(T.graph(x.seed, x.s), c.id) : null;
+    const k = id ? know!.at(id) : null;
+    return k ? { name: k.who, title: k.title, known: k.how } : undefined;
   };
-  const [counts, out] = await Promise.all([countsFor(x, me.icp ?? null, fn), lead ? leadOf(x, lead, rowOf(rows, lead.id), card(lead), me, fn, voice) : null]);
+  const card = (c: CompanyRec): FirstdayPick => {
+    const who = (f.to && c.id === T.pubId(f.to.co) ? namedOf(c, f.to.name) : undefined) ?? whoOf(c, fn) ?? knownAt(c);
+    const deal = deals.get(c.id);
+    return { ...coOf(c, rowOf(rows, c.id), me, stands, x.tz), ...(who ? { who } : {}), ...(c.hidden || who ? {} : { find: linkedInPeopleSearch(c.name, fn) }), ...(c.hidden && c.id === gift ? { free: true as const } : {}), ...(deal ? { deal: deal.id, ...(deal.stage !== "reach" || deal.intro?.askedAt ? { sent: true as const } : {}) } : {}) };
+  };
+  const base = lead ? card(lead) : null;
+  const same = lead && base && !base.sent ? await sameNote(x, me, lead, base.who?.name ?? null) : null;
+  const [counts, made] = await Promise.all([countsFor(x, me.icp ?? null, fn), lead && base ? leadOf(x, lead, rowOf(rows, lead.id), base, me, fn, voice) : null]);
+  const out = made && same ? { ...made, who: made.who?.name === same.who.name ? made.who : same.who, note: same.note } : made;
   const slack = x.s.integrations?.members?.[x.id]?.slack;
   return {
     lead: out,
@@ -255,7 +299,8 @@ async function leadOf(x: Ctx, c: CompanyRec, row: RadarRow, base: FirstdayPick, 
     ...(free && fn ? { payPro: true as const } : m?.median ? { pay: { median: m.median, ...(m.p25 && m.p75 && m.p75 > m.p25 ? { p25: m.p25, p75: m.p75 } : {}) } } : {}),
     ...(sig && when && !role ? { changed: { what: sig.line.split(" · ")[0].replace(/\.$/, ""), when } } : {}),
     ...(why ? { why } : {}),
-    ...(!n.gate && n.body ? { note: { subject: n.subject, body: n.body } } : {}),
+    // Someone they know gets their own words: the drafted note is for a decision maker they have never met.
+    ...(!n.gate && n.body && !base.who?.known ? { note: { subject: n.subject, body: n.body } } : {}),
   };
 }
 

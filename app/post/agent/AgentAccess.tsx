@@ -923,7 +923,7 @@ function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: bo
     { tab: "find", q: "What are my three moves today? Draft each note in my voice.", n: "You send the notes yourself" },
     { tab: "find", q: "What is new in open Sales roles this week?", n: "Free." },
     { tab: "find", q: "What does a fractional RevOps lead charge?", n: "Free. From rate benchmarks." },
-    { tab: "find", q: "Who decides at [a company I have opened]? Tell me the cost first.", n: "Asks first. Names open with the company." },
+    { tab: "find", q: "Who makes the call at [a company I have opened]? Tell me the cost first.", n: "Asks first. Names open with the company." },
     { tab: "add", q: "Add my seat. I was the fractional [your title] at [a client you worked with] from [month and year] to [month and year].", n: evSoon ? "Each seat becomes a way in." : "Each seat becomes a way in and a draft case study.", tag: "Earns credits" },
     { tab: "add", q: "Set up alerts on fractional Sales roles at SaaS companies from $5M to $20M.", n: "Free. Alerts come by email or Slack.", link: { page: "alerts", label: "Open your alerts" } },
     { tab: "add", q: "Move [a company in my pipeline] to Replied and add a note: [what happened].", n: "Free." },

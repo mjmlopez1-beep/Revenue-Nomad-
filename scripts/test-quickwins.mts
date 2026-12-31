@@ -52,7 +52,7 @@ writeFileSync(
     seen: { mem_jordan: now, mem_rita: now, mem_miles: now },
     profiles: { mem_jordan: { icp: { industries: ["Health Care"] } } },
     conversations: [
-      { id: "cv_real", a: "mem_jordan", b: "mem_rita", about: { companyId: "c_north", engagementId: "e_north_rita" }, messages: [{ id: "m1", by: "mem_rita", at: ago(30), text: "Happy to introduce you at Northwind Clinics." }], readAt: {}, status: "open", createdAt: ago(60) },
+      { id: "cv_real", a: "mem_jordan", b: "mem_rita", about: { companyId: "c_north", engagementId: "e_north_rita" }, messages: [{ id: "m1", by: "mem_rita", at: ago(30), text: "Happy to introduce you to Northwind Clinics." }], readAt: {}, status: "open", createdAt: ago(60) },
       { id: "cv_testco", a: "mem_jordan", b: "mem_miles", about: { companyId: "c_ntest", engagementId: "e_ntest_miles" }, messages: [{ id: "m2", by: "mem_miles", at: ago(20), text: "Glad to help with the intro there." }], readAt: {}, status: "open", createdAt: ago(20) },
       { id: "cv_testmsg", a: "mem_miles", b: "mem_jordan", kind: "partners", about: { companyId: "", engagementId: "" }, messages: [{ id: "m3", by: "mem_miles", at: ago(10), text: "Hi Jordan, this is a test" }], readAt: {}, status: "open", createdAt: ago(10) },
     ],

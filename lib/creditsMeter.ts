@@ -162,8 +162,8 @@ export function creditsMeterOf(o: { rows: readonly MeterRow[]; memberId: string;
 /* ---------- the words ---------- */
 
 const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"}`;
-/** "N% of your credits left" (the meter's own line, the app and the connector). */
-export const leftWords = (m: Pick<CreditsMeter, "leftPct">) => `${m.leftPct}% of your credits left`;
+/** "25 credits left" (the meter's own line, the app and the connector). Never a percent. */
+export const leftWords = (m: Pick<CreditsMeter, "balance">) => `${credits(m.balance)} left`;
 
 /** What the member can buy, for the words: their plan (null while billing is off) and whether the top-up is set up. */
 export interface BuyCtx {

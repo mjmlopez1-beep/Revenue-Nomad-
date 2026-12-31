@@ -55,7 +55,7 @@ export function HomeLook() {
           <button
             type="button"
             className="lk-text"
-            onClick={() => (setGone(true), void later(true).then((r) => (r.ok ? toast("Merlin will offer it again in 30 days.", false, { action: { label: "Undo", onClick: () => (setGone(false), void later(false)) } }) : setGone(false))))}
+            onClick={() => (setGone(true), void later(true).then((r) => (r.ok ? toast("Removed from Home.", false, { action: { label: "Undo", onClick: () => (setGone(false), void later(false)) } }) : setGone(false))))}
           >
             Not now
           </button>

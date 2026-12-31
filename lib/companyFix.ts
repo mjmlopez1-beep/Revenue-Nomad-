@@ -26,7 +26,9 @@ export interface Fixed {
 }
 
 const at = (id: string) => `${id}.`;
-const siteOf = (s: State, id: string): string | null => siteKey(s.values[`${id}.website`]?.value) || null;
+/** What a website is known by here: LinkedIn's own, on a host many share, by itself. */
+const siteBy = (site: string | null | undefined): string | null => siteKey(site) || site || null;
+const siteOf = (s: State, id: string): string | null => siteBy(s.values[`${id}.website`]?.value);
 const kept = (s: State, id: string): Fixed | null => {
   const row = s.companies.find((c) => c.id === id);
   return row ? { row: { ...row }, values: Object.fromEntries(Object.entries(s.values).filter(([k]) => k.startsWith(at(id)))), now: null } : null;
@@ -54,9 +56,9 @@ export function nameAnew(seed: Seed, s: State, id: string, name: string, site: s
   const row = s.companies.find((c) => c.id === id)!;
   row.name = next.name;
   delete row.clean;
-  const host = siteKey(next.site) || null;
+  const host = siteBy(next.site);
   // What was read off the wrong company's website is not about this one.
-  if (host !== (siteKey(was.values[`${id}.website`]?.value) || null)) {
+  if (host !== siteBy(was.values[`${id}.website`]?.value)) {
     for (const [k, v] of Object.entries(was.values)) if (["website", "found"].includes(v.by) || k === `${id}.website`) delete s.values[k];
     if (s.about?.companies[id]) delete s.about.companies[id];
     if (s.websites?.companies[id]) delete s.websites.companies[id];

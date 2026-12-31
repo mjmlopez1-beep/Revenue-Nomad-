@@ -386,7 +386,7 @@ export function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }
   if (i && (r.locked || !r.shut)) return <CoLogo i={i} s={s} />;
   const name = r.name ?? r.website;
   return (
-    <span className={`m-logo${name ? "" : " locked"}`} data-initials={name ? companyInitials(name).slice(0, 2) : undefined} aria-hidden style={{ "--s": `${s}px`, "--fs": `${Math.round(s / 2.6)}px`, ...(name ? { "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } : {}) } as React.CSSProperties}>
+    <span className={`m-logo${name ? "" : " locked"}`} data-initials={name ? companyInitials(name).slice(0, 1) : undefined} aria-hidden style={{ "--s": `${s}px`, "--fs": `${Math.round(s / 2.6)}px`, ...(name ? { "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } : {}) } as React.CSSProperties}>
       <CompanyLogo name={name ?? "Locked company"} domain={r.website} hidden={!name} seed={r.id ?? undefined} />
     </span>
   );
@@ -537,7 +537,7 @@ function OneNamed({ r, rec, today, fn, go, hold, set }: { r: LookingRow; rec: Co
             <p className="lk-in">{dealWord(deal)}</p>
           ) : (
             <button type="button" className="m-btn m-btn-secondary" disabled={acts.busy === r.id} onClick={() => void acts.addPipe(r.id!).then((x) => pipeAddedToast(toast, x, { id: r.id!, openCompany: c.openCompany, draft: () => go(r.id!), behind: true }))}>
-              Add to targets
+              Add to pipeline
             </button>
           )}
         </>

@@ -8,7 +8,9 @@
 import { ownCompany, dropWrong, nameAnew, type Fixed } from "./companyFix";
 import { hiddenInCases, namedToday, tallyNamed } from "./cases/named";
 import type { BookClient } from "./moneyTypes";
+import { sharedName } from "./clientNames";
 import { hostOf } from "./companyDirectory";
+import { OWN_SITE } from "./siteNeeded";
 import { nameIn, whoIs } from "./moneyBook";
 import { MONEY_LIMITS, NO, SAY } from "./moneyWords";
 import * as P from "./pipeline";
@@ -32,6 +34,7 @@ const refuse = (say: string): { no: string } => ({ no: say });
 export function changeCompany(seed: Seed, s: State, me: Member, log: P.PipelineLog, e: P.PipelineEntry, on: OnFileNow, raw: { name?: unknown; site?: unknown; company?: unknown }, nowMs: number): { say: string; undo?: Moved } | { no: string } {
   const v = whoIs({ name: raw.name, site: raw.site });
   if (!v || !nameIn(raw.name) || (raw.site && !hostOf(String(raw.site)))) return refuse(NO.name);
+  if (raw.site && !v.site) return refuse(OWN_SITE);
   if (v.name.length > MONEY_LIMITS.name) return refuse(NO.nameLong);
   const from = e.companyId;
   const was = on.nameOf(from) ?? "This deal";
@@ -63,9 +66,15 @@ export function changeCompany(seed: Seed, s: State, me: Member, log: P.PipelineL
   if (!to) {
     const put = T.nameCompanies(seed, s, me.id, [{ name: v.name, ...(v.site ? { site: v.site } : {}) }], nowMs, namedToday(s, me.id, nowMs));
     tallyNamed(s, me.id, put.n, nowMs);
-    to = put.made[0] ?? null;
-    if (!to) return refuse(NO.company);
-    e.made = to;
+    if (put.made[0]) to = e.made = put.made[0];
+    else {
+      // On file by that name with no website: it took the one typed here, and it is the one meant.
+      to = put.n ? on.sure(v.name, undefined) : null;
+      if (!to) return refuse(sharedName(v.name, v.site) ? NO.company : NO.site);
+      if (P.isOpen(e.stage) && P.otherOpen(log, { ...e, companyId: to })) return refuse(NO.otherDeal(on.nameOf(to) ?? v.name));
+      if (client && book!.clients.some((c) => c !== client && c.companyId === to)) return refuse(NO.other(on.nameOf(to) ?? v.name));
+      if (to !== from) delete e.made;
+    }
   } else if (to !== from) delete e.made;
   if (client) {
     undo.client = { id: client.id, name: client.name, ...(client.companyId ? { companyId: client.companyId } : {}), ...(client.site ? { site: client.site } : {}), ...(client.made ? { made: client.made } : {}) };

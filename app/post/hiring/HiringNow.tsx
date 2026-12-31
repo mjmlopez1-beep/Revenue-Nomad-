@@ -102,7 +102,7 @@ function Fresh({ on }: { on: boolean }) {
   return on ? <span className="hn2-new" role="img" aria-label="New this week" /> : null;
 }
 
-/** Add to targets on a role's row, or that its company is one already. A locked company opens first: its drawer says how. */
+/** Add to pipeline on a role's row, or that its company is one already. A locked company opens first: its drawer says how. */
 function TargetBtn({ r }: { r: HireRow }) {
   const { me } = useApp();
   const inPipe = useTargetIds().has(r.co.id);
@@ -124,7 +124,7 @@ function TargetBtn({ r }: { r: HireRow }) {
       className="m-btn m-btn-secondary m-btn-sm"
       data-co-act="pipeline"
       disabled={acts.busy === r.co.id}
-      onClick={(e) => (e.stopPropagation(), void acts.addPipe(r.co.id).then((a) => toast(a.message || "Added to your targets.", !a.ok)))}
+      onClick={(e) => (e.stopPropagation(), void acts.addPipe(r.co.id).then((a) => toast(a.message || "Added to your pipeline.", !a.ok)))}
     >
       <Ic n="plus" />
       {CO_ACT_WORDS.pipeline}
@@ -144,7 +144,7 @@ function MoreRoles({ xs, onOpen }: { xs: HireRow[]; onOpen: (r: HireRow) => void
   ) : null;
 }
 
-type RowProps = { r: HireRow; more: HireRow[]; free: boolean; /** Add to targets on the row. */ target: boolean; onOpen: (r?: HireRow) => void };
+type RowProps = { r: HireRow; more: HireRow[]; free: boolean; /** Add to pipeline on the row. */ target: boolean; onOpen: (r?: HireRow) => void };
 function Card({ r, more, free, target, onOpen }: RowProps) {
   return (
     <li className="hn2-card" data-hire-row={r.key} data-locked={r.co.locked || undefined}>
@@ -542,7 +542,7 @@ export function useRoleCount(): number | null {
 
 /**
  * `embedded`: Crystal Ball's Role posted (owner, Dec 22, 2026): the same list, search, functions, alerts and drawer inside
- * that page, each company once with its other roles under it, and Add to targets on each. `onAnswer`: the list as the
+ * that page, each company once with its other roles under it, and Add to pipeline on each. `onAnswer`: the list as the
  * server gave it, so the tab's count is the list's own.
  */
 export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; onAnswer?: (a: HireAnswer) => void } = {}) {
@@ -867,7 +867,7 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
                   <th scope="col">Your best way in</th>
                   {embedded && (
                     <th scope="col">
-                      <span className="sr-only">Add to targets</span>
+                      <span className="sr-only">Add to pipeline</span>
                     </th>
                   )}
                 </tr>

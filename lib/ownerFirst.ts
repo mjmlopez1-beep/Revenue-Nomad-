@@ -24,7 +24,9 @@
  *                   that went at its time, and a workflow's step that adds or moves a deal.
  *
  * RN_SETUP3=owner (lib/setup3.ts) is on its own: the shorter set-up for the owner and the test members the owner made.
- * RN_HOME3=owner (lib/home3.ts) is too: the new Home, for the same people.
+ * RN_HOME3=owner (lib/home3.ts) and RN_HOME4=owner (lib/home4.ts) are too: a new Home, for the same people.
+ * RN_PIPE_START=owner (lib/pipeStart.ts) as well: how Pipeline and Money begin. It is drawn where RN_BI is on, so with
+ * RN_BI=owner it reaches the owner alone.
  *
  * So what nobody thought of stays off: the rest of the connector, other emails, Slack, the bell, admin, other members and other
  * admins. Work for everyone that such a request starts leaves it again (`everyones`): the state's one writer, a list that is

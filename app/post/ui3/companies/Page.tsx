@@ -544,12 +544,12 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
     const id = r.i.c.id;
     setSaying(true);
     setGone((s) => new Set([...s, id]));
-    const x = await ui.act({ type: "move", id, op: "snooze" }, { quiet: true, silentError: true });
+    const x = await ui.act({ type: "move", id, op: "snooze", gone: true }, { quiet: true, silentError: true });
     setSaying(false);
     if (!x.ok) return void (back(id), toast(x.message || "That didn't save. Try again.", true));
     void loadPaths(true);
     pg.retry();
-    toast("Merlin can show it again in 7 days.", false, {
+    toast("Removed from your list.", false, {
       action: {
         label: "Undo",
         onClick: () =>

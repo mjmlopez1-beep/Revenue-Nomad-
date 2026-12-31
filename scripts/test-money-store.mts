@@ -1457,6 +1457,77 @@ part("5. Companies on Merlin");
   check("...renamed to one on file: linked to it", (await book())!.clients.at(-1)!.companyId === CO.kestrel[0] && named.say === "alderbrook labs is now Kestrel Bio.", (await book())!.clients.at(-1));
 }
 
+/* ---------- 5a. what a client's name may put on the list everyone sees ---------- */
+part("5a. Names that are no company");
+{
+  const { looksLikePerson, sharedName, theirSite } = await import("../lib/clientNames");
+  const people = ["Ava Reyes", "marcus bell", "Dr. Renee Oduya", "Dana J. Whitfield", "VERA TRAN", "Chloé Martin", "Ana de la Cruz", "Marcus"];
+  const cos = ["Dunmere Freight", "Juniper Field", "Marcus Labs", "Dana Health", "Grant Thornton", "Norwood Dental", "Bell & Co", "Scott Brothers", "Morgan Stanley", "Mark43", "Vera Institute", "Pinecrest", "KVQ"];
+  check("a person's name is told from a company's", people.every((n) => looksLikePerson(n)) && !cos.some((n) => looksLikePerson(n)), [people.filter((n) => !looksLikePerson(n)), cos.filter((n) => looksLikePerson(n))]);
+  check("a name in any alphabet is a name", ["\u682a\u5f0f\u4f1a\u793e\u6843", "\u042f\u0431\u043b\u043e\u043a\u043e", "3M", "Project 44"].every((n) => sharedName(n, null) === n) && sharedName("Ava Reyes", "linkedin.com/in/avareyes") === null);
+  const onList = async () => (await T.loadState()).companies.map((c) => c.name);
+  await reset();
+  const before = (await onList()).length;
+  const odd = ["123", "https://", "http://www.", "Client 1", "client #12", "Client B", "42-17", "Ava Reyes"];
+  for (const name of odd) {
+    const r = await ok({ op: "addClient", name, term: { amount: 1000 } });
+    check(`"${name}": their client in Money all the same`, r.page.clients.some((c) => c.face.name === name), r.page.clients.map((c) => c.face.name));
+  }
+  check("...and none of them is on the list everyone sees", (await onList()).length === before, (await onList()).slice(before));
+  const id = async (name: string) => (await book())!.clients.find((c) => c.name === name)!.id;
+  await ok({ op: "rename", client: await id("Ava Reyes"), site: "reyesgrowth.example" });
+  const s = await T.loadState();
+  const made = s.companies.filter((c) => (s.values[`${c.id}.website`]?.value ?? "").includes("reyesgrowth.example"));
+  const theirs = (await book())!.clients.find((c) => c.site === "reyesgrowth.example");
+  check("a person's website puts the company on the list, by the website's name and never theirs", made.length === 1 && made[0].name === "Reyesgrowth" && !(await onList()).some((n) => /ava/i.test(n)) && theirs?.companyId === made[0].id, [made, theirs]);
+  await ok({ op: "rename", client: await id("Client 1"), site: "harrowmill.co.uk" });
+  check("...and the same for a client with a number for a name", (await onList()).includes("Harrowmill") && !(await onList()).includes("Client 1"), (await onList()).slice(before));
+
+  // A real company with its website goes on the list as typed, from Money too.
+  await reset();
+  for (const [name, site] of [["LinkedIn", "linkedin.com"], ["1871", "1871.com"], ["Link", "link.com"], ["500", "500.co"], ["Homepage", "homepage.com"], ["Kate Spade", "katespade.com"], ["Eli Lilly", "lilly.com"], ["Charles Schwab", "schwab.com"]]) {
+    check(`"${name}" with ${site} is sharedName's as typed`, sharedName(name, site) === name && sharedName(name, `https://www.${site}/about`) === name, sharedName(name, site));
+    const r = await ok({ op: "addClient", name, site, term: { amount: 1000 } });
+    check(`"${name}": their client, and on the list as "${name}"`, r.page.clients.some((c) => c.face.name === name) && (await onList()).includes(name), (await onList()).slice(-2));
+  }
+  check("a company Merlin suggests needs no website", ["LinkedIn", "Charles Schwab", "Warby Parker"].every((n) => sharedName(n, null) === n));
+  check("a person whose website doesn't spell their name goes by the website's name, whatever that is", sharedName("John Smith", "homepage.com") === "Homepage" && sharedName("John Smith", "1871.com") === "1871" && sharedName("Dana Whitfield", "dana.com") === "Dana");
+  check("a mail provider is nobody's website, and neither is LinkedIn's front page", ["gmail.com", "outlook.com", "icloud.com", "proton.me", "linkedin.com", "facebook.com"].every((x) => sharedName("John Smith", x) === null && theirSite("Dunmere Freight", x) === null) && theirSite("Yahoo", "yahoo.com") === "yahoo.com" && theirSite("Dunmere Freight", "linkedin.com/company/dunmere") === "linkedin.com/company/dunmere");
+  await ok({ op: "addClient", name: "John Smith", site: "gmail.com", term: { amount: 1000 } });
+  const smith = (await book())!.clients.find((c) => c.name === "John Smith")!;
+  check("John Smith with gmail.com is their client, on no list, with no website", !!smith && !smith.site && !(await onList()).some((n) => /smith|gmail/i.test(n)), smith);
+  const no = await tap({ op: "rename", client: smith.id, site: "gmail.com" });
+  check("...and gmail.com typed as his website is told what is needed", JSON.stringify(no).includes("Add the company's own website, like company.com."), no);
+
+  // Undo of a client just added.
+  await reset();
+  const had = await onList();
+  const add = await ok({ op: "addClient", name: "Quillmoor Systems", site: "quillmoor.example", term: { amount: 3000 } });
+  check("a client who is a company is on the list", (await onList()).includes("Quillmoor Systems"));
+  await ok({ op: "undo", id: add.undo! });
+  const left = await T.loadState();
+  check("Undo takes the client and the company off again, website and all", !left.money![ID.VERA].clients.some((c) => c.name === "Quillmoor Systems") && text(await onList()) === text(had) && !JSON.stringify(left.values).includes("quillmoor"), (await onList()).slice(had.length));
+  const again = await ok({ op: "addClient", name: "Quillmoor Systems", site: "quillmoor.example", term: { amount: 3100 } });
+  await ok({ op: "addClient", name: "Quillmoor Systems", term: { amount: 2000 } }, "DANA");
+  await ok({ op: "undo", id: again.undo! });
+  check("...but not once another member has it as a client", (await onList()).filter((n) => n === "Quillmoor Systems").length === 1);
+  await I.mutate((d) => void delete d.money![ID.DANA]);
+  await I.mutate((d) => void (d.companies = d.companies.filter((c) => c.name !== "Quillmoor Systems")));
+  const followed = await ok({ op: "addClient", name: "Quillmoor Systems", term: { amount: 3200 } });
+  await I.mutate((d) => void ((d.follows[ID.DANA] ??= []).push(d.companies.find((c) => c.name === "Quillmoor Systems")!.id as never)));
+  await ok({ op: "undo", id: followed.undo! });
+  check("...nor once another member follows it", (await onList()).includes("Quillmoor Systems"));
+  await I.mutate((d) => void (delete d.follows[ID.DANA], (d.companies = d.companies.filter((c) => c.name !== "Quillmoor Systems"))));
+  const file = await ok({ op: "addClient", name: "Kestrel Bio", term: { amount: 3000 } });
+  await ok({ op: "undo", id: file.undo! });
+  check("...and never a company that was there before", (await T.buildView(TOK.VERA, { fresh: true })).companies.some((c) => c.id === pub(CO.kestrel[0])));
+  const list = await ok({ op: "addClient", name: "Quillmoor Systems", term: { amount: 3300 } });
+  const wrong = await ok({ op: "rename", client: list.id!, name: "Tarnbrook Works", site: "tarnbrook.example" });
+  await ok({ op: "undo", id: wrong.undo! });
+  check("Undo of a new name leaves the client's first company", (await onList()).includes("Quillmoor Systems") && !(await onList()).includes("Tarnbrook Works"), (await onList()).slice(had.length));
+  await reset();
+}
+
 /* ---------- 5b. a company a member makes here, and "Change company" ---------- */
 part("5b. A company made here, and Change company");
 {
@@ -1559,6 +1630,27 @@ part("5b. A company made here, and Change company");
     await undo(d1.tap);
     s = await T.loadState();
     check("...and Undo puts it back", s.companies.find((c) => c.id === wrongId)?.name === "KVQ Solutions" && (await rest()) === kept, s.companies.find((c) => c.id === wrongId));
+    for (const [name, site] of [["LinkedIn", "linkedin.com"], ["1871", "1871.com"], ["Kate Spade", "katespade.com"], ["Eli Lilly", "lilly.com"], ["Link", "link.com"], ["500", "500.co"], ["Homepage", "homepage.com"], ["Charles Schwab", "schwab.com"]]) {
+      const goes = async (which: string) => {
+        const d = await change({ name, site }).catch((e: Error) => ({ message: e.message, tap: undefined }));
+        s = await T.loadState();
+        const at = (await entry("mo_open"))!.companyId;
+        check(`a deal: Change company takes "${name}" as typed, ${which}`, s.companies.find((c) => c.id === at)?.name === name, d.message);
+        if (d.tap) await undo(d.tap);
+      };
+      await goes("on file already");
+      const on = s.companies.filter((c) => c.name === name).map((c) => c.id);
+      await I.mutate((d) => {
+        for (const id of on) delete d.values[`${id}.website`];
+      });
+      await goes("on file with no website");
+      await I.mutate((d) => {
+        d.companies = d.companies.filter((c) => !on.includes(c.id));
+        for (const id of on) delete d.values[`${id}.website`];
+      });
+      await goes("new to Merlin");
+    }
+    check("a deal: gmail.com is nobody's website", (await no({ name: "John Smith", site: "gmail.com" })) === "Add the company's own website, like company.com.", await no({ name: "John Smith", site: "gmail.com" }));
     const d2 = await change({ name: "Kestrel Bio", company: pub(CO.kestrel[0]) });
     s = await T.loadState();
     check("a deal: the right company is on file, so the deal moves and the wrong one goes", (await entry("mo_open"))!.companyId === CO.kestrel[0] && !s.companies.some((c) => c.id === wrongId) && (await rest()) === kept, [d2.message, await entry("mo_open")]);
@@ -1674,9 +1766,9 @@ part("5c. A client on Money is never a target");
   const { profileOf } = await import("../lib/radar/match");
   const own = async (k: Co, who: Who = "VERA") => T.memberOwnCompanyIds(await T.loadSeed(), await T.loadState(), ID[who]).has(CO[k][0]);
   const mark = async (k: Co, who: Who = "VERA") => (await T.buildView(TOK[who], { fresh: true })).me!.clients?.find((c) => c.id === pub(CO[k][0]));
-  const card = async (k: Co) => topOf({ name: CO[k][1], locked: false, record: { status: { key: "none", word: "", line: "", at: null, ask: null }, wayIn: { kind: "find", nodes: [], head: "", button: "", route: null }, nextStep: { key: "add", label: "Add to targets", due: null, late: 0 } } as never, deal: null, client: await mark(k), daysSince: () => 0 });
+  const card = async (k: Co) => topOf({ name: CO[k][1], locked: false, record: { status: { key: "none", word: "", line: "", at: null, ask: null }, wayIn: { kind: "find", nodes: [], head: "", button: "", route: null }, nextStep: { key: "add", label: "Add to pipeline", due: null, late: 0 } } as never, deal: null, client: await mark(k), daysSince: () => 0 });
   await reset();
-  check("before: a company that is nobody's client is offered", !(await own("kestrel")) && (await card("kestrel")).head === "Add Kestrel Bio to your targets.");
+  check("before: a company that is nobody's client is offered", !(await own("kestrel")) && (await card("kestrel")).head === "Add Kestrel Bio to your pipeline.");
   const icp = async () => text((await T.buildView(TOK.VERA, { fresh: true })).me!.ideal);
   const ideal = await icp();
   const r = await ok({ op: "addClient", name: "Kestrel Bio", company: pub(CO.kestrel[0]), term: { amount: 4000, start: "2026-09-10", notice: 30 } });

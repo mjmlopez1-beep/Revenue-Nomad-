@@ -849,6 +849,8 @@ export function employeesBucket(n: number | null | undefined): string | null {
 /** A person's first and last name: two or more words of letters (with ' - . allowed), no digits or emails. */
 // Each word ends in a letter or a dot (an initial): never a trailing quote or hyphen ("Tosh'", owner beta 2026-12-04).
 export const PERSON_NAME_RE = /^(?=.{3,60}$)\p{L}(?:[\p{L}'’.-]*[\p{L}.])?(?: \p{L}(?:[\p{L}'’.-]*[\p{L}.])?)+$/u;
+/** A name Merlin puts on a seat: first and last, or one word in a script written without spaces (Chinese, Japanese, Korean, Thai). */
+export const holderNameOk = (v: string) => PERSON_NAME_RE.test(v) || /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{M}ー]{2,60}$/u.test(v);
 /** A person's name as members add it: letters in any script (and their marks), spaces, hyphens, apostrophes and periods, starting with a letter, 2 to 80 characters. */
 export const personNameOk = (v: string) => [...v].length <= 80 && (v.match(/\p{L}/gu) ?? []).length >= 2 && /^\p{L}[\p{L}\p{M}'’. -]*$/u.test(v);
 export const PERSON_NAME_REFUSED = "Use the person's real name: letters, spaces, hyphens and apostrophes.";
@@ -1026,7 +1028,7 @@ export function cleanValue(f: FieldDef, raw: unknown): { value?: string; error?:
         const r = parseRate(v);
         return r.ok ? { value: r.value } : { error: r.error };
       }
-      if (f.key === "operator" && !PERSON_NAME_RE.test(v)) return { error: "Use their first and last name, like Jane Smith." };
+      if (f.key === "operator" && !holderNameOk(v)) return { error: "Use their first and last name, like Jane Smith." };
       // A person's name that holds a greeting or a page's words ("Welcome Read", "Meet Our Team"): lib/nameWords.ts. A seat
       // holder's name is always the member's own (lib/table.ts setValue), never refused for its words.
       if (f.key === "name" && !f.identity && neverAName(v)) return { error: NEVER_NAME_REFUSED };

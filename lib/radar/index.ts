@@ -275,6 +275,7 @@ const sentRow = (x: MemberSignal & { horizon?: [number, number]; score?: number 
   // When it happened (the event's own day: signals.ts sets it for every kind that has one), or "ongoing" for a state with
   // none (a gap, or a standing state without a date): never the day it was sent, so New this week means it happened this
   // week. Then when a hire is likely and its score: what the page's side panel and the member's tuning read.
+  ...(x.kind === "investor-new-company" && (x.inv?.deal || x.inv?.stake === "control") ? { q: 1 as const } : {}),
   ...(x.ongoing || (x.standing && !x.happened) ? { o: 1 as const } : x.happened || x.at ? { a: (x.happened ?? x.at).slice(0, 10) } : {}),
   ...(x.horizon ? { h: x.horizon } : {}),
   ...(typeof x.score === "number" && Number.isFinite(x.score) ? { s: Math.round(x.score * 1000) / 1000 } : {}),
@@ -1064,13 +1065,14 @@ async function radarViewOf(seed: Seed, s: State, m: Member, nowMs: number, dayAs
   // (storyProofOf gives no case otherwise). Its reason line shows on the card, and it lifts the company inside its strength.
   const proofAt = range ? proofPickerIn(seed, s, m.id, nowMs) : null;
   const proofOf = (co: string) => ((p) => (p ? { proof: { line: proofFitLine(p), label: p.label } } : {}))(proofAt?.(co) ?? null);
-  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => ((y) => ((k) => (k ? { ...y, chk: k } : y))(chkOf(x)))(x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h, live }) => ({
+  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => ((y) => ((k) => (k ? { ...y, chk: k } : y))(chkOf(x)))(x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h, live, whole }) => ({
     id,
     // Arrived during the day (radarInstant): Today adds it as a new move on Pro and the trial.
     ...(live && !range ? { live } : {}),
     ...(shown.dayOf ? { day: shown.dayOf.get(co) } : {}),
     kinds,
     lines,
+    ...(whole ? { whole } : {}),
     ...(notes.some(Boolean) ? { notes } : {}),
     ...(band ? { band } : {}),
     // Trial and Pro see each company named here, free (the table still keeps it locked and theirs to unlock).

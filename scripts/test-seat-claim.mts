@@ -195,7 +195,7 @@ async function main() {
     const off = ["app/post/fractionals/FractionalsPage.tsx", "app/post/settings/SettingsPage.tsx", "app/post/PartnersSwitch.tsx", "app/post/seatsPage/YourSeats.tsx"].map((f) => [f, [...src(f).matchAll(/nameHidden: (?:false|!)[^}]*\}/g)].map((x) => x[0])] as const);
     check("every switch that shows it On sends the tap", off.every(([, l]) => l.length > 0 && l.every((x) => /, tapped: true \}/.test(x))), off);
     const auto = src("app/onboard/AutoSetup.tsx");
-    check("set-up's lists of seats to claim have the box, saved first", [...auto.matchAll(/<FoundSeats me=\{me\}[^>]*/g)].length === 2 && [...auto.matchAll(/<FoundSeats me=\{me\}[^>]*/g)].every((x) => /hide=\{hideBox\} beforeClaim=\{saveHide\}/.test(x[0])));
+    check("set-up's lists of seats to claim have the box, saved first", [...auto.matchAll(/<FoundSeats me=\{me\}[^>]*/g)].length === 3 && [...auto.matchAll(/<FoundSeats me=\{me\}[^>]*/g)].every((x) => /hide=\{hideBox\} beforeClaim=\{saveHide\}/.test(x[0])));
     const sheet = src("app/post/rnlink/RnReview.tsx");
     check("so does the Revenue Nomad review in set-up", /<RnSheet\s+hide=\{hideBox\}\s+beforeClaim=\{saveHide\}/.test(auto) && sheet.indexOf("await beforeClaim()") > 0 && sheet.indexOf("await beforeClaim()") < sheet.indexOf('op: "add"') && /\? hide : null/.test(sheet));
   }

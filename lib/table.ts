@@ -59,6 +59,7 @@
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
 import { FORMER_NAME, firstOrFormer } from "./formerName";
+import { fnWord } from "./read/leaderStatus";
 import { stateWriter } from "./stateWrite";
 import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
@@ -139,6 +140,8 @@ import { emptyConnector, type ConnectorState } from "./mcp/types";
 import { alertMatches } from "./mcp/alerts";
 import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
+import { sharedName, siteSay, theirSite } from "./clientNames";
+import { NO } from "./moneyWords";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
 import { casesOn } from "./cases/flag";
@@ -228,7 +231,7 @@ import type { ClaimPilotState } from "./claimMail";
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
 import { lookAt } from "./moneyLook";
-import { OPEN_STAGES, askIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, moneyKept, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
+import { OPEN_STAGES, askIntro, biOn, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, moneyKept, openEntry, pickedToday, pipelineHidden, shortDay, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forAll, inJob, inTurn, runSliced } from "./radar/steps";
@@ -299,11 +302,13 @@ import { monthAfter } from "./rnlink/stints";
 import { homeNo } from "./gdrive/types";
 import { driveFor } from "./gdrive/who";
 import { tapsKept, typedFor } from "./policy/keeps";
-import { asksOf, awayOf, isOffer } from "./visitors/asks";
-import { isStop, sessionEnv, sessionOf, sessionOn, type Session, type SessionMe } from "./session";
+import { asksOf, awayOf, isOffer, type Offer } from "./visitors/asks";
+import { backOf, isStop, restOf, sessionEnv, sessionOf, sessionOn, STOPS, type Session, type SessionMe, type Stop } from "./session";
 import { askFor, FIRST_FACTS, FIRSTDAY_AGAIN, firstdayEnv, firstdayOf, firstdayOn, holdsTrial, stepOpen, type Firstday } from "./firstday";
 import { SETUP_AGAIN, setup3Env, setup3Of, setup3On, setupEmailed, setupOpened } from "./setup3";
 import { home3Env, home3On } from "./home3";
+import { home4Env, home4On } from "./home4";
+import { pipeStartEnv, pipeStartOn } from "./pipeStart";
 import { needEnv, needOn } from "./need";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
@@ -656,7 +661,7 @@ interface Profile {
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS) and "Are you looking for a new client?". */
   clientCount?: string;
   looking?: boolean;
-  /** When they said Not now to Home's card for Who's looking (RN_LOOK2): away for LOOK_LATER_DAYS. */
+  /** An older Not now to Home's first card for Visitors: away for LOOK_LATER_DAYS, as it said. A new one is in lookOffers, for good. */
   lookLater?: string;
   /** Not now on each of Home's Who's looking cards, and when (lib/visitors/home.ts OFFERS). */
   lookOffers?: Record<string, string>;
@@ -687,6 +692,8 @@ interface Profile {
     exploreCo?: string;
     /** Day 1's step 6: the note drafted. */
     draft?: string;
+    /** The new Home (RN_HOME4): the email step done once. */
+    mail?: string;
     /** Day 1's snapshot, once, when it started: the Day 1 done card's "before". */
     start?: import("./day1").Day1Snap & { at: string };
     /** Day 3's pod card: Not now, and when its email went (once). */
@@ -5793,7 +5800,7 @@ function milestoneOf(s: State, memberId: string, nowMs: number): Me["milestone"]
   const due = milestoneDue(s.pipeline?.[memberId]?.entries, s.profiles[memberId]?.milestones, nowMs);
   return due ? { kind: due.kind, company: pubId(due.companyId), at: due.at } : null;
 }
-function startedOf(s: State, memberId: string, email?: string | null): NonNullable<Me["started"]> {
+function startedOf(s: State, memberId: string, email?: string | null, home4 = false): NonNullable<Me["started"]> {
   const note =
     (s.pipeline?.[memberId]?.entries ?? []).some((e) => !!e.dates?.sent) || (s.seatInvites ?? []).some((x) => x.by === memberId) || (s.conversations ?? []).some((c) => c.a === memberId);
   const net = s.network?.[memberId];
@@ -5823,7 +5830,7 @@ function startedOf(s: State, memberId: string, email?: string | null): NonNullab
   const since = s.profiles[memberId]?.setup3;
   const shared = !!since && peek(s.ledger).some((l) => l.memberId === memberId && l.at > since && countsAsAdded(l));
   return {
-    note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}), ...(explored ? { explored } : {}), ...(sent ? { sent } : {}), ...(slack ? { slack } : {}),
+    note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}), ...(explored ? { explored } : {}), ...(sent ? { sent } : {}), ...(marks?.mail && home4 ? { mail: true } : {}), ...(slack ? { slack } : {}),
     ...(shared ? { shared } : {}), ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
   };
 }
@@ -6939,17 +6946,35 @@ export const firstdayFor = (seed: Seed, s: State, m: Member | null): boolean => 
 /** The guided first session (RN_SESSION, lib/session.ts), on top of the first day: new members, never the owner. */
 export const sessionFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!sessionEnv() && firstdayFor(seed, s, m) && sessionOn(ownersOwn(seed, s, m));
 /** On Me: where they are in it. Not before their companies are there (the first day's step), nor once it has nothing left to say. */
-function sessionMeOf(seed: Seed, s: State, m: Member, did: NonNullable<Me["started"]>, nowMs: number): SessionMe | undefined {
+function sessionMeOf(seed: Seed, s: State, m: Member, started: NonNullable<Me["started"]>, nowMs: number): SessionMe | undefined {
   const p = s.profiles[m.id];
-  const x = p?.session;
-  if (!x || !p.onboarded || p.setupLater || !p.firstday?.done || !sessionFor(seed, s, m)) return undefined;
+  const kept = p?.session;
+  const home4 = home4For(seed, s, m);
+  const off = STOPS.filter((k) => STOP_ASK[k] && p?.lookOffers?.[STOP_ASK[k]]);
+  const x = kept && home4 && off.length ? { ...kept, never: [...new Set([...(kept.never ?? []), ...off])] } : kept;
+  if (!x || !p.onboarded || !p.firstday?.done || !sessionFor(seed, s, m)) return undefined;
   const day = (ms: number) => localDay(ms, zoneOf(s, m.id));
-  return { at: x.at, ...sessionOf(x, did, { asked: p.linkedinRequestedAt, nowMs }), ...(x.done ? { done: x.done, ...(!x.noSite && day(Date.parse(x.done)) !== day(nowMs) ? { site: true as const } : {}) } : {}) };
+  const did = { ...started, note: (s.pipeline?.[m.id]?.entries ?? []).some((e) => !!e.dates?.sent || !!e.introId) };
+  const at = sessionOf(x, did, { asked: p.linkedinRequestedAt, nowMs });
+  const back = at.next ? null : backOf(at.stops, x, nowMs, day);
+  return { at: x.at, ...at, ...(back ? { back } : {}), ...(home4 ? { rest: restOf(at.stops, x, nowMs, day) } : {}), ...(x.done ? { done: x.done, ...(!x.noSite && day(Date.parse(x.done)) !== day(nowMs) ? { site: true as const } : {}) } : {}) };
 }
+/** The stops the new Home also asks for on its other cards (lib/visitors/asks.ts). */
+const STOP_ASK: Partial<Record<Stop, Offer>> = { people: "network", alerts: "slack", invite: "invite" };
 /** A test member the owner made (Admin, Test members). */
 export const isOwnersTest = (seed: Seed, s: State, m: Member): boolean => ownersOwn(seed, s, m).ownersTest;
 /** The new Home (RN_HOME3) is on for this member, the same way. It is the new design's own. */
 export const home3For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home3Env() && home3On(ownersOwn(seed, s, m));
+/** The Home the owner approved after it (RN_HOME4, lib/home4.ts), the same way. */
+export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!home4Env() && home4On(ownersOwn(seed, s, m));
+/** How Pipeline and Money begin (RN_PIPE_START, lib/pipeStart.ts), the same way. */
+export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
+/** Whether this member has the look their start pages are drawn on: RN_BI, for everyone or for the owner alone. */
+const biFor = (m: Member | null): boolean => !!m && (isOwner(m) ? asOwner(m.id, biOn) : biOn());
+/** Whether they ever saved anything in Money: its start page is behind them. Only that, never what. */
+export const usedMoney = (s: State, memberId: string): boolean => !!s.money?.[memberId];
+/** Either of them: both ask for the path's steps one at a time and keep what the member put away. */
+const newHomeFor = (seed: Seed, s: State, m: Member | null): boolean => home3For(seed, s, m) || home4For(seed, s, m);
 
 /** Every company they could help, past hire or not (RN_NEED, lib/need.ts), the same way. */
 export const needFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!needEnv() && needOn(ownersOwn(seed, s, m));
@@ -7323,7 +7348,7 @@ function sitesAndNames(seed: Seed, s: State): SiteNames {
 
 /**
  * Companies a member named in Money that Merlin does not have: each is added with its name and website, by the rules Add goes by
- * (never a placeholder, a fractional firm or a line that names no company). Whose clients they are stays in their own Money, so
+ * (never a placeholder, a fractional firm, a person or a line that names no company: lib/clientNames.ts). Whose clients they are stays in their own Money, so
  * a record here has no author, the day and no time, and nothing is earned or logged. One on file under that name with no website
  * takes the one that was typed; whatever else is on file stands. At most as many as this member may still add today, `more` of
  * those counted in their Money. `n`: how many changed. `made`: beside each of the list, the id of the company this call added for
@@ -7341,15 +7366,18 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
   let n = 0;
   for (const [i, raw] of list.entries()) {
     if (left <= 0) break;
-    const name = withoutLinkNote(tidy(raw.name, COMPANY_NAME_MAX));
-    const key = keyOfCompany(name);
-    const site = raw.site ? (cleanValue(fieldDef("company", "website")!, raw.site).value ?? null) : null;
+    let name = withoutLinkNote(tidy(raw.name, COMPANY_NAME_MAX));
+    let key = keyOfCompany(name);
+    const site = raw.site ? theirSite(name, cleanValue(fieldDef("company", "website")!, raw.site).value) : null;
     const host = siteKey(site);
-    if (!key || (host && (on.site.has(host) || hosts.has(host)))) continue;
+    if (host && (on.site.has(host) || hosts.has(host))) continue;
+    // "Client 1", "https://" or a person's name is no company's: with a website it goes by that one's name, without one it stays theirs.
+    if (!key || !on.name.has(key)) (name = sharedName(name, site) ?? ""), (key = keyOfCompany(name));
+    if (!key) continue;
     let id = on.name.get(key);
     if (id) {
       const c = g.companies.get(id);
-      if (!host || !c || valueOf(c, s, "website")) continue;
+      if (!site || !c || valueOf(c, s, "website")) continue;
     } else {
       if (name.length < 2 || names.has(key) || placeholderName(name) || companyFirm(name) || scrapKind(name, site) || standInPhrase(name)) continue;
       // Not newId: the time is in that one.
@@ -7358,7 +7386,9 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
       names.add(key);
       made[i] = id;
     }
-    if (host) (s.values[fkey(id, "website")] = { value: site!, by: UNNAMED_MEMBER, at, status: "live" }), hosts.add(host);
+    // LinkedIn's own website is a host many share, so it is kept and matches nobody else.
+    if (site) s.values[fkey(id, "website")] = { value: site, by: UNNAMED_MEMBER, at, status: "live" };
+    if (host) hosts.add(host);
     n++;
     left--;
   }
@@ -7370,10 +7400,11 @@ function nameCompanies(seed: Seed, s: State, memberId: string, list: readonly { 
  * another company on file has that name or that website.
  */
 function nameToAdd(seed: Seed, s: State, raw: string, rawSite: string | undefined, id: string): { name: string; site: string | null } | null {
-  const name = withoutLinkNote(tidy(raw, COMPANY_NAME_MAX));
-  const key = keyOfCompany(name);
-  const site = rawSite ? (cleanValue(fieldDef("company", "website")!, rawSite).value ?? null) : null;
+  const typed = withoutLinkNote(tidy(raw, COMPANY_NAME_MAX));
+  const site = rawSite ? theirSite(typed, cleanValue(fieldDef("company", "website")!, rawSite).value) : null;
   const host = siteKey(site);
+  const name = sharedName(typed, site) ?? "";
+  const key = keyOfCompany(name);
   if (!key || name.length < 2 || placeholderName(name) || companyFirm(name) || scrapKind(name, site) || standInPhrase(name)) return null;
   const on = sitesAndNames(seed, s);
   const other = (x: string | null | undefined) => !!x && x !== id;
@@ -11062,7 +11093,7 @@ async function fullView(
       ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)),
       ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)),
       ...planCounts(s, g, idx, me.id, nowMs),
-      started: startedOf(s, me.id, me.email),
+      started: startedOf(s, me.id, me.email, home4For(seed, s, me)),
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
       ...podsMe(s, me.id),
       steps: stepsFor(s, me.id, nowMs, stepsOn()),
@@ -11187,8 +11218,8 @@ async function fullView(
       setupLater: !!prof.setupLater,
       // The shorter set-up (RN_SETUP3, lib/setup3.ts): theirs to do, or finished by it. Left out while it is off.
       ...((x) => (x ? { setup3: x } : {}))(setup3Of(setup3For(seed, s, me), prof)),
-      // The first day (RN_FIRSTDAY, lib/firstday.ts). Left out while it is off, and from their second day on.
-      ...((x) => (x ? { firstday: x } : {}))(firstdayOf(firstdayFor(seed, s, me), prof, nowMs, (ms) => localDay(ms, zoneOf(s, me.id)))),
+      // The first day (RN_FIRSTDAY, lib/firstday.ts). Left out while it is off, and from their second day on (the new Home: once its first card is used or put away).
+      ...((x) => (x ? { firstday: x } : {}))(firstdayOf(firstdayFor(seed, s, me), prof, nowMs, (ms) => localDay(ms, zoneOf(s, me.id)), home4For(seed, s, me))),
       // The guided first session (RN_SESSION, lib/session.ts). Left out while it is off, and for everyone who never had it.
       ...((x) => (x ? { session: x } : {}))(prof.session ? sessionMeOf(seed, s, me, startedOf(s, me.id, me.email), nowMs) : undefined),
       // Their own writing voice (lib/voice.ts), when they saved one.
@@ -11218,8 +11249,10 @@ async function fullView(
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(home3For(seed, s, me) ? { home3: true as const } : {}),
-      ...(lookHomeOn() || home3For(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
-      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
+      ...(home4For(seed, s, me) ? { home4: true as const } : {}),
+      ...(pipeStartFor(seed, s, me) && biFor(me) ? { pipeStart: true as const } : {}),
+      ...(lookHomeOn() || newHomeFor(seed, s, me) ? { asks: asksOf({ ...awayOf(prof, nowMs, home4For(seed, s, me)), ...namesAway(s, me.id) }, nowMs, zoneOf(s, me.id)) } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: firstDayIn(s, me.id, nowMs) || !!prof.lookOffers?.site || !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -13914,7 +13947,8 @@ export async function perform(
           if ([...stripInvisible(String(typedName ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
           const name = pickedCo ? tidy(typedName, COMPANY_NAME_MAX) : withoutLinkNote(tidy(typedName, COMPANY_NAME_MAX));
           if (name.length < 2) throw new ActionError("What's the company called?");
-          if (!keyOfCompany(name)) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
+          // In Add a deal, "123" is told what a person's name is told: their website says who they are.
+          if (!keyOfCompany(name) && !a.deal) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
           if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's Merlin's placeholder for a company you haven't unlocked. Type the real name.");
           // Validate everything up front so a bad field never leaves a half-made record.
           const pick = (entity: Entity, raw: Record<string, string> | undefined) =>
@@ -13926,7 +13960,9 @@ export async function perform(
                 if (error) throw new ActionError(`${f.label}. ${error}`);
                 return [k, value!] as const;
               });
-          const site = a.website && String(a.website).trim() ? pick("company", { website: a.website })[0][1] : null;
+          const siteTyped = a.website && String(a.website).trim() ? pick("company", { website: a.website })[0][1] : null;
+          // gmail.com or linkedin.com alone is nobody's website: the company goes in without it.
+          const site = theirSite(name, siteTyped);
           const coFields = pick("company", a.companyFields).filter(([k]) => k !== "website");
           // The seat holder goes in first: the seat's other facts are theirs to add (see setValue).
           const engFields = pick("engagement", a.engagementFields).sort(([x], [y]) => Number(y === "operator") - Number(x === "operator"));
@@ -13945,7 +13981,7 @@ export async function perform(
           let company: Node | undefined =
             pickedCo ||
             (siteHost && [...g.companies.values()].find((c) => siteKept(live(c, s, "website")) === siteHost)) ||
-            [...g.companies.values()].find((c) => nameKept(c.name) === nameKey);
+            (nameKey ? [...g.companies.values()].find((c) => nameKept(c.name) === nameKey) : undefined);
           // A fractional firm, agency or marketplace is not a client (lib/firms.ts). One kept for an admin's review (a member holds a seat there) still takes facts.
           if (companyFirm(company ? g.companies.get(company.id)?.name ?? name : name) && !(company && firmsInReview(seed, s).has(company.id))) throw new ActionError(FIRM_REFUSED);
           // "Acme", "Test", "Your client": the name of no real company, whether it is new or one kept for an admin's review.
@@ -13963,10 +13999,13 @@ export async function perform(
           const revealed = company && !blindPick ? revealFor(s, me.id, [company.id], lockedFor, nowMs) : 0;
           const isNew = !company;
           if (!company) {
-            const id = newId("c", name);
-            s.companies.push({ id, name, by: me.id, at: now });
-            company = { id, seedFields: { name } };
-            g.companies.set(id, { ...company, name });
+            // A deal's company by the rules of a client typed in Money: never a person's name, a number or half a web address.
+            const as = a.deal ? sharedName(name, site) : name;
+            if (!as || !keyOfCompany(as)) throw new ActionError(siteSay(siteTyped));
+            const id = newId("c", as);
+            s.companies.push({ id, name: as, by: me.id, at: now });
+            company = { id, seedFields: { name: as } };
+            g.companies.set(id, { ...company, name: as });
           }
           const companyName = g.companies.get(company.id)!.name;
           // The member's own seat at a company that wasn't on file (new here, or one whose own first seat still
@@ -14306,7 +14345,7 @@ export async function perform(
           const role = String(a.role ?? "");
           if (!memberRoles(fn).includes(role)) throw new ActionError(`Pick their title: ${memberRoles(fn).join(", ")}.`);
           const site = s.leaders?.[c.id]?.functions[fn];
-          if (site?.kind === "full-time") return { message: `Their website already shows a full-time ${fn} leader. Nothing to add.` };
+          if (site?.kind === "full-time") return { message: `Their website already shows a full-time ${fnWord(fn)} leader. Nothing to add.` };
           const byCo = ((s.leaderReports ??= {})[c.id] ??= {});
           const list = (byCo[fn] ??= []);
           const had = list.find((r) => r.by === me.id);
@@ -14452,19 +14491,25 @@ export async function perform(
             else delete p.looking;
           }
           p.onboarded = true;
+          // The first day begins as set-up ends, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
+          const firstDayBegins = (before: boolean) => {
+            if (before || p.firstday) return;
+            if (sessionFor(seed, s, me)) p.session = { at: now };
+            if (firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
+          };
           // Not now (setupLater true): the app opens, the answers so far stay as the draft for Finish set-up.
           // Finished (false), or a member who never put it off: the draft goes.
           if (a.setupLater === true) {
             // Only from set-up itself: a member who finished it never gets it back by this.
             if (onboarding) p.setupLater = now;
+            // The questions wait, the unlock step doesn't (owner, Dec 31, 2026): the trial starts after it, as for everyone.
+            if (onboarding && a.firstday === true) firstDayBegins(wasSetUp);
           } else if (a.setupLater === false || !p.setupLater) {
             delete p.setupLater;
             delete p.draft;
             if (s.setupDrafts) delete s.setupDrafts[me.id];
             if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 ??= now;
-            // The first day begins as set-up ends, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
-            if (a.firstday === true && !wasSetUp && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
-            if (a.firstday === true && !wasSetUp && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
+            if (a.firstday === true) firstDayBegins(wasSetUp);
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
@@ -14480,6 +14525,26 @@ export async function perform(
           // The step is over (or there was nothing to do in it): the trial starts, and Home opens. Said twice, it changes nothing.
           const f = s.profiles[me.id]?.firstday;
           if (!f) return { message: "" };
+          // The new Home's first card: used, put away ("Not now": the guided session doesn't ask for that note either), and its Undo.
+          if (a.op === "used" || a.op === "away" || a.op === "back") {
+            const x = s.profiles[me.id].session;
+            // The card's company, from the page: a card without a note keeps none here. Put away for good, as on every other company card.
+            const co = "id" in a && a.id ? g.companies.get(fromPub.get(String(a.id)) ?? "")?.id : undefined;
+            if (co && (a.op === "back" ? s.moves?.[me.id]?.snoozed[co] : a.op === "away" && home4For(seed, s, me))) logMove(((s.moves ??= {})[me.id] ??= emptyMoveLog()), co, a.op === "back" ? "undo" : "snooze", nowMs, true);
+            if (a.op === "back") {
+              delete f.used;
+              if (x?.never) x.never = x.never.filter((k) => k !== "note");
+            } else if (home4For(seed, s, me)) {
+              f.used ??= now;
+              if (a.op === "away") {
+                delete f.to;
+                if (x) x.never = [...new Set([...(x.never ?? []), "note" as const])];
+              }
+            }
+            return { message: "" };
+          }
+          // The first Home opened its companies on the server (lib/firstdayPage.ts keep): their records go to the page's own table.
+          if (a.op === "seen") return { message: "", ids: [...new Set([...(f.company ? [f.company] : []), ...(f.picks ?? [])])].map(pubId) };
           f.done ??= now;
           startTrialIn(s, me.id, nowMs);
           return { message: "" };
@@ -14488,11 +14553,25 @@ export async function perform(
           // The guided first session's own marks (lib/session.ts): what was put off, the last page reached, the website put away.
           const x = s.profiles[me.id]?.session;
           if (!x || !sessionFor(seed, s, me)) return { message: "" };
-          if (a.op === "later" && isStop(a.stop)) x.later = [...new Set([...(x.later ?? []), a.stop])];
-          else if (a.op === "back" && isStop(a.stop)) x.later = (x.later ?? []).filter((k) => k !== a.stop);
+          if (a.op === "later" && isStop(a.stop)) {
+            x.later = [...new Set([...(x.later ?? []), a.stop])];
+            x.laterAt = { ...x.laterAt, [a.stop]: now };
+          } else if (a.op === "never" && isStop(a.stop)) {
+            x.never = [...new Set([...(x.never ?? []), a.stop])];
+            // The new Home asks for the same thing from its other cards: put away on one, it is put away on all.
+            const ask = STOP_ASK[a.stop];
+            if (ask && home4For(seed, s, me)) s.profiles[me.id].lookOffers = { [ask]: now, ...s.profiles[me.id].lookOffers };
+          } else if (a.op === "back" && isStop(a.stop)) {
+            x.later = (x.later ?? []).filter((k) => k !== a.stop);
+            if (x.never) x.never = x.never.filter((k) => k !== a.stop);
+          } else if (a.op === "copied") x.copied = true;
           else if (a.op === "noNote") x.noNote = true;
           else if (a.op === "done") x.done ??= now;
-          else if (a.op === "noSite") x.noSite = true;
+          else if (a.op === "noSite") {
+            x.noSite = true;
+            // The new Home asks for the website from two cards: put away on one, it is put away on both.
+            if (home4For(seed, s, me)) s.profiles[me.id].lookOffers = { site: now, ...s.profiles[me.id].lookOffers };
+          }
           return { message: "" };
         }
         case "onboardDraft": {
@@ -15773,19 +15852,21 @@ export async function perform(
           // Home's card for Who's looking: Not now, and its Undo.
           if (typeof a.lookLater === "boolean") {
             const p = (s.profiles[me.id] ??= {});
-            if (a.lookLater) p.lookLater = now;
-            else delete p.lookLater;
-            return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+            // Not now is for good. One said before (lookLater) keeps the 30 days it was promised.
+            const { site: _was, ...rest } = p.lookOffers ?? {};
+            p.lookOffers = a.lookLater ? { ...rest, site: now } : rest;
+            if (!a.lookLater) delete p.lookLater;
+            return { message: a.lookLater ? "Removed from Home." : "It's back." };
           }
-          if ((lookHomeOn() || home3For(seed, s, me)) && a.lookOffer && isOffer(a.lookOffer.id)) {
+          if ((lookHomeOn() || newHomeFor(seed, s, me)) && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
             const { id, on } = a.lookOffer;
             const { [id]: was, ...rest } = p.lookOffers ?? {};
             p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
             if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
-            return { message: on === true ? "That card is off Home." : "It's back." };
+            return { message: on === true ? "Removed from Home." : "It's back." };
           }
-          if ((lookHomeOn() || home3For(seed, s, me)) && typeof a.leadDone === "string") {
+          if ((lookHomeOn() || newHomeFor(seed, s, me)) && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);
             return { message: "Done." };
           }
@@ -15846,10 +15927,10 @@ export async function perform(
           const had = all[me.id];
           // Only a company in their own Crystal Ball has a move (never what the client says), or one already in their log (to take it back).
           const known = !!had && (!!had.done[co.id] || !!had.snoozed[co.id]);
-          // Not now on Companies (RN_NEED) is to any company its lists have, in Crystal Ball or not: it only leaves it out of theirs for a week.
+          // Not now on Companies (RN_NEED) is to any company its lists have, in Crystal Ball or not: it only leaves it out of theirs.
           if (!known && !(op === "snooze" && needFor(seed, s, me)) && !filledToday(s, me.id, co.id, nowMs) && !movesMod!.crystalIdsInWrite(seed, s, me, nowMs, warmedBall).has(co.id)) throw new ActionError(MOVE_NOT_IN);
           const log = (all[me.id] ??= emptyMoveLog());
-          logMove(log, co.id, op === "sent" ? "done" : op, nowMs);
+          logMove(log, co.id, op === "sent" ? "done" : op, nowMs, op === "snooze" && a.op === "snooze" && !!a.gone);
           const n = movesThisMonth(log, nowMs);
           const pl = ((s.pipeline ??= {})[me.id] ??= emptyPipeline());
           if (op === "sent" && a.op === "sent") {
@@ -15878,7 +15959,9 @@ export async function perform(
                 ? // The member says they made it (in Merlin or outside it): the words say it was marked, not that Merlin saw it done.
                   `Marked as done. ${n === 1 ? "That's your first move this month." : `That's ${n} moves this month.`}`
                 : op === "snooze"
-                  ? `Snoozed for ${SNOOZE_DAYS} days.`
+                  ? Date.parse(log.snoozed[co.id]) > nowMs + SNOOZE_DAYS * 86_400_000
+                    ? "Removed from Home."
+                    : `Snoozed for ${SNOOZE_DAYS} days.`
                   : "Back in your moves.",
           };
         }
@@ -15972,6 +16055,10 @@ export async function perform(
               pipeline: pipe.length,
               sent: pipe.filter((e) => !!e.dates?.sent).length,
             };
+            return { message: "" };
+          }
+          if (a.what === "mail") {
+            if (home4For(seed, s, me)) j.mail ??= now;
             return { message: "" };
           }
           if (a.what === "draft") {
@@ -16261,7 +16348,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked, contactsUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...podsMe(s, me.id), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email, home4For(seed, s, me)), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...podsMe(s, me.id), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)), by: () => doing }).catch((e) => {
@@ -18225,16 +18312,16 @@ function ownRate(s: State, memberId: string): { kind: "monthly" | "hourly"; amou
   }
   return null;
 }
-/** Home's Pro welcome shows for this long after Pro was first paid for (a member who was on Pro long before the card existed never gets it). */
-export const PRO_WELCOME_DAYS = 30;
+/** Home's Pro welcome is for members who first paid from this day on. One who paid earlier never had it, or saw it leave after its 30 days. */
+export const PRO_WELCOME_FROM = "2026-12-01";
 /**
  * Home's one-time Pro welcome is due: the member is on paid Pro (bought now, or bought in the trial
- * and waiting for its first charge), it started in the last PRO_WELCOME_DAYS, and they haven't
- * closed the card (PlanRecord.notices.proWelcomeSeen).
+ * and waiting for its first charge), and they haven't closed it: time alone never takes it away
+ * (owner, Dec 31, 2026) (PlanRecord.notices.proWelcomeSeen).
  */
-const proWelcomeDue = (rec: PlanRecord | undefined, name: PlanView["name"], nowMs: number): boolean => {
+const proWelcomeDue = (rec: PlanRecord | undefined, name: PlanView["name"]): boolean => {
   if (name !== "pro" || !rec || rec.notices?.proWelcomeSeen) return false;
-  if (rec.paidSince) return nowMs - Date.parse(rec.paidSince) < PRO_WELCOME_DAYS * DAY_MS;
+  if (rec.paidSince) return rec.paidSince >= PRO_WELCOME_FROM;
   return !!rec.proStartsAt;
 };
 /** Home's one-time trial card shows for this long after the trial started (a member mid-trial when the card came gets none). */
@@ -18333,7 +18420,7 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     ...(free && rec?.trialStartedAt && !rec.paidSince && !rec.notices?.trialEndedSeen ? { trialEnded: true } : {}), // [ux ws1] Today's one-time trial-ended card
     // The trial ended into Free: the lane Home's journey card follows (lib/afterTrial.ts), with the trial's own counts.
     ...((lane) => (lane ? { afterTrial: { lane, numbers: trialNumbers(s, memberId) } } : {}))(free ? afterTrialLane(s, memberId, nowMs) : null),
-    ...(proWelcomeDue(rec, name, nowMs) ? { proWelcome: true } : {}),
+    ...(proWelcomeDue(rec, name) ? { proWelcome: true } : {}),
     ...(trialCardDue(rec, name, nowMs) ? { trialStarted: true } : {}),
     // New proposals left (15 a month on Close, 3 in the trial, then packs): Plan and billing, Credits and the proposals page.
     ...(canClose(rec, nowMs) ? { ai: aiMeter(s, memberId, nowMs) } : {}),

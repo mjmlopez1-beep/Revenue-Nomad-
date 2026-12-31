@@ -234,7 +234,7 @@ async function main() {
   const e = note({ ...base, warm: recentT });
   check("met 10 days ago: never 'a while'", e.d.body.includes("Hope you've been well since we last met.") && !/a while/.test(e.d.body), e.d.body);
   const intro = note({ ...base, last: day(-120), warm: full }, { intro: true });
-  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last spoke") && /introducing me to whoever leads sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction at Copperleaf Analytics?", intro.d.body);
+  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last spoke") && /introducing me to whoever leads sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction to Copperleaf Analytics?", intro.d.body);
   const short = draftNote(a.f, { ...NEUTRAL_VOICE, length: "short" });
   check("a short voice keeps the opening, the reason and the ask", short.body.includes("It's been a while since") && /I'm a fractional VP Sales, in case you need someone to lead sales\./.test(short.body) && /Do you have 20 minutes this week\?/.test(short.body), short.body);
   const gated = note({ ...base, last: day(-120), warm: full }, { bare: true });
@@ -242,7 +242,7 @@ async function main() {
   // The tie from the server's entry, as the page builds it (tieOf).
   const tj = W.tieOf(jordan ?? {});
   check("the page's tie from the server's entry: connected, first, last and then", tj.connected === connectedJordan && tj.first?.date === day(-240) && tj.last?.how === "email" && tj.then?.me === "Larkfield Robotics" && tj.record, tj);
-  check("the page passes it into the shared note (PersonCard personNote -> lib/moves personNoteMove -> lib/moveNote noteFacts)", /warm: tieOf\(k\)/.test(src("app/post/ui3/PersonCard.tsx")) && /warmFactsOf\(m, base\.saw\)/.test(src("lib/moveNote.ts")) && /\.\.\.\(k\.warm \? \{ warm: k\.warm \} : \{\}\)/.test(src("lib/moves.ts")));
+  check("the page passes it into the shared note (PersonCard personNote -> lib/moves personNoteMove -> lib/moveNote noteFacts)", /warm: tieOf\(k\)/.test(src("app/post/ui3/personNote.ts")) && /warmFactsOf\(m, base\.saw\)/.test(src("lib/moveNote.ts")) && /\.\.\.\(k\.warm \? \{ warm: k\.warm \} : \{\}\)/.test(src("lib/moves.ts")));
   check("Home's moves and the connector share it: a known person's last touch makes the note warm", (() => {
     const n = personNoteMove({ company: { id: "c1", name: "Copperleaf Analytics" }, known: { ...base, last: day(-200), warmth: "Fading" }, record: null, email: null, role: null, story });
     const f = noteFacts(n!.m, n!.row, me as never, "", NOW)!;

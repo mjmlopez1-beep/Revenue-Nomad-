@@ -10,8 +10,8 @@ import { forgetPlaces } from "../../ui/place";
 import { useCallback, useEffect, useState } from "react";
 import { useKept } from "../../ui/kept";
 import { Brand } from "../../ui/shared";
-import { clearTheWay } from "../../ui/instant";
-import { sayLeaving, saySignedOut, sending } from "../../ui/whoseTab";
+import { clearTheWay, stayHere } from "../../ui/instant";
+import { sayLeaving, saySignedOut, sending, sinceThen } from "../../ui/whoseTab";
 import { keepConnect } from "./connectReturn";
 import "./consent.css";
 
@@ -133,6 +133,7 @@ export default function Consent() {
       return;
     }
     code.set("");
+    sinceThen();
     await load(req);
   };
 
@@ -154,7 +155,12 @@ export default function Consent() {
     // Merlin may be open in another tab with a switch on its way: saved first.
     const way = await clearTheWay({ slow: () => {}, again: "Sign out again to leave without it.", gone: () => (void postJson("/api/table", { signOut: true }, true), sayLeaving()) });
     if (!way.ok) return setErr(way.line);
-    if ((await sending(() => postJson("/api/table", { signOut: true }, true))).ok) saySignedOut(), forgetPlaces();
+    setErr(null);
+    const { ok, data } = await sending(() => postJson("/api/table", { signOut: true }, true));
+    // Still signed in: said, never a tap that did nothing.
+    if (!ok) return stayHere(), setErr((data.error as string) || "That didn't go through. Try again.");
+    saySignedOut();
+    forgetPlaces();
     if (req) await load(req);
   };
 

@@ -514,7 +514,7 @@ const React = await import("react");
   const el = React.createElement as (...a: unknown[]) => never;
   const noop = () => {};
   const draw = (x: unknown) => renderToStaticMarkup(el(AppCtxProvider, { value: { me: { id: "m", name: "Mira Okafor" }, byId: new Map(), infos: [], openCompany: noop, openProfile: noop, openPage: noop } }, el(UiCtx.Provider, { value: { openAdd: noop } }, x)));
-  const text = (html: string) => html.replace(/<\/(b|small|span|i|p|h1|h2|li|button)>/g, "|").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").split("|").map((x) => x.trim()).filter((x) => x && !/^[A-Z]{2}$/.test(x)); // not a logo's letters
+  const text = (html: string) => html.replace(/<\/(b|small|span|i|p|h1|h2|li|button)>/g, "|").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").split("|").map((x) => x.trim()).filter((x) => x && !/^[A-Z]$/.test(x)); // not a logo's letter
   const rec = (o: { why?: string; way?: object } = {}) => ({ id: "co_1", name: "Copperleaf Logistics", reason: o.why ? { line: o.why, signal: "Hiring" } : null, status: { key: "none" }, nextStep: { label: "" }, wayIn: o.way ?? null }) as never;
   const connected = { ...(way("write", "Omar Haddad", "decides", "Omar Haddad decides there.", true) as unknown as { wayIn: object }).wayIn, button: "Write to Omar" };
   const sub = { ...connected, nodes: [{ label: "You", sub: null, role: "you" }, { label: "Omar Haddad", sub: "CEO \u00b7 hired their fractional RevOps lead", role: "decides" }] };
@@ -533,7 +533,7 @@ const React = await import("react");
   check("the company's name is said once on its page", page.filter((x) => /Copperleaf Logistics/.test(x)).length === 1, page);
   check("a note that starts there says not to mention the visit, and no other note does", text(draw(el(N.FromVisit.Provider, { value: true }, el(N.DontMention)))).join() === "Merlin can't tell who visited, so don't mention the visit." && draw(el(N.DontMention)) === "" && ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/ui3/Warm.tsx"].every((f) => src(f).includes("<DontMention />")));
   const clientPage = text(oneOf(r({ client: "now" }), rec({ why: hiring, way: sub })));
-  check("a member's own client is marked, with nobody to write to and nothing to add", cardOf(r({ client: "now" })).includes("Your client") && cardOf(r({ client: "past" })).includes("Past client") && clientPage.includes("Your client") && clientPage.includes("Open the company") && !clientPage.some((x) => /Omar|Add to targets|Who decides/.test(x)), clientPage);
+  check("a member's own client is marked, with nobody to write to and nothing to add", cardOf(r({ client: "now" })).includes("Your client") && cardOf(r({ client: "past" })).includes("Past client") && clientPage.includes("Your client") && clientPage.includes("Open the company") && !clientPage.some((x) => /Omar|Add to pipeline|Who decides/.test(x)), clientPage);
   const earlier = r({ ...own[2] });
   check("an earlier company says when it last looked, and is in a group of its own", cardOf(earlier, rec({ why: hiring })).join() === `Copperleaf Logistics,Last looked ${W.dayWord(back(20), T0)},Hiring a Fractional CFO` && JSON.stringify(L.groupsOf([r(), earlier, r({ client: "now" })] as never).map((g) => [g.name, g.rows.length])) === JSON.stringify([[null, 1], ["Earlier", 1], ["Companies you've worked with", 1]]) && L.groupsOf([]).length === 0, cardOf(earlier, rec({ why: hiring })));
   const lockedPage = text(oneOf(r({ locked: true, name: null, website: null })));
@@ -577,7 +577,7 @@ const React = await import("react");
     "the page keeps its place: a company just added stays open, Back returns to where the list was, and Wrong company? closes only its own",
     /onClick=\{\(\) => \(hold\(\), ui\.openAdd\(/.test(lk) && /hold=\{\(\) => setSel\(row\.r\.key\)\}/.test(lk) && /window\.scrollTo\(0, listAt\.current\)/.test(lk) && /setSel\(\(x\) => \(isAt\(row\.r, x\) \? null : x\)\)/.test(lk),
   );
-  check("Added to your targets stays under the note, and Choose alerts opens at its row, which is there", /behind: true \}\)\)\}/.test(lk) && /behind: go\.behind/.test(src("app/post/ui3/data.ts")) && /ALERT_ROW = "notif-looking"/.test(lk) && /id=\{`notif-\$\{r\.id\}`\} tabIndex=\{-1\}/.test(src("app/post/settings/SettingsPage.tsx")) && /openSettings\(c\.openPage, "notif", null, ALERT_ROW\)/.test(lk));
+  check("Added to your pipeline stays under the note, and Choose alerts opens at its row, which is there", /behind: true \}\)\)\}/.test(lk) && /behind: go\.behind/.test(src("app/post/ui3/data.ts")) && /ALERT_ROW = "notif-looking"/.test(lk) && /id=\{`notif-\$\{r\.id\}`\} tabIndex=\{-1\}/.test(src("app/post/settings/SettingsPage.tsx")) && /openSettings\(c\.openPage, "notif", null, ALERT_ROW\)/.test(lk));
   check("a place says no company could be named only once a company looked or it has been on for a week", /p\.status === "working" && p\.settled\) \? countWords\(0\) : "See which companies look at you\."/.test(lk));
   // A company the plan doesn't name.
   const PLAN = (name: "free" | "pro" | "ultra", used = 0) => ({ name, used, most: C.NAMES_MONTH_MAX[name] });

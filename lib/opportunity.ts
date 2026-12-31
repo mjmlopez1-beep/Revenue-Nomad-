@@ -517,7 +517,7 @@ export function nextOf(x: Pick<OppIn, "way" | "name" | "c">): OppNext {
       if (w.now || w.undated) return { kind: "holder", head: w.now ? `${w.name} works at ${who} now.` : `${w.name} held a seat at ${who}.`, line: w.history ?? null, label: peerAct(f, w.touched) };
       if (w.hello) return { kind: "holder", head: `You're connected with ${w.name} on LinkedIn.`, line: w.history ?? null, label: peerAct(f, false) };
       if (w.target && nameKey(w.target) === nameKey(w.name)) return { kind: "follow", head: `${w.name} decides at ${who}.`, line: w.history ?? null, label: `Follow up with ${f}` };
-      return { kind: "intro", head: w.knows ? `${w.name} can introduce you at ${who}.` : `${w.name} may know who to talk to at ${who}.`, line: w.history ?? null, label: `Ask ${f}` };
+      return { kind: "intro", head: w.knows ? `${w.name} can introduce you to ${who}.` : `${w.name} may know who to talk to at ${who}.`, line: w.history ?? null, label: `Ask ${f}` };
     }
     case "holder":
       if (w.name && (w.now || w.undated)) return { kind: "holder", head: w.now ? `${w.name} holds a seat at ${who} now.` : `${w.name} held a seat at ${who}.`, line: w.connected ? `${first(w.name)} is on Merlin now.` : null, label: peerAct(first(w.name), w.touched) };

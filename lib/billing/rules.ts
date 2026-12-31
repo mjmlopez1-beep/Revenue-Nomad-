@@ -402,9 +402,10 @@ export function pauseDates(rec: PlanRecord | undefined, nowMs: number): { from: 
  * months and the trial get none. The ledger keeps the ref, so it is paid once.
  */
 export function dueGrantRef(rec: PlanRecord | undefined, nowMs: number): string | null {
-  // A renewal on its way brings its credits when it is paid.
-  if (!rec?.invoiceId || !rec.periodStart || planOf(rec, nowMs) !== "pro" || renewalHold(rec, nowMs)) return null;
+  // Past the last day paid for, credits come with the payment: not while a renewal is on its way, nor while one that failed is tried again.
+  if (!rec?.invoiceId || !rec.periodStart || planOf(rec, nowMs) !== "pro" || !(nowMs < ms(rec.proUntil))) return null;
   const k = rec.interval === "year" ? Math.min(11, monthsBetween(rec.periodStart, nowMs)) : 0;
+  if (k === 0 && rec.creditsFrom) return null;
   return `plan.${rec.invoiceId}.${k}`;
 }
 
@@ -464,6 +465,34 @@ function invoicePeriod(inv: Record<string, unknown>): { start: string | null; en
     // Stripe's API from 2025-03-31 (basil) moved the line's price to pricing.price_details.price (a bare id) and dropped price and plan.
     price: str(obj(line.price).id) ?? str(obj(line.plan).id) ?? str(obj(obj(line.pricing).price_details).price),
   };
+}
+interface Change { interval: "month" | "year"; start: string; end: string; cents: number }
+/**
+ * A plan changed between monthly and yearly on Stripe's own page (Card and invoices): Stripe starts the new period at once, on a
+ * "subscription_update" invoice with the unused days taken off (down to monthly it is $0, and what is left of the year pays the months
+ * after it). The new period's line, or null. A move between Pro and Ultra has such a line too, but it ends the day the plan already
+ * runs to. `was`: the interval last paid for. A change older than the period the member is in is late news, and changes nothing.
+ */
+function changeOf(inv: Record<string, unknown>, rec: PlanRecord, was: "month" | "year" | undefined): Change | null {
+  if (inv.billing_reason !== "subscription_update") return null;
+  for (const l of (obj(inv.lines).data as unknown[] | undefined) ?? []) {
+    const p = obj(obj(l).period);
+    const [start, end, cents] = [num(p.start), num(p.end), num(obj(l).amount)];
+    if (!start || !end || !cents || cents <= 0 || start * 1000 < (ms(rec.periodStart) || 0)) continue;
+    const days = ((end - start) * 1000) / DAY;
+    const until = ms(rec.proUntil) || 0;
+    const out = (interval: "month" | "year"): Change => ({ interval, start: isoOf(start * 1000), end: isoOf(end * 1000), cents });
+    if (days > 300 && end * 1000 > until + DAY) return out("year");
+    // (An Ultra move in a year's last month has a line of a month too, to the day the year ends.)
+    if (was === "year" && days > 27 && days < 40 && (rec.interval === "month" || Math.abs(end * 1000 - until) > DAY)) return out("month");
+  }
+  return null;
+}
+/** The day the member's last month of credits began: a yearly plan has one each month. */
+function creditsSince(rec: PlanRecord, was: "month" | "year" | undefined, atMs: number): string | null {
+  if (!rec.invoiceId || !rec.periodStart) return null;
+  const k = was === "year" ? Math.min(11, monthsBetween(rec.periodStart, atMs)) : 0;
+  return k ? addMonths(rec.periodStart, k) : rec.creditsFrom ?? rec.periodStart;
 }
 /** Stripe's reasons for an invoice that pays for a new period (its first, or a renewal). */
 export const PERIOD_REASONS = ["subscription_create", "subscription_cycle"] as const;
@@ -600,7 +629,12 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (!id) return done(none("unknown member"));
       if (!sub) return done(none("ignored"));
       const rec = recOf(id);
-      const period = invoicePeriod(o);
+      const was = rec.paidInterval ?? rec.interval;
+      // (A subscription Stripe already deleted changes nothing any more.)
+      const change = rec.endedSubs?.includes(sub) ? null : changeOf(o, rec, was);
+      const period = change ? { ...invoicePeriod(o), ...change } : invoicePeriod(o);
+      // Credits already due before a change are the member's, whatever comes after it.
+      const dueBefore = change ? dueGrantRef({ ...rec, interval: was }, ctx.nowMs) : null;
       const prevStart = rec.periodStart;
       const prevInvoice = rec.invoiceId;
       // A late invoice for a subscription Stripe already deleted counts for what it paid, and never brings the subscription back.
@@ -617,12 +651,16 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       // Only a period's first invoice pays for a period: the month's credits, the period's start and
       // the plan's price come from it. A proration (a move between Pro and Close, billing_reason
       // subscription_update) is money in and nothing more.
-      if (!startsPeriod(o, rec, period)) {
+      // And a month that lands after the member changed to yearly: the year already covers it.
+      // A new subscription's first invoice is never one of those: a member can buy monthly once a yearly plan has ended.
+      const inYear = o.billing_reason !== "subscription_create" && rec.interval === "year" && !!prevInvoice && !!period.start && !!period.end && ms(period.end) < ms(rec.proUntil) && ms(period.end) - ms(period.start) < 40 * DAY;
+      if (!change && (inYear || !startsPeriod(o, rec, period))) {
         if (cents > 0) pay(b, { memberId: id, at: now, cents, kind: rec.interval === "year" ? "year" : "month", ref: str(o.id) ?? ev.id });
         return done({ handled: true, memberId: id, grants: [] });
       }
       if (period.interval) rec.interval = period.interval;
-      const paidTier = ctx.tierOf?.(period.price) ?? metaTier(invoiceMetas(o).find((m) => metaTier(m)));
+      // (Changed between monthly and yearly: the first line is the old period's, so the plan is the one the subscription's own event names.)
+      const paidTier = change ? null : ctx.tierOf?.(period.price) ?? metaTier(invoiceMetas(o).find((m) => metaTier(m)));
       if (paidTier) rec.tier = paidTier;
       // The $0 invoice Stripe makes when a subscription starts in its trial: it pays for nothing.
       // No credits, no money in, not the first paid month. Pro holds to the trial's end.
@@ -633,11 +671,19 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       }
       // Paid Pro has started: the trial's wait is over.
       delete rec.proStartsAt;
-      rec.proUntil = later(rec.proUntil, period.end ?? addMonths(now, rec.interval === "year" ? 12 : 1));
+      // A change between monthly and yearly less than a month after credits came brings none of its own: one payment, one month's credits.
+      const since = change ? creditsSince(rec, was, ms(change.start)) : null;
+      if (since && ms(change!.start) < ms(addMonths(since, 1))) rec.creditsFrom = since;
+      else delete rec.creditsFrom;
+      rec.paidInterval = rec.interval;
+      // Down to monthly, Pro runs to the end of that month: the rest of the year is money Stripe keeps for the months after it.
+      rec.proUntil = change ? change.end : later(rec.proUntil, period.end ?? addMonths(now, rec.interval === "year" ? 12 : 1));
       rec.paidSince ??= now;
       rec.invoiceId = str(o.id) ?? ev.id;
       rec.periodStart = period.start ?? now;
+      // What the plan costs. After a change, the new period's own price, not what was left to pay of it.
       if (cents > 0 || !rec.cents) rec.cents = cents || rec.cents;
+      if (change) rec.cents = change.cents;
       // A pause that has run its course is over once Pro is paid again.
       if (rec.pausedUntil && ms(rec.pausedUntil) <= ctx.nowMs) delete rec.pausedUntil, delete rec.pausedFrom;
       pay(b, { memberId: id, at: now, cents, kind: rec.interval === "year" ? "year" : "month", ref: rec.invoiceId });
@@ -648,7 +694,7 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       return done({
         handled: true,
         memberId: id,
-        grants: ref ? [{ memberId: id, delta: PRO_CREDITS, reason: "plan", ref }] : [],
+        grants: [...new Set([dueBefore, ref])].flatMap((x) => (x ? [{ memberId: id, delta: PRO_CREDITS, reason: "plan" as const, ref: x }] : [])),
         ...(renewal ? { receipt: { memberId: id, from: prevStart ?? rec.paidSince!, to: rec.periodStart } } : {}),
       });
     }
@@ -695,7 +741,11 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (typeof o.status === "string" && o.status) rec.subStatus = o.status;
       if (o.status === "active" || o.status === "trialing") delete rec.payFailedAt, delete rec.payFailedInvoice;
       const interval = subInterval(o);
-      if (interval) rec.interval = interval;
+      if (interval) {
+        // Its invoice says from when to when (changeOf), so no day moves here.
+        rec.paidInterval ??= rec.interval;
+        rec.interval = interval;
+      }
       // An upgrade to Close, or back to Pro, changes the subscription's price: its tier follows.
       const subTier = ctx.tierOf?.(subPrice(o)) ?? metaTier(o.metadata);
       if (subTier) rec.tier = subTier;

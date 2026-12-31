@@ -732,7 +732,7 @@ function IntroRow({ x }: { x: IntroRec }) {
           <CoMark i={x.company ? c.byId.get(x.company) ?? null : null} name={x.name ?? "?"} s={36} />
         </CoLink>
         <div style={{ minWidth: 0 }}>
-          <b style={{ fontSize: 16 }}>{x.side === "asked" ? `You asked ${x.who} for an intro at ${where}` : `${x.who} asked you for an intro at ${where}`}</b>
+          <b style={{ fontSize: 16 }}>{x.side === "asked" ? `You asked ${x.who} for an intro to ${where}` : `${x.who} asked you for an intro to ${where}`}</b>
           <div className="m-small">
             {x.status === "made" ? `Made ${day(x.madeAt ?? x.askedAt)}` : x.status === "declined" ? "Declined" : `Asked ${day(x.askedAt)}${x.repliedAt ? `. Wrote back ${day(x.repliedAt)}` : x.nudge ? `. Nudge them ${shortDay(x.nudge)}` : ""}`}
             {x.won ? " · Led to a win" : ""}

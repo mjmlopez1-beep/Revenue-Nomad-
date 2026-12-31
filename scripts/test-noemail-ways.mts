@@ -261,7 +261,7 @@ async function browserPass() {
       const status = clay === "on" ? { on: true, connected: true, ready: true, connectedAt: new Date().toISOString() } : { on: true, connected: false, ready: true };
       await p.route("**/api/integrations/clay/status*", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status, mine: {} }) }));
       await p.goto(`${base}/`, { waitUntil: "networkidle" }).catch(() => {});
-      // Changed (the daily loop, owner Dec 21, 2026): the pick is added to targets, and the target's button names Melissa.
+      // Changed (the daily loop, owner Dec 21, 2026): the pick is added to pipeline, and the target's button names Melissa.
       if (clay === "on") await p.locator("[data-pick-add]").first().click({ timeout: 30_000 }).catch(() => {});
       await p.waitForSelector("[data-target-go]", { timeout: 30_000 }).catch(() => {});
       const label = ((await p.locator("[data-target-go]").first().innerText().catch(() => "")) || "").trim();

@@ -27,7 +27,7 @@ export interface DayCo {
 }
 
 export type PickCan =
-  /** Add to targets. */
+  /** Add to pipeline. */
   | "add"
   /** Locked, named on the trial: opened with one of the day's opens, then added. */
   | "open-add"
@@ -70,6 +70,8 @@ export interface DayPick {
   can: PickCan;
   /** The deal it became (added, moved). */
   entry?: string;
+  /** Locked now that their trial ended, and it was open while the trial lasted: said without its name (RN_HOME4). */
+  was?: true;
   /** The best way in, for the new Home (RN_HOME3). Left out while the company is locked. */
   way?: DayWay;
 }
@@ -126,6 +128,16 @@ export interface DayTarget {
   later?: true;
 }
 
+/** The note the first card shows (lib/homeNote.ts, RN_HOME4): the one its button opens, never one that isn't written. */
+export interface DayNote {
+  /** The target it is for. */
+  entry: string;
+  to: string;
+  role: string | null;
+  subject: string;
+  body: string;
+}
+
 export type FollowAct =
   /** The drafted follow-up on the deal. */
   | "note"
@@ -149,7 +161,7 @@ export interface DayFollow {
   late: number;
   act: FollowAct;
   button: string;
-  /** Hide is the deal's own (pipeline.hideLate) or this row's alone (pipeline.hideRow). "later": Not now, the deal's next move a few days on (pipeline.snooze). */
+  /** Hide is the deal's own (pipeline.hideLate) or this row's alone (pipeline.hideRow). "later": Later, the deal's next move a day on (pipeline.snooze). */
   hide: "deal" | "row" | "later";
   entry: string | null;
   /** Where the act goes: a paper's id, a conversation's id, a share link's id. */
@@ -241,6 +253,8 @@ export interface HomeDay {
   closed?: true;
   /** Your first reply (lib/firstReply.ts), in the trial and until it is in: it takes the place of the picks. Left out for everyone else. */
   reply?: ReplyPlan;
+  /** RN_HOME4: the first target whose note is written, and the note. */
+  note?: DayNote;
   /** A new lead has a card of its own over the day (lib/firstReply.ts withoutLead), so nothing here says it again. */
   lead?: true;
 }
@@ -315,7 +329,7 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   if (t?.co.name && t.added === "Added today" && !d.pipeline.some((s) => s.key !== "reach" && s.deals.length)) return t.way?.catchUp ? `${t.way.button} at ${t.co.name} next.` : t.way && /^(Ask|Write to) /.test(t.way.button) ? `${t.way.button} about ${t.co.name} next.` : `Write to ${t.co.name} next.`;
   const open = d.picks.filter((p) => p.state === "open").length;
   if (open) return `${cos(d.picks.length)} to target today.`;
-  if (d.picks.length) return d.targets.length ? "Today's companies are in your targets. Write to them next." : "Today's companies are done.";
+  if (d.picks.length) return d.targets.length ? "Today's companies are in your pipeline. Write to them next." : "Today's companies are done.";
   if (d.targets.length) return "No new companies today.";
   if (d.follow.length) return "Your follow-ups come first today.";
   if (d.lead) return "You have a new lead.";
@@ -328,7 +342,7 @@ export const NOTHING_TODAY = "You're all caught up today.";
 export const emptyDay = (d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready">): boolean => d.ready && !d.picks.length && !d.targets.length && !d.follow.length && !inPlay(d.pipeline);
 /** `fit`: the companies that match most of the ideal client (Companies' own count), the ones the button opens. Null: no ideal client set. */
 export function emptyWords(fit: number | null): { head: string; line: string | null; button: string; go: "ideal" | "fit" } {
-  if (fit === null) return { head: "Merlin needs your ideal client.", line: "Then you get new companies every day.", button: "Set ideal client", go: "ideal" };
+  if (fit === null) return { head: "Merlin needs your ideal client.", line: "You'll get new companies every day.", button: "Set ideal client", go: "ideal" };
   if (!fit) return { head: "No companies fit your ideal client yet.", line: "Widen it to see more companies.", button: "Widen ideal client", go: "ideal" };
   return { head: NOTHING_TODAY, line: `${cos(fit)} ${fit === 1 ? "matches" : "match"} most of your ideal client.`, button: fit === 1 ? "See the company" : `See all ${n0(fit)}`, go: "fit" };
 }
@@ -348,12 +362,12 @@ export function followHead(xs: readonly Pick<DayFollow, "late" | "kind">[]): str
   const n = xs.length;
   return `${n0(n)} ${n === 1 ? "thing needs" : "things need"} you.`;
 }
-/** "$42K a month in play." Only what the member typed: some without a value reads "so far", none at all counts the companies. */
+/** "$42K a month in your pipeline." Only what the member typed: with no value on any, it counts the companies. */
 export function pipelineHead(p: DayPipeline): string {
   const n = inPlay(p);
   if (!n) return `${cos(wonDeals(p).length)} won.`;
   const v = worth(openStages(p).flatMap((s) => s.deals));
-  return v > 0 ? `${moneyShort(v)} a month in play${openStages(p).some((s) => s.deals.some((x) => x.value === null)) ? " so far" : ""}.` : `${cos(n)} in play.`;
+  return v > 0 ? `${moneyShort(v)} a month in your pipeline.` : `${cos(n)} in your pipeline.`;
 }
 /** Beside the headline: what the member's won deals still going bring in a month, from their terms. Null with none on file. */
 export const wonWords = (p: DayPipeline): string | null => ((v) => (v > 0 && inPlay(p) ? `${moneyShort(v)} a month won` : null))(worth(wonDeals(p)));
@@ -403,7 +417,7 @@ export const addedWords = (day: string, today: string) => (day === today ? "Adde
 /* ---------- a tap, before the server answers ---------- */
 
 export type DayTap =
-  /** Add to targets on a pick (its deal's id comes with the server's answer). */
+  /** Add to pipeline on a pick (its deal's id comes with the server's answer). */
   | { t: "add"; id: string }
   /** Undo it. */
   | { t: "undo"; id: string }

@@ -3,7 +3,7 @@
  * member has now, with the next as its one button (app/post/session).
  *
  *   company   they have their first companies (lib/firstday.ts)
- *   note      a company is in their pipeline
+ *   note      their first note went out, or they copied it
  *   people    Google, their LinkedIn file or a contacts file is in
  *   alerts    company alerts come to Slack, or by email
  *   invite    they invited a fractional
@@ -12,7 +12,7 @@
  * RN_FIRSTDAY. The owner never gets it, and neither does anyone who finished set-up before it was on: it is kept on the profile when
  * set-up is finished, and at no other time.
  *
- * A stop is ticked by what the member did, wherever they did it. Only "Later" is kept here. Pure: the page and the checks read it.
+ * A stop is ticked by what the member did, wherever they did it. Only "Later" (back tomorrow) and "Not now" (gone) are kept here. Pure: the page and the checks read it.
  */
 export const sessionEnv = (): "1" | "owner" | null => (process.env.RN_SESSION === "1" ? "1" : process.env.RN_SESSION === "owner" ? "owner" : null);
 export const sessionOn = (who: { owner: boolean; ownersTest: boolean }): boolean => ((v) => !who.owner && (v === "1" || (v === "owner" && who.ownersTest)))(sessionEnv());
@@ -36,6 +36,12 @@ export interface Session {
   at: string;
   /** "Later", a stop. */
   later?: Stop[];
+  /** When, a stop: it comes back on Home from the next day on (backOf). */
+  laterAt?: Partial<Record<Stop, string>>;
+  /** "Not now" on the card that came back: not asked again. */
+  never?: Stop[];
+  /** They copied their first note. A note they say they sent is on its deal. */
+  copied?: true;
   /** Merlin had no note to offer them: the stop is left out. */
   noNote?: true;
   /** They reached the last page. */
@@ -52,12 +58,17 @@ export interface SessionMe {
   stops: { k: Stop; s: "done" | "later" | "wait" | "open" }[];
   next: Stop | null;
   done?: string;
+  /** A stop they put off, back on Home the next day: one at a time. */
+  back?: Stop;
+  /** The new Home (RN_HOME4): the stops nothing on Home asks for today, put off today or put away. */
+  rest?: Stop[];
   /** From the day after they finished: the website may be offered, until it is added (SessionView.site) or put away. */
   site?: true;
 }
 
 export interface SessionDid {
-  pipeline?: boolean;
+  /** A note of theirs went out (a deal at Sent or past it, or an introduction asked for). */
+  note?: boolean;
   network?: boolean;
   slack?: string;
   invite?: boolean;
@@ -66,16 +77,28 @@ export interface SessionDid {
 export const FILE_WAIT_MS = 24 * 3_600_000;
 
 export function sessionOf(x: Session, did: SessionDid, o: { asked?: string; nowMs: number }): Pick<SessionMe, "stops" | "next"> {
-  const tick: Record<Stop, boolean> = { company: true, note: !!did.pipeline, people: !!did.network, alerts: !!did.slack, invite: !!did.invite };
-  // Asked LinkedIn: nothing to do there until the file can be ready. Then it is asked for, also after "Later".
+  const tick: Record<Stop, boolean> = { company: true, note: !!did.note || !!x.copied, people: !!did.network, alerts: !!did.slack, invite: !!did.invite };
+  // Asked LinkedIn: nothing to do there until the file can be ready. Then it is asked for, also after a "Later" said before.
   const asked = o.asked ? Date.parse(o.asked) : NaN;
   const due = o.nowMs - asked >= FILE_WAIT_MS;
+  const put = !!x.laterAt?.people && Date.parse(x.laterAt.people) - asked >= FILE_WAIT_MS;
   const stops = STOPS.filter((k) => k !== "note" || !x.noNote || tick.note).map((k) => ({
     k,
-    s: tick[k] ? ("done" as const) : k === "people" && Number.isFinite(asked) ? (due ? ("open" as const) : ("wait" as const)) : x.later?.includes(k) ? ("later" as const) : ("open" as const),
+    s: tick[k] ? ("done" as const) : x.never?.includes(k) ? ("later" as const) : k === "people" && Number.isFinite(asked) ? (due ? (put ? ("later" as const) : ("open" as const)) : ("wait" as const)) : x.later?.includes(k) ? ("later" as const) : ("open" as const),
   }));
   return { stops, next: stops.find((t) => t.s === "open")?.k ?? null };
 }
+
+/** When a stop was put off, else the end of the session. */
+const offAt = (x: Session, k: Stop): number => Date.parse(x.laterAt?.[k] ?? x.done ?? x.at);
+/** The stop that comes back on Home: the first one put off on an earlier day, until it is done or "Not now". `day`: a moment as the member's local day. */
+export function backOf(stops: SessionMe["stops"], x: Session, nowMs: number, day: (ms: number) => string): Stop | null {
+  const today = day(nowMs);
+  return stops.find((t) => t.s === "later" && !x.never?.includes(t.k) && day(offAt(x, t.k)) < today)?.k ?? null;
+}
+/** What Home leaves alone today: put off today, or put away for good. */
+export const restOf = (stops: SessionMe["stops"], x: Session, nowMs: number, day: (ms: number) => string): Stop[] =>
+  stops.filter((t) => t.s === "later" && (x.never?.includes(t.k) || day(offAt(x, t.k)) >= day(nowMs))).map((t) => t.k);
 
 /** The next open stop once `k` is behind them: the ones after it first, then one skipped before it. */
 export const nextAfter = (s: Pick<SessionMe, "stops">, k: Stop): Stop | null => {

@@ -214,21 +214,21 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     setBusy(false);
     if (!r.ok) return toast(r.message || "That didn't go through. Try again.", true);
     const deals = r.made ?? [];
-    toast(r.message || "Added to your targets.", false, {
+    toast(r.message || "Added to your pipeline.", false, {
       ms: UNDO_MS,
       ...(deals.length ? { action: { label: "Undo", onClick: () => void pipelineAct({ type: "pipeline.remove", id: deals[0], ids: deals }).then((u) => toast(u.message, !u.ok)) } } : {}),
     });
   };
-  const notFit = async (r: LookingRow, name: string) => {
+  const notFit = async (r: LookingRow) => {
     const hide = (off: boolean) => c.act(ui3Action({ ui3Hide: { id: r.id!, on: off } }), { quiet: true });
     if (!(await hide(true)).ok) return;
     setSel(null);
-    toast(`${name} is off your lists.`, false, { action: { label: "Undo", onClick: () => void hide(false) } });
+    toast("Removed from your lists.", false, { action: { label: "Undo", onClick: () => void hide(false) } });
   };
   const addBtn = (cls: string) =>
     add.length > 1 ? (
       <button type="button" className={`m-btn ${cls}`} disabled={busy} aria-busy={busy} onClick={() => void addAll()} data-look-addall>
-        {add.length === ADD_ALL && shown.length > ADD_ALL ? `Add ${ADD_ALL} to targets` : "Add all to targets"}
+        {add.length === ADD_ALL && shown.length > ADD_ALL ? `Add ${ADD_ALL} to pipeline` : "Add all to pipeline"}
       </button>
     ) : null;
 
@@ -635,7 +635,7 @@ function Reads({ rows }: { rows: readonly Shown[] }) {
 /** What it looked at in the days picked, the last three to start with: the way in and its button stay in sight. */
 const SEEN = 3;
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
-function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }: { x: Shown; plan: LookingView["plan"]; rec: CompanyRecord | null; /** On the live page of their own website: the same card on every plan, across the page for the first company. */ live?: "side" | "wide"; today: string; go: (id: string) => void; hold: () => void; notFit: (r: LookingRow, name: string) => Promise<void>; set: (v: LookingView) => void; add: (id: string, draft: () => void) => void; adding: boolean }) {
+function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }: { x: Shown; plan: LookingView["plan"]; rec: CompanyRecord | null; /** On the live page of their own website: the same card on every plan, across the page for the first company. */ live?: "side" | "wide"; today: string; go: (id: string) => void; hold: () => void; notFit: (r: LookingRow) => Promise<void>; set: (v: LookingView) => void; add: (id: string, draft: () => void) => void; adding: boolean }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -755,7 +755,7 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
             <p className="lk-in">{dealWord(deal)}</p>
           ) : (
             <button type="button" className="m-btn m-btn-secondary" disabled={adding} aria-busy={adding} onClick={() => add(r.id!, () => go(r.id!))}>
-              Add to targets
+              Add to pipeline
             </button>
           )}
         </>
@@ -772,7 +772,7 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
       {r && !r.locked && (r.website || (r.id && !r.client)) ? (
         <div className="l2-no">
           {r.id && !r.client ? (
-            <button type="button" onClick={() => void notFit(r, name)}>
+            <button type="button" onClick={() => void notFit(r)}>
               Not a fit
             </button>
           ) : null}
@@ -874,7 +874,7 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
             <p className="lk-in">{dealWord(deal)}</p>
           ) : (
             <button type="button" className="m-btn m-btn-secondary" disabled={adding} aria-busy={adding} onClick={() => add(r.id!, () => go(r.id!))}>
-              Add to targets
+              Add to pipeline
             </button>
           )}
         </>
@@ -891,7 +891,7 @@ function Panel({ x, plan, rec, live, today, go, hold, notFit, set, add, adding }
       {r && !r.locked && (r.website || (r.id && !r.client)) ? (
         <div className="l2-no">
           {r.id && !r.client ? (
-            <button type="button" onClick={() => void notFit(r, name)}>
+            <button type="button" onClick={() => void notFit(r)}>
               Not a fit
             </button>
           ) : null}

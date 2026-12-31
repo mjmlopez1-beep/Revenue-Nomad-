@@ -128,6 +128,7 @@ async function main() {
   check("nothing was made by those", !(await t.loadState()).members.some((m) => m.test));
   check("a plan that isn't one is refused", (await post({ op: "create", plan: "gold" })).status === 400);
 
+  const { holderNameOk } = await import("../lib/tableFields");
   console.log("\nMake one of each");
   const made: Record<string, { member: { memberId: string; name: string; email: string; plan: string }; link: string }> = {};
   for (const plan of ["free", "trial", "pro"] as const) {
@@ -135,7 +136,7 @@ async function main() {
     made[plan] = r.j as (typeof made)[string];
     check(`${plan}: made, with a link to this site`, r.status === 200 && r.j.link.startsWith(`${BASE}/?k=o`) && r.j.member.plan === plan, r);
   }
-  check("default names count up: Test Member 1 and 2", made.free.member.name === "Test Member 1" && made.trial.member.name === "Test Member 2" && made.pro.member.name === "Pat Pro Tester");
+  check("a default name is a made-up first and last name the name check takes, not the same twice", [made.free, made.trial].every((x) => holderNameOk(x.member.name)) && made.free.member.name !== made.trial.member.name && made.pro.member.name === "Pat Pro Tester");
   check("each has a .invalid address of its own", Object.values(made).every((x) => /^test\+[0-9a-f]{12}@test\.invalid$/.test(x.member.email)) && new Set(Object.values(made).map((x) => x.member.email)).size === 3);
   const s1 = await t.loadState();
   const rec = (plan: string) => s1.members.find((m) => m.email === made[plan].member.email)!;
@@ -165,7 +166,7 @@ async function main() {
   check("not on any list (the member index), but works for itself", ids.every((id) => !idx.all.some((m) => m.id === id) && idx.byId.has(id)));
   const theoPeers = JSON.stringify(await peers.peersView("tok-mem_theo"));
   const theoDir = JSON.stringify(await fractionalsView("tok-mem_theo"));
-  check("not in a real member's Peers or Fractionals directory", !/Test Member|Pat Pro/.test(theoPeers) && !/Test Member|Pat Pro/.test(theoDir) && theoDir.includes("Ana Ruiz"));
+  check("not in a real member's Peers or Fractionals directory", ![made.free, made.trial, made.pro].some((x) => theoPeers.includes(x.member.name) || theoDir.includes(x.member.name)) && theoDir.includes("Ana Ruiz"));
   check("no real members in a test member's Peers", !/Ana|Theo/.test(JSON.stringify(await peers.peersView(toks.pro))));
   const digest = await t.digestList(new Date().toISOString(), BASE);
   // The weekly email goes to the member index's list (digestList walks idx.all), which leaves them out (checked above).

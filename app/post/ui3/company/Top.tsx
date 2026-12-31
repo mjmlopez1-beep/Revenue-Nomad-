@@ -107,7 +107,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
     const r = await acts.addPipe(i.c.id);
     setBusy(false);
     // The card itself moves on to the next step: the toast only says what happened.
-    toast(r.message || (r.ok ? "Added to your targets." : "That didn't go through. Try again."), !r.ok);
+    toast(r.message || (r.ok ? "Added to your pipeline." : "That didn't go through. Try again."), !r.ok);
   };
   const openNote = () => {
     if (draftOpen(c.start.journey)) void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
@@ -140,7 +140,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
   const later = () => {
     if (!deal) return;
     if (t.notNow === "close") return void run({ type: "pipeline.close", id: deal.id, stage: "notnow" }, { type: "pipeline.reopen", id: deal.id, from: "notnow" });
-    void run({ type: "pipeline.snooze", id: deal.id });
+    void run({ type: "pipeline.snooze", id: deal.id, tomorrow: true });
   };
   const find = t.act === "way" && rec.wayIn.kind === "find" ? rec.wayIn.href ?? null : null;
   return (
@@ -162,7 +162,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
           </h2>
           {rec.nextStep.late > 0 && !locked ? (
             <p className="cop-late" data-late>
-              {rec.nextStep.late} {rec.nextStep.late === 1 ? "day" : "days"} late
+              {rec.nextStep.late} {rec.nextStep.late === 1 ? "day" : "days"} overdue
             </p>
           ) : null}
           {deal?.ask && rec.status.key === "sent" ? <AskReply rec={deal} /> : null}
@@ -181,12 +181,12 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
             )}
             {t.notNow && deal ? (
               <button type="button" className="m-btn m-btn-secondary" onClick={later} disabled={busy} data-co-notnow={t.notNow}>
-                Not now
+                {t.notNow === "later" ? "Later" : "Not now"}
               </button>
             ) : null}
             {find ? (
               <button type="button" className="m-btn m-btn-secondary" onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
-                Add who you find
+                Add a contact
               </button>
             ) : null}
           </div>

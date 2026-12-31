@@ -83,11 +83,18 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
     case "news":
       return "Company news";
     case "investor-new-company":
-      return "New owner";
+      return "New investor";
     case "investor-add-on":
       return "Added a company";
   }
 }
+
+/**
+ * An investor's new company, as a title: acquired only where the source says the investor took control, which it often doesn't.
+ * The investor is named to a member who works with it alone (lib/radar/present.ts investorLine).
+ */
+export const investorIn = (row: Partial<Pick<RadarRow, "lines" | "whole">>): string =>
+  row.whole ? `Just acquired by ${row.lines?.map((l) => /^Added to (.+?)'s portfolio/.exec(l)?.[1]).find(Boolean) ?? "an investor"}` : "An investor just took a stake";
 
 /** A signal's line as the page shows it: a leadership gap says what the read knows unless it checked and found nobody. */
 export function sigShown(g: Pick<RadarSigView, "kind" | "line">, fn: string | null, lead?: LeaderStatus | null): string {

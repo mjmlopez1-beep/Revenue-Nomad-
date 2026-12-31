@@ -43,7 +43,24 @@ export function PathBar({ done, next, step, title = true, of }: PathBarProps) {
   );
 }
 
-/** A set-up screen's bar: the parts before it done, it lit. */
-export function SetupBar({ step }: { step: number }) {
+/** Set-up's own steps on the first day (RN_FIRSTDAY): the stops after set-up count on a line of their own. */
+export const SETUP_OWN = 4;
+/** A set-up screen's bar: the parts before it done, it lit. `own`: set-up counts its own steps, one line. */
+export function SetupBar({ step, own = false }: { step: number; own?: boolean }) {
+  if (own)
+    return (
+      <div className="pb pb-own" data-path={`step:${step}/${SETUP_OWN}`}>
+        <div className="pb-g" role="progressbar" aria-valuemin={1} aria-valuemax={SETUP_OWN} aria-valuenow={step} aria-label={`Step ${step} of ${SETUP_OWN}`}>
+          {Array.from({ length: SETUP_OWN }, (_, k) => (
+            <i key={k} className={k + 1 < step ? "on" : k + 1 === step ? "nx" : undefined} />
+          ))}
+        </div>
+        <p className="pb-t">
+          <span data-path-count>
+            Step {step} of {SETUP_OWN}
+          </span>
+        </p>
+      </div>
+    );
   return <PathBar done={new Set(Array.from({ length: step - 1 }, (_, k) => k + 1))} next={step} step={step} />;
 }

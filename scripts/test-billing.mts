@@ -614,7 +614,7 @@ async function main() {
   check("Al (3 days left, looking): the 3-day note", to("al.trialson@example.com").length === 1 && /ends in \d+ days/.test(to("al.trialson@example.com")[0].subject), to("al.trialson@example.com").map((m) => m.subject));
   check(
     "it is the value receipt with Choose Pro, in place of a countdown (one email, not two)",
-    /what your trial gave you so far|still yours for a few days/.test(to("al.trialson@example.com")[0]?.text ?? "") && /After it ends you're on Free, unless you choose Pro/.test(to("al.trialson@example.com")[0]?.text ?? "") && /\$59 a month, or \$590 a year/.test(to("al.trialson@example.com")[0]?.text ?? ""),
+    /What you got from your trial so far|still yours for a few days/.test(to("al.trialson@example.com")[0]?.text ?? "") && /After it ends you're on Free, unless you choose Pro/.test(to("al.trialson@example.com")[0]?.text ?? "") && /\$59 a month, or \$590 a year/.test(to("al.trialson@example.com")[0]?.text ?? ""),
     to("al.trialson@example.com")[0]?.text,
   );
   const alEnd = (await meOf(AL)).plan!;
@@ -966,7 +966,7 @@ async function main() {
     R.applyEvent(fb, ev("evt_f4", "customer.subscription.updated", { id: "sub_f", customer: "cus_f", status: "past_due", items: { data: [{ current_period_end: endS + 30 * 86_400, price: { id: "price_close_month_test", recurring: { interval: "month" } } }] } }), fctx(endS * 1000 + 3 * DAY));
     check("past_due: the paid plan holds through Stripe's retries, Close features too", f.subStatus === "past_due" && plan.planOf(f, endS * 1000 + 10 * DAY) === "pro" && R.canClose(f, endS * 1000 + 10 * DAY) && plan.pastDueHold(f, endS * 1000 + 10 * DAY));
     check("but not for ever (past the hold)", plan.planOf(f, endS * 1000 + plan.PAST_DUE_HOLD_MS + DAY) === "free");
-    check("no new credits while it is unpaid", R.dueGrantRef(f, endS * 1000 + 10 * DAY) === "plan.in_f1.0");
+    check("no new credits while it is unpaid", R.dueGrantRef(f, endS * 1000 + 10 * DAY) === null);
     check("checkout counts every live status as a subscription", ["trialing", "active", "past_due", "unpaid", "incomplete", undefined].every((x) => plan.liveSubStatus(x)) && !plan.liveSubStatus("canceled") && !plan.liveSubStatus("incomplete_expired"));
     // A retry that goes through clears it.
     const fb2 = JSON.parse(JSON.stringify(fb)) as typeof fb;

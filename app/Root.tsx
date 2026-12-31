@@ -40,7 +40,7 @@ import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
 import { Problem } from "./ui/Problem";
 import { SAVING, LEAVE_WAIT_MS, clearTheWay, stayHere } from "./ui/instant";
-import { claimTab, leaveSignedOut, sayLeaving, sending, takeLost } from "./ui/whoseTab";
+import { claimTab, leaveSignedOut, sayLeaving, sending, sinceThen, takeLost } from "./ui/whoseTab";
 import { keepsTyped } from "./ui/keepForm";
 import { keepsTaps } from "./ui/onceId";
 import { Loading } from "./post/states";
@@ -298,6 +298,8 @@ function loadProblem(f: { text: string; status: number; again?: boolean }, retry
   );
 }
 
+/** Set-up opened again from Home, in this tab, by member id. */
+const RESUME_KEY = "tp_resume_setup";
 const appLoading = () => <Skeleton member />;
 const pageLoading = () => <Skeleton member={false} />;
 // Each screen is its own chunk: signed-out visitors never download the app, members never download the landing page.
@@ -790,6 +792,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    */
   const joined = useCallback(
     async (me?: Me) => {
+      sinceThen();
       if (me && !claimTab(me.id)) return;
       if (me) mayKeep(me);
       if (!me || me.onboarded) return refresh();
@@ -874,6 +877,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         if (r.error) setSignInError(toThread && /expired or was already used/.test(r.error) ? MESSAGE_LINK_USED : r.error);
         else {
           signedInNow = true;
+          sinceThen();
           if (toThread) fromMessageLink.current = true;
           // The link was asked for in a browser elsewhere that is waiting on it (app/landing/linkWait.ts): sign that one in
           // too, only on this tap (owner audit 2026-12-03). Left alone, it keeps waiting and the code still works there.
@@ -1086,7 +1090,15 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
    * Home's Finish set-up (?setup=1) for a member who said Not now (Me.setupLater): set-up opens again where they
    * left it. The address goes back to what it was.
    */
-  const [resumeSetup, setResumeSetup] = useState(false);
+  // Kept for this tab, so a reload in the middle of set-up comes back to set-up, not to Home.
+  const [resumeSetup, putResumeSetup] = useState(false);
+  const setResumeSetup = useCallback((on: boolean, id?: string) => {
+    putResumeSetup(on);
+    try {
+      if (on && id) sessionStorage.setItem(RESUME_KEY, id);
+      else sessionStorage.removeItem(RESUME_KEY);
+    } catch {}
+  }, []);
   const resumeRead = useRef(false);
   useEffect(() => {
     if (resumeRead.current || !view?.me) return;
@@ -1096,10 +1108,13 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
       // Step 4 (Connect Slack): back from Slack's page (?setupSlack=), or Home's step 4 (?setup=slack). Set-up opens on that
       // step (AutoSetup reads the address and puts it back), though the member is set up already.
       if (view.me.onboarded && (u.searchParams.has("setupSlack") || u.searchParams.get("setup") === "slack")) return setObHold(true);
-      if (u.searchParams.get("setup") !== "1") return;
+      if (u.searchParams.get("setup") !== "1") {
+        if (view.me.setupLater && sessionStorage.getItem(RESUME_KEY) === view.me.id && !PLACE_KEYS.some((k) => u.searchParams.has(k))) putResumeSetup(true);
+        return;
+      }
       u.searchParams.delete("setup");
       window.history.replaceState(window.history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
-      if (view.me.setupLater) setResumeSetup(true);
+      if (view.me.setupLater) setResumeSetup(true, view.me.id);
     } catch {}
   }, [view]);
   const onSkip = useCallback(() => {

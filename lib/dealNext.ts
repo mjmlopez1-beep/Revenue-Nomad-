@@ -192,7 +192,7 @@ export function nextAt(f: NextFacts, co: string): string {
   const n = dealNext(f);
   switch (n.key) {
     case "nudge":
-      return f.intro!.state === "back" ? `${n.title} at ${co}` : `Nudge ${f.intro!.by} about your intro at ${co}`;
+      return f.intro!.state === "back" ? `${n.title} at ${co}` : `Nudge ${f.intro!.by} about your intro to ${co}`;
     case "answer":
       return `${n.title} about ${co}`;
     case "yes":
@@ -321,7 +321,7 @@ export function stepCard(f: NextFacts, co: string | null, o: { own?: boolean; on
       if (f.locked) return { title: "Open this company, then write your first note.", button: "Open the company" };
       return { title: own ? (who && f.named ? `Write your first note to ${who}.` : "Write your first note.") : `Write your first note to ${name}.`, button: f.way ?? "Write a note" };
     case "nudge":
-      return f.intro?.state === "back" ? { title: `Follow up with ${by} about your intro${at}${on}.`, button: "Draft follow-up" } : { title: `Nudge ${by} about your intro${at}${on}.`, button: `Nudge ${by}` };
+      return f.intro?.state === "back" ? { title: `Follow up with ${by} about your intro${own ? "" : ` to ${name}`}${on}.`, button: "Draft follow-up" } : { title: `Nudge ${by} about your intro${own ? "" : ` to ${name}`}${on}.`, button: `Nudge ${by}` };
     case "answer":
       return { title: `Read what ${by} wrote${own ? "" : ` about ${name}`}.`, button: "Read the answer" };
     case "yes":
