@@ -18,7 +18,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { loadSeed, loadState, type Seed, type State } from "../table";
-import { asPrinted } from "../evidence/printed";
+import { asPrinted, whose } from "../evidence/printed";
 import { forCaller } from "../evidence/forCaller";
 import { publicBase } from "../links";
 import { upgradeUrl } from "../plan";
@@ -58,7 +58,8 @@ const planOff = (ctx: Ctx): ToolOut => ({
 /** A case as the connector gives it: hidden-client-safe, nobody who took their name off (../evidence/printed.ts), no internal or company id. */
 export function caseOut(seed: Seed, s: State, c0: EvidenceCase): ToolOut {
   const c = asPrinted(seed, s, forCaller(seed, s, c0));
-  const t = (x: string) => safeText(c, x);
+  const me = whose(seed, s, c0);
+  const t = (x: string) => safeText(c, x, me);
   return {
     case_id: c.id,
     status: caseReady(c) ? "Ready" : "Draft",
@@ -80,7 +81,7 @@ export function caseOut(seed: Seed, s: State, c0: EvidenceCase): ToolOut {
     worked_with: c.workedWith.map((w) => t(w.title)),
     answers: { problem: t(c.answers.problem), what_i_did: t(c.answers.did), numbers: t(c.answers.numbers) },
     how_long: t(c.took ?? "") || null,
-    quote: quoteOut(c) ?? null,
+    quote: quoteOut(c, me) ?? null,
     blanks_left: blanksIn(...caseWords(c)).map(t),
     waiting_for_review: !!c.review,
     check_this: (c.checks ?? []).map(t),

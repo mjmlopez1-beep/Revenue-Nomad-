@@ -304,6 +304,11 @@ console.log("\nA CEO, a head of client services, a chief partner officer: told o
     check(`${x.fn}: no line has the day somebody was last listed, or says anybody left`, !/it listed|\bleft\b|gone from|Tran|Oduya/.test(lines) && x.gone?.late === 1 && !x.gone.seenAt, lines);
     check("  for members with RN_NEED only", M.matchWhy(x, p()) === null, M.matchWhy(x, p()));
   }
+  // Recorded before the mark was kept (RN_NEED was on for a day without it): the same record, its mark away.
+  const before = { ...(await t.loadState()) };
+  before.leaderDepartures = (before.leaderDepartures ?? []).filter((x) => x.companyId === "c_late" && x.fn === "Executive").map(({ late: _late, ...x }) => x);
+  const old = S.detectSignals(sd, before, t0 - 30 * DAY, t0 + 5000).filter((x) => x.companyId === "c_late" && x.kind === "departure");
+  check("a CEO's departure recorded without the mark is told as one with it: to members with RN_NEED only, with no day somebody was last listed", old.length === 1 && old[0].gone?.late === 1 && !old[0].gone.seenAt && M.matchWhy(old[0], { memberId: "m_other", fn: "Executive", icp: null, before: [], clients: new Set(), any: true } as never) === null, old.map((x) => x.gone));
   check("a note never opens with a CEO who is gone", sawClause({ id: "x", kinds: ["departure"], lines: ["No longer lists its CEO on its website \u00b7 A seat"] }, "Fernhill Data") === null && sawClause({ id: "x", kinds: ["departure"], lines: ["No longer lists a Sales leader"] }, "Fernhill Data") !== null);
   const { sigHead } = await import("../app/post/ui3/companies/words");
   check("and the Companies page's words", rows.map((x) => sigHead({ kind: "departure", line: "", at: x.at, say: P.factsSaid(x as never) } as never)).sort().join() === "No longer lists a Partnerships leader,No longer lists its CEO", rows.map((x) => P.factsSaid(x as never)));

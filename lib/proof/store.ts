@@ -18,7 +18,7 @@ import { ownerOf } from "../caseShare/store";
 import { bookingOf, freeCase, FREE_ONE, meOn, mineOf, planOf } from "../cases/store";
 import { paperOf, wordsFor, type PaperDoc, type PaperIn } from "../cases/paper";
 import { asPrinted, printer } from "../evidence/printed";
-import { scrubClient, spellingsOf } from "../evidence/scrub";
+import { peopleOf, scrubClient, spellingsOf } from "../evidence/scrub";
 import { caseParts, usable } from "../evidence/store";
 import { EvidenceProblem, NOT_YOURS, type EvidenceCase } from "../evidence/types";
 import { publicBase } from "../links";
@@ -127,7 +127,7 @@ function hiddenHere(s: State, m: Member, about?: EvidenceCase): { off: string[];
   const kept = [...shown, about?.clientName ?? "", meOn(s, m).name, b?.company?.name ?? "", b?.company?.site ?? ""].map((x) => x.toLowerCase());
   return { keep: kept, off: [...new Set(off.flatMap(spellingsOf))].filter((x) => !kept.some((k) => k.includes(x.toLowerCase()))).sort((a, z) => z.length - a.length) };
 }
-const withoutHidden = (s: State, m: Member, about?: EvidenceCase) => (({ off, keep }) => (x: string) => (off.length ? scrubClient(x, off, "a client", { keep }) : x))(hiddenHere(s, m, about));
+const withoutHidden = (s: State, m: Member, about?: EvidenceCase) => (({ off, keep }) => (x: string) => (off.length ? scrubClient(x, off, "a client", { keep, people: about ? peopleOf(about) : [] }) : x))(hiddenHere(s, m, about));
 
 /** `photo`: where it is loaded from. Null: initials. */
 function askFor(seed: Seed, s: State, m: Member, c: EvidenceCase, h: Hides, photo: string | null) {

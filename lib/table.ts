@@ -270,7 +270,7 @@ import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } fro
 import { isLeavingReason, type LeavingReason, type LeavingRec } from "./leaving";
 import { caseReady } from "./evidence/quality";
 import { asPrinted, withoutListing } from "./evidence/printed";
-import { scrubClient, spellingsOf } from "./evidence/scrub";
+import { peopleOf, scrubClient, spellingsOf } from "./evidence/scrub";
 import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, proposalCountOf, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
 import { aiConfigured } from "./proposals/aiConfig";
@@ -17098,7 +17098,7 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
           const k = asPrinted(seed, s, cut ? withoutListing(seed, s, c, cut) : c);
           const o = k.outcomes.find((x) => x.k?.trim() && x.before?.trim() && x.after?.trim()) ?? null;
           // Hidden-client-safe: the client by its label unless named, and the title without the client's name or website.
-          const hide = (t: string) => (k.clientNamed ? t : scrubClient(t, spellingsOf(k)));
+          const hide = (t: string) => (k.clientNamed ? t : scrubClient(t, spellingsOf(k), "the client", { people: [memberIndex(seed, s).byId.get(memberId)?.name ?? "", ...peopleOf(k)] }));
           return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : k.clientLabel, industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: hide(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
         })
     : [];

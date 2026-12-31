@@ -219,6 +219,10 @@ async function inProcess() {
     check("  the possessive stays", near("Birchwell", "I helped Birchwel's team.") === "I helped the client's team.", near("Birchwell", "I helped Birchwel's team."));
     for (const [name, x] of [["Summit", "We ran the summit in May and an annual summit in June."], ["Birchwell", "Benchmarks for Marcus, in March, were birchwood."], ["Notion", "Motion matters. A notion of growth."], ["Mercer", "The merger closed in March."], ["Orbit", "Every rep had one goal."]] as const) check(`${name}: "${x}" stays`, near(name, x) === x, near(name, x));
     check("  with its website too", near("Summit", "We ran the summit in May.", "summit.example") === "We ran the summit in May." && near("summit", "summit grew. I worked at summit.", "summit.example") === "The client grew. I worked at the client.", [near("Summit", "We ran the summit in May.", "summit.example"), near("summit", "summit grew. I worked at summit.", "summit.example")]);
+    for (const [name, x] of [["Closer", "Closed 14 deals. Closing got a playbook. A closer joined."], ["Processia", "Process fixed. Processes written down."], ["Forecasta", "Forecast calls every Monday."], ["Quotas", "Quota was missed four quarters in a row."], ["Insight", "In sight of the goal by June."], ["Pipelines", "Pipeline doubled."]] as const) check(`${name}: "${x}" stays`, near(name, x) === x, near(name, x));
+    const kept = (name: string, x: string, o: object) => scrubClient(x, clientSpellings(name), "the client", o as never);
+    check("  a person in the case keeps their name", kept("Marcum", "Marcus Bell signed it. Marcum grew.", { people: ["Marcus Bell"] }) === "Marcus Bell signed it. The client grew.", kept("Marcum", "Marcus Bell signed it. Marcum grew.", { people: ["Marcus Bell"] }));
+    check("  a kept company keeps its name, and the hidden one still goes", kept("Acme Health", "Acme Wealth can do what Acme Health did.", { keep: ["Acme Wealth"] }) === "Acme Wealth can do what the client did.", kept("Acme Health", "Acme Wealth can do what Acme Health did.", { keep: ["Acme Wealth"] }));
     check("  the name itself still goes", near("Summit", "Summit asked me back. I worked at Summit.") === "The client asked me back. I worked at the client.", near("Summit", "Summit asked me back. I worked at Summit."));
     const old = await S.saveStudy(V, { client: { name: "Birchwell" }, role: "Fractional VP Sales", fn: "Sales", start: "2025-01", end: "2025-09", sit: told, built: "Wrote the sales process for Birchwel. Hired two reps.", now: "Birchwel closes without the founder" } as never, {}, NOW);
     await T.tableInternals.mutate((s) => void ((x) => ((x.page!.asked = true), delete x.clientWas))(s.evidence![VERA].find((c) => c.id === old.id)!));
@@ -241,10 +245,35 @@ async function inProcess() {
     check("  nor a public page's address", caseSlug({ client: null, measure: "Birchwel win rate", hide: { name: "Birchwell" } }, () => true) === "case-study");
   }
 
+  say("\n10c. Names that show, on the pages a buyer reads");
+  {
+    const c = await S.saveStudy(V, { client: { name: "Marcum" }, role: "Fractional VP Sales", fn: "Sales", start: "2025-01", end: "2025-09", sit: "Marcus Bell closed every deal at Marcum.", built: "Closed 14 deals with Marcus Bell. Vera wrote the process.", now: "The team closes without the founder", quote: { text: "Vera Tran fixed how we sell.", by: "Marcus Bell", title: "CEO" } } as never, {}, NOW);
+    await T.tableInternals.mutate((s) => void (s.evidence![VERA].find((x) => x.id === c.id)!.page!.asked = true));
+    await S.readyStudy(V, c.id, {}, NOW);
+    const l = await CS.createLink(V, { caseId: c.id, name: "Renee Oduya" }, {}, NOW);
+    await S.nameClient(V, c.id, false, {}, NOW);
+    const p = await opens((await CS.listLinks(V, c.id, {}, NOW)).links.find((x) => x.id === l.id)!.url);
+    check("a person in the case keeps their name on the page", p.status === "ok" && text(p.paper).includes("Marcus Bell closed every deal at the client") && !/marcum/i.test(text(p.paper)), p.paper);
+    await T.tableInternals.mutate((s) => void (s.evidence![VERA].find((x) => x.id === c.id)!.clientName = "Verra"));
+    const q = await opens((await CS.listLinks(V, c.id, {}, NOW)).links.find((x) => x.id === l.id)!.url);
+    check("  and so does the member", q.status === "ok" && text(q.paper).includes("Vera Tran fixed how we sell"), q.paper);
+    const at = (await T.loadState()).evidence![VERA].find((x) => x.id === c.id)!;
+    check("  in a proposal too", text(E.proofItem(await T.loadSeed(), await T.loadState(), at)).includes("Vera Tran fixed how we sell"), E.proofItem(await T.loadSeed(), await T.loadState(), at));
+    await T.tableInternals.mutate((s) => void (s.evidence![VERA].find((x) => x.id === c.id)!.clientName = "Acme Health"));
+    const { docAsPrinted } = await import("../lib/evidence/printed");
+    const doc = { blocks: [{ kind: "", title: "Why me", text: "Acme Wealth can do what Acme Health did. Vera Tran and Marcus Bell say so." }] };
+    const out = docAsPrinted(await T.loadSeed(), await T.loadState(), VERA, doc as never, { name: "Acme Wealth" }).blocks[0].text;
+    check("  a proposal to a company with a word of the hidden client's name keeps its reader's name", out === "Acme Wealth can do what the client did. Vera Tran and Marcus Bell say so.", out);
+    await S.removeStudy(V, c.id);
+  }
+
   say("\n11. One client, or two");
   const { sameClient } = await import("../lib/cases/same");
   const two = (a: object, b: object) => sameClient(a as never, b as never);
-  check("close names alone are two companies", !two({ clientName: "Notion" }, { clientName: "Motion" }) && !two({ clientName: "Acme Health" }, { clientName: "Acme Wealth" }) && !two({ clientName: "Birchwel" }, { clientName: "Birchwell" }));
+  check("a changed letter is two companies", !two({ clientName: "Notion" }, { clientName: "Motion" }) && !two({ clientName: "Acme Health" }, { clientName: "Acme Wealth" }) && !two({ clientName: "Larkfield" }, { clientName: "Larkfield Energy" }) && !two({ clientName: "Marlow" }, { clientName: "Marrow" }));
+  check("  one letter added, missing or swapped, after the same first letter, is a typo", two({ clientName: "Birchwel" }, { clientName: "Birchwell" }) && two({ clientName: "Birchwell" }, { clientName: "Birchwel" }) && two({ clientName: "Larkfeild Energy" }, { clientName: "Larkfield Energy" }) && !two({ clientName: "Rover" }, { clientName: "Drover" }));
+  check("  a very short name has no room for a typo", !two({ clientName: "Ion" }, { clientName: "Iron" }));
+  check("  a website settles it first", !two({ clientName: "Birchwel", clientSite: "birchwel.example" }, { clientName: "Birchwell", clientSite: "birchwell.example" }));
   check("  the same website or the same record makes them one", two({ clientName: "Birchwel", clientSite: "birchwell.example" }, { clientName: "Birchwell", clientSite: "www.birchwell.example" }) && two({ clientName: "Birchwel", companyId: "c_1" }, { clientName: "Birchwell", companyId: "c_1" }));
   check("  another website or record keeps them two", !two({ clientName: "Acme", clientSite: "acme.example" }, { clientName: "Acme", clientSite: "acme-health.example" }) && !two({ clientName: "Acme", companyId: "c_1" }, { clientName: "Acme", companyId: "c_2" }));
   check("  a page on a site anyone can have one on is no website of theirs", !two({ clientName: "Acme Health", clientSite: "linkedin.com" }, { clientName: "Acme Wealth", clientSite: "linkedin.com" }));
