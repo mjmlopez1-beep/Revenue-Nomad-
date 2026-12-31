@@ -267,7 +267,9 @@ try {
       await p.locator("#pl2-aval").first().fill(words);
       await sleep(400);
       // What a tab keeps in ways of its own: a proposal's words on their way to the case study form, and the case study just saved.
-      await p.evaluate(() => (sessionStorage.setItem("rn_ev_handoff", JSON.stringify({ from: "pr_1", problem: "quokkaberry" })), sessionStorage.setItem("rn_p3_newcase", JSON.stringify({ pr: "pr_1", id: "c1", title: "quokkaberry" }))));
+      await p.evaluate(() => (sessionStorage.setItem("rn_ev_handoff", JSON.stringify({ from: "pr_1", problem: "quokkaberry" })), sessionStorage.setItem("rn_p3_newcase", JSON.stringify({ pr: "pr_1", id: "c1", title: "quokkaberry" })), sessionStorage.setItem("rn-session-found", "1")));
+      // The guided first session's step is in the address.
+      await p.evaluate(() => window.history.replaceState(window.history.state, "", "/?session=people"));
       const had = (await holds(p)).includes(words);
       await p.goto("about:blank");
       return had;
@@ -294,12 +296,14 @@ try {
     await signIn(q, "free");
     await p.goBack({ waitUntil: "domcontentloaded" });
     await sleep(2500);
+    const where = await p.evaluate(() => window.location.search);
+    check("the tab opens at the front page, never at the first member's step", !/session/.test(where), where);
     await go(p, "/?p=pipeline");
     await form(p);
     const amount = await p.locator("#pl2-aval").first().inputValue();
     check("the next member's deal form opens empty in that tab", had && !/7,?391/.test(amount), [had, amount]);
     const s = await holds(p);
-    check("...and nothing the first member typed is left in it", !/7391|quokkaberry/.test(s), s.slice(0, 900));
+    check("...and nothing the first member typed is left in it", !/7391|quokkaberry|rn-session-found/.test(s), s.slice(0, 900));
     await p.locator("#pl2-aval").first().fill("2468");
     await sleep(400);
     await p.reload({ waitUntil: "domcontentloaded" });

@@ -152,7 +152,10 @@ export default function Consent() {
 
   const signOut = async () => {
     // Merlin may be open in another tab with a switch on its way: saved first.
-    const way = await clearTheWay({ slow: () => {}, again: "Sign out again to leave without it." });
+    const way = await clearTheWay({ slow: () => {}, again: "Sign out again to leave without it.", gone: () => {
+      void fetch("/api/table", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ signOut: true }), keepalive: true }).catch(() => {});
+      saySignedOut();
+    } });
     if (!way.ok) return setErr(way.line);
     if ((await postJson("/api/table", { signOut: true })).ok) saySignedOut(), forgetPlaces();
     if (req) await load(req);

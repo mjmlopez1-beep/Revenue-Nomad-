@@ -17,6 +17,7 @@
  *                 by their exact name; a locked one described, never named. The member ticks which.
  *   ExportProof   The recommendations kept as proof (Close), in Evidence Bank, each removable.
  */
+import { onlyYou } from "@/lib/policy/words";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { dayAt } from "@/lib/localDay";
 import { IconCheck, post, useToast, type Act } from "../../ui/shared";
@@ -123,7 +124,7 @@ export function ExportPanel({ picked, onClose, compact, autoPick, onStop }: { pi
       setStage({ s: "consent", read: r, uses });
       return setErr(res.error);
     }
-    setStage({ s: "done", message: res.message ?? "Only you see what you brought in." });
+    setStage({ s: "done", message: res.message ?? onlyYou("what you brought in") });
   };
 
   const fileInput = (
@@ -224,7 +225,7 @@ export function ExportPanel({ picked, onClose, compact, autoPick, onStop }: { pi
             Cancel
           </button>
         </div>
-        <span className="lx-foot">Only what is ticked leaves this device, as counts, names and profile links. The archive is never uploaded. Only you see it, and you can remove it at any time.</span>
+        <span className="lx-foot">Only what is ticked leaves this device, as counts, names and profile links. The archive is never uploaded. {onlyYou("it")} You can remove it at any time.</span>
       </div>
     );
   }

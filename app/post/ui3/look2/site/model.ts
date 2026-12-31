@@ -24,12 +24,17 @@ export function countedToday(v: LiveView): { page: LiveRow["page"]; n: number }[
 }
 
 export const sumOf = (n: readonly number[]): number => n.reduce((a, b) => a + b, 0);
-export const totalOf = (v: LiveView): number => v.days.reduce((a, d) => a + sumOf(d.n), 0);
+/** Every visit of a day, those from before the kind of page was counted too. */
+export const dayTotal = (d: { n: readonly number[] | null; was?: number }): number => sumOf(d.n ?? []) + (d.was ?? 0);
+export const totalOf = (v: LiveView): number => v.days.reduce((a, d) => a + dayTotal(d), 0);
+/** The color of the visits Merlin counted before it counted kinds of page. */
+export const EARLIER = { name: "Earlier visits", color: "#9dbda9" } as const;
 
 /** The chart's days: what happened, then empty places for the days to come, 14 in all, so the first day already shows what it will be. */
 export interface Col {
   day: string;
   n: LiveView["days"][number]["n"] | null;
+  was?: number;
   label: string;
   now: boolean;
 }
@@ -37,7 +42,7 @@ export const CHART = 14;
 export function colsOf(v: LiveView): Col[] {
   const next = (day: string, by: number) => new Date(Date.parse(day) + by * 86_400_000).toISOString().slice(0, 10);
   const label = (day: string, i: number) => (day === v.today ? "Today" : i === 0 || day.endsWith("-01") ? shortDay(day) : String(Number(day.slice(8))));
-  const past = v.days.map((d, i) => ({ day: d.day, n: d.n, label: label(d.day, i), now: d.day === v.today }));
+  const past = v.days.map((d, i) => ({ day: d.day, n: d.n, was: d.was, label: label(d.day, i), now: d.day === v.today }));
   const last = past.at(-1)?.day ?? v.today;
   return [...past, ...Array.from({ length: Math.max(0, CHART - past.length) }, (_, i) => next(last, i + 1)).map((day) => ({ day, n: null, label: label(day, 1), now: false }))];
 }

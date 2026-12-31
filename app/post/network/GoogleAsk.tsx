@@ -5,7 +5,8 @@
  * for this right before its page: what is read, in the app itself, not only in the Privacy Policy. So nothing goes to Google
  * without it, and nothing else is said here.
  *
- * What comes and goes: their pods see names from Google, only while names pass (lib/policy/agree.ts googleLine). Google's warning
+ * What comes and goes: their pods see names from Google, only while names pass (lib/policy/agree.ts googleLine), with a
+ * switch: off, nothing from it shows by name until they turn it on in What you share. Google's warning
  * page, until Google has checked Merlin (RN_GOOGLE_VERIFIED). And the LinkedIn file first when Google has no place left, or when
  * they came back from Google with nothing.
  */
@@ -39,7 +40,9 @@ export const GOOGLE_ASK = {
 /** What the pop-up says and its one button. `onFile` opens the LinkedIn file in its place. */
 export function GoogleAsk({ from = "", labelId, back = false, onFile }: { from?: GoogleStart["from"]; labelId?: string; back?: boolean; onFile?: () => void }) {
   const { view } = useNetwork();
-  const said = !!view?.podLine;
+  const line = !!view?.podLine;
+  const [show, setShow] = useState(true);
+  const said = line && show;
   const [going, setGoing] = useState(false);
   const [returned, setReturned] = useState(back);
   // Back from Google by the browser's Back: the page may come as it was left.
@@ -57,7 +60,14 @@ export function GoogleAsk({ from = "", labelId, back = false, onFile }: { from?:
     wentToGoogle();
     window.location.assign(googleUrl(from, said));
   };
-  const pods = said ? <p data-google-pods>{GOOGLE_POD_LINE}</p> : null;
+  const pods = line ? (
+    <div className="ga-pods" data-google-pods>
+      <p id="ga-pods">{GOOGLE_POD_LINE}</p>
+      <button type="button" role="switch" aria-checked={show} aria-labelledby="ga-pods" onClick={() => setShow(!show)}>
+        <i aria-hidden />
+      </button>
+    </div>
+  ) : null;
   const warns = view?.verified ? null : <p data-google-warns>{GOOGLE_ASK.warns}</p>;
   if (stuck && onFile)
     return (

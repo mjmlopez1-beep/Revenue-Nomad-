@@ -1,5 +1,5 @@
 /**
- * The new "Who's looking" page (RN_LOOK2: app/post/ui3/look2, lib/visitors/people.ts, read.ts), on the made-up world in
+ * The new "Visitors" page (RN_LOOK2: app/post/ui3/look2, lib/visitors/people.ts, read.ts), on the made-up world in
  * scripts/look2-world.mts and a real Postgres:
  *
  *   1. what shows for what is picked, as plain facts: the time, the place, the filters, the order, the headline, the chart, the address;
@@ -25,7 +25,7 @@ import { dayOf } from "../lib/visitors/core";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
-  console.log("RN_TEST_DATABASE_URL is not set, so the new Who's looking page is not tested here.");
+  console.log("RN_TEST_DATABASE_URL is not set, so the new Visitors page is not tested here.");
   process.exit(process.env.CI ? 1 : 0);
 }
 const ROOT = path.join(import.meta.dirname, "..");
@@ -510,7 +510,7 @@ try {
         await s.evaluate(() => { document.execCommand = () => true; });
         await box.getByRole("button", { name: "Try again" }).click();
         await box.waitFor({ state: "detached" });
-        await s.locator(".toast", { hasText: "The line is copied." }).first().waitFor();
+        await s.locator(".toast", { hasText: "Line copied." }).first().waitFor();
         check(`and once it copies at ${w}, the box goes and it says so`, true);
         await s.evaluate(() => { document.execCommand = () => false; });
         await s.locator(".toast").first().waitFor({ state: "detached" });
@@ -747,7 +747,7 @@ try {
       await p.locator(".l2-places button", { hasText: /^(Add it|Add your website)$/ }).click();
       const card = p.locator("[data-look-site]");
       const field = p.locator("#lk-site");
-      check(`the card at ${w} asks once: a headline, and a name for the field that only a screen reader says`, (await card.innerText()).replace(/\s*\n\s*/g, " | ") === "What is your website? | Add website | Only add a website you own." && (await field.getAttribute("aria-label")) === "Your website", await card.innerText());
+      check(`the card at ${w} asks once: a headline, and a name for the field that only a screen reader says`, (await card.innerText()).replace(/\s*\n\s*/g, " | ") === "What’s your website? | Add website | Only add a website you own." && (await field.getAttribute("aria-label")) === "Your website", await card.innerText());
       await shot(p, "own-ask", w);
       const none: unknown[] = [];
       for (const [name, typed, says] of CASES) {
@@ -835,7 +835,7 @@ try {
       await sleep(1200);
       await on("I already have one, again", "[data-look-find]", [NONE, "Find my profile"], NONE);
       await p.locator(".l2-places button", { hasText: /^(Add it|Add your website)$/ }).click();
-      await on("Add it", "[data-look-site]", ["What is your website?", "[yourname.com]", "Add website"], "lk-site");
+      await on("Add it", "[data-look-site]", ["What’s your website?", "[yourname.com]", "Add website"], "lk-site");
       await p.locator("#lk-site").fill("gmail.com");
       await p.keyboard.press("Enter");
       await p.locator("#lk-site-no", { hasText: "gmail.com" }).waitFor();
@@ -845,13 +845,13 @@ try {
       await p.locator("[data-look-firm]").waitFor();
       await on("The own firm question", "[data-look-card]", ["Is Juniper Grid your own firm?", "Yes, it's mine", "Use another website"], "Is Juniper Grid your own firm?");
       await p.getByRole("button", { name: "Use another website" }).click();
-      await on("Use another website", "[data-look-site]", ["What is your website?", "Add website"], "lk-site");
+      await on("Use another website", "[data-look-site]", ["What’s your website?", "Add website"], "lk-site");
       await p.locator("#lk-site").fill("niaellerton.example");
       await p.getByRole("button", { name: "Add website" }).click();
       await p.locator("[data-look-line]").waitFor();
       await on("Add website", "[data-look-line]", ["Put this line on every page of niaellerton.example.", "Copy the line"], "Put this line");
       await p.getByRole("button", { name: "Change the website" }).click();
-      await on("Change the website", "[data-look-site]", ["What is your website?", "[niaellerton.example]", "Save website"], "lk-site");
+      await on("Change the website", "[data-look-site]", ["What’s your website?", "[niaellerton.example]", "Save website"], "lk-site");
       await p.getByRole("link", { name: "Create it" }).evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
       await p.getByRole("link", { name: "Create it" }).click();
       await on("Create it", "[data-look-find]", ["Find my profile"], NONE);

@@ -234,7 +234,7 @@ async function main() {
   check("Privacy Policy: what goes after 30 days and that facts stay without your name", /After 30 days Merlin deletes your personal data: your profile/.test(privacy) && /Facts\s+you added to companies stay, with your name taken off/.test(privacy) && !/there is no button for this yet/.test(privacy));
   check("the data page and docs/data-flows.md say the same", /Close my account, on Your credits/.test(data) && /can be brought back for 30 days/.test(data) && /purgeMember/.test(doc) && /After 30 days/.test(doc) && !/there is no in-app button today/.test(doc));
   const ui = src("app/post/Settings.tsx");
-  check("the confirmation says what happens now, in 30 days and to a plan, and focuses Keep my account", ui.includes("Your account closes now") && ui.includes("After 30 days Merlin deletes your personal data") && ui.includes("A paid plan stops renewing") && /autoFocus onClick=\{\(\) => setAsking\(false\)\}>\s*Keep my account/.test(ui));
+  check("the confirmation says what happens now, in 30 days and to a plan, and focuses Keep my account", ui.includes("Your account closes now") && ui.includes("After 30 days Merlin deletes your personal data") && ui.includes("A paid plan stops renewing") && /autoFocus disabled=\{sent\} onClick=\{keep\}>\s*Keep my account/.test(ui));
 
   console.log("\nThe notes on the home page");
   const C = await import("../app/landing/contact");

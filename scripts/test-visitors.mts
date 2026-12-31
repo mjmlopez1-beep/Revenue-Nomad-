@@ -609,9 +609,9 @@ const React = await import("react");
   const inTrial = oneOf(r({ shut: true }), null, "Finance", PLAN("pro", 3));
   check("in the trial a company named here and not opened yet has its name, its own logo and one tap to open it", text(inTrial).includes("Someone at Copperleaf Logistics read your pricing.") && text(inTrial).includes("Open the company") && !text(inTrial).includes("Write a note") && text(inTrial).includes("Wrong company?"), text(inTrial));
   const { planCards } = await import("../lib/billing/compare");
-  const lines = (looking: boolean, ultra = false) => planCards({ closeHidden: !ultra, soon: [] } as never, looking).map((x) => x.items.filter((i) => /names a month|looked at you/.test(i)).join());
-  const TWO = "What kind of company looked at you|75 company names a month in Who's looking|";
-  check("each plan says what it has here in one line, Ultra only when it is sold, and nothing of it while the switch is off", lines(true).join("|") === TWO && lines(true, true).join("|") === `${TWO}200 company names a month in Who's looking` && lines(false).join("") === "" && JSON.stringify(planCards()) === JSON.stringify(planCards(undefined, false)), lines(true));
+  const lines = (looking: boolean, ultra = false) => planCards({ closeHidden: !ultra, soon: [] } as never, looking).map((x) => x.items.filter((i) => /by name a month|looked at you/.test(i)).join());
+  const TWO = "What kind of company looked at you|See 75 visitors by name a month|";
+  check("each plan says what it has here in one line, Ultra only when it is sold, and nothing of it while the switch is off", lines(true).join("|") === TWO && lines(true, true).join("|") === `${TWO}See 200 visitors by name a month` && lines(false).join("") === "" && JSON.stringify(planCards()) === JSON.stringify(planCards(undefined, false)), lines(true));
   const place = (o: object = {}) => ({ id: "profile", kind: "profile", website: null, connected: true, linked: true, missing: false, on: true, status: "working", ...o });
   const setup = (places: object[], more: object = {}) => draw(el(L.SetUp, { view: { today: T0, fn: "Finance", peers: "Finance", from: null, mine: [], others: [], places, sites: false, ...more }, set: noop, title: "Where Merlin looks" }));
   const link0 = text(setup([place({ linked: false, connected: false, on: false, status: "waiting" })]));
@@ -637,14 +637,14 @@ const React = await import("react");
   check("a card and the page never say one sentence twice", [page, clientPage, lockedPage, link0, freePage, ...fullPage].every((t) => new Set(t).size === t.length), [page, clientPage, lockedPage, link0].map((t) => t.filter((x, n) => t.indexOf(x) !== n)));
 
   const day0 = { day: T0, ruled: { home: 5, vpn: 2 }, visits: 200, companies: 2, named: 9, unconfirmed: 1, later: 3, unlinked: 40, taps: 2, lookups: 9, networks: 4, credits: 14 };
-  const score = (o: object = {}) => text(draw(el(D.LookingCard, { d: { days: [day0], companies: 2, marks: { right: 0, wrong: 0 }, trial: { visits: 200, named: 1, acted: 1 }, limits: { day: 2_000, month: 10_000 }, price: { credits: 1_638, companies: 78 }, line: "<script>", plain: "<script async>", ...o } })));
+  const score = (o: object = {}) => text(draw(el(D.LookingCard, { d: { days: [day0], companies: 2, marks: { right: 0, wrong: 0 }, trial: { visits: 200, named: 1, acted: 1 }, limits: { day: 2_000, month: 10_000 }, price: { credits: 1_638, companies: 78 }, spend: { credits: 1_650, usd: 1.65, budgetUsd: 75 }, line: "<script>", plain: "<script async>", ...o } })));
   const s0 = score();
   check("the scorecard counts different companies, wrong ones, and the visits nobody could be asked about", s0.includes("2 companies looked at members in 30 days.") && [["Visits with a name", "9"], ["Couldn't be asked about", "A limit was reached, or a source was away", "3"], ["Profiles not on Merlin", "Not counted as visits", "40"], ["\u201cWrong company?\u201d taps", "2"]].every((x) => s0.join("|").includes(x.join("|"))), s0);
   check("test 1: 30 people at work, 9 in 10 names right; test 2: 90 days, the share named and who acted", s0.join("|").includes("Test 1: 30 people at work|Pass: 9 in 10 names right|None checked") && s0.join("|").includes("Test 2: 90 days|1 member acted on a name|Under 1% named") && !s0.some((x) => /20 companies|20 real/.test(x)), s0);
   const d3 = src("app/post/admin3/Data3.tsx");
   check(
     "it has both lines to copy, each on its own button, and says where the credits stop, all in",
-    s0.includes("Copy the site's line") && s0.includes("Copy the plain line") && s0.join("|").includes("Firecrawl credits|Stops at 2,000 a day, 10,000 a month|14|Credits a named company|This month: 1,638 for 78 at members' own pages|21.0") && score({ price: { credits: 40, companies: 0 } }).join("|").includes("Credits a named company|No company named this month|None") && /copyText\(d\.line!\)\}>\s*Copy the site&apos;s line/.test(d3) && /copyText\(d\.plain!\)\}>\s*Copy the plain line/.test(d3),
+    s0.includes("Copy the site's line") && s0.includes("Copy the plain line") && s0.join("|").includes("Firecrawl credits|Stops at 2,000 a day, 10,000 a month|14|Spent on visits this month|Not counted in the $75 monthly budget|1,650 credits, $1.65|Credits a named company|This month: 1,638 for 78 at members' own pages|21.0") && score({ price: { credits: 40, companies: 0 } }).join("|").includes("Credits a named company|No company named this month|None") && /copyText\(d\.line!\)\}>\s*Copy the site&apos;s line/.test(d3) && /copyText\(d\.plain!\)\}>\s*Copy the plain line/.test(d3),
     s0,
   );
   const verdict = (right: number, wrong: number) => score({ marks: { right, wrong } }).find((x) => / right/.test(x) && / of /.test(x) && !/Pass/.test(x));
@@ -664,7 +664,7 @@ const React = await import("react");
     check("...and with nobody yet, it says so", none.includes("No one visited Merlin's public pages in 30 days.") && !none.includes("Right |"), none);
   }
   check("the owner's list counts every name still to check, not only those it shows", nameHead([named[1]], 30) === "Check 30 names." && nameHead([named[1], { ...named[1], website: "b.example" }], 0) === "All names are checked.");
-  check("with the database away the card says so, with Try again", text(draw(el(D.LookingAway, { again: noop }))).join("|") === "Who's looking|The visits couldn't be read.|Try again");
+  check("with the database away the card says so, with Try again", text(draw(el(D.LookingAway, { again: noop }))).join("|") === "Visitors|The visits couldn't be read.|Try again");
   check("the owner's list says how each name was found, with Right and Wrong", text(nc).includes("Check 1 name.") && text(nc).some((x) => /^Its own network · .+ · 1 member says wrong$/.test(x)) && text(nc).some((x) => /^Two sources agree · /.test(x)) && (nc.match(/>Right</g) ?? []).length === 2 && (nc.match(/>Wrong</g) ?? []).length === 2 && (nc.match(/aria-pressed="true"/g) ?? []).length === 1, text(nc));
 
   const A3 = await import("../app/post/alerts/model");
@@ -1490,7 +1490,9 @@ try {
       check("a month on Pro with 78 companies names 75, and the busy day of 15 stops none of them", company === 78 && full.mine.length === 78 && full.plan!.used === 75 && full.mine.filter((r) => !r.locked).length === 75, [company, full.mine.length, full.plan]);
       check("number 76 and the rest are described and never named", locked.length === 3 && locked.every((r) => r.name === null && r.website === null && r.id === null && r.latest >= C.dayOf(end, 3)), locked.map((r) => r.latest));
       check("the whole month's credits stay under that member's limit, and the busy day under the day's", used === 78 * 21 && used <= S.memberLimits(75).month && busyDay === 15 * 21 && busyDay <= S.memberLimits(75).day, [used, busyDay]);
-      const price = (await S.visitorScore(30, end)).price;
+      await db.query("INSERT INTO visitor_counts (day, what, n) VALUES ($1::date, 'self:credits', 12)", [C.dayOf(end)]);
+      const { price, spend: total } = await S.visitorScore(30, end);
+      check("and what the whole month's visits cost, Merlin's own pages too, beside the budget that doesn't count it", total.credits === used + 12 && Math.abs(total.usd - (used + 12) / 1000) < 1e-9 && total.budgetUsd === 75, total);
       check("the owner's page says what a named company costs this month: 21 credits here", price.credits === used && price.companies === 78, price);
       // A flood of visits in one day.
       const flood = end + 5 * DAY;

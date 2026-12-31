@@ -34,6 +34,12 @@ export interface LiveRow {
   ago: number;
 }
 type Known = Pick<LiveRow, "name" | "website" | "id" | "about" | "key">;
+/** `n`: visits on Home, Pricing, About and other pages. `was`: visits from before the kind of page was counted, with none to say. */
+export interface LiveDay {
+  day: string;
+  n: [number, number, number, number];
+  was?: number;
+}
 export interface LiveView {
   /** The day the server goes by (YYYY-MM-DD). */
   today: string;
@@ -42,7 +48,7 @@ export interface LiveView {
   look: Look["r"] | null;
   rows: LiveRow[];
   /** The days of the chart, the oldest first: visits on Home, Pricing, About and other pages. */
-  days: { day: string; n: [number, number, number, number] }[];
+  days: LiveDay[];
 }
 export interface SiteBuilt {
   key: string;
@@ -74,6 +80,36 @@ async function namesFor(me: Member, sites: readonly string[], nowMs: number): Pr
   return by;
 }
 
+/**
+ * A website from before this page: what Merlin already had of its visits. Up to the day the kinds of page were first counted (`cut`): each company's
+ * pages, and the visits the member was already told of on Home, which are one number for all their websites, so only while they have one.
+ */
+async function before(site: Site, first: string, today: string, n: Map<string, number>): Promise<Map<string, number>> {
+  const p = await visitorsPool();
+  const r = (await p.query<{ cut: string | null; told: string | null; one: boolean }>(
+    `SELECT (SELECT min(day)::text FROM visitor_kinds WHERE key = $1) AS cut, (SELECT told::text FROM visitor_built WHERE key = $1) AS told,
+       (SELECT count(*) = 1 FROM visitor_sites WHERE member = $2 AND kind = 'website') AS one`, [site.key, site.member])).rows[0];
+  const cut = r.cut ?? today;
+  // Added on this page: nothing came before, and its first day is all in the kinds.
+  const older = !r.told || r.told > site.since.slice(0, 10);
+  const was = new Map<string, number>();
+  if (cut < first) return was;
+  const named = new Map<string, Set<string>>();
+  for (const x of (await p.query<{ day: string; company: string; page: string }>("SELECT DISTINCT day::text AS day, company, page FROM visitor_days WHERE key = $1 AND day >= $2::date AND day <= $3::date", [site.key, first, cut])).rows) {
+    named.set(x.day, (named.get(x.day) ?? new Set()).add(x.company));
+    const page = (LIVE_PAGES as readonly string[]).includes(x.page) ? x.page : "other";
+    if (x.day < cut) n.set(`${x.day} ${page}`, (n.get(`${x.day} ${page}`) ?? 0) + 1);
+  }
+  const views = r.one ? (await p.query<{ day: string; n: number }>("SELECT day::text AS day, n FROM visitor_views WHERE member = $1 AND place = 'site' AND day >= $2::date AND day <= $3::date", [site.member, first, cut])).rows : [];
+  const all = new Map(views.map((x) => [x.day, x.n]));
+  for (const day of new Set([...named.keys(), ...all.keys()])) {
+    const people = Math.max(all.get(day) ?? 0, named.get(day)?.size ?? 0);
+    const left = day < cut ? people - (named.get(day)?.size ?? 0) : older ? people - LIVE_PAGES.reduce((a, k) => a + (n.get(`${day} ${k}`) ?? 0), 0) : 0;
+    if (left > 0) was.set(day, left);
+  }
+  return was;
+}
+
 /** GET ?live=<website>. Null: not one of theirs. */
 export async function liveView(me: Member, key: string, nowMs = Date.now()): Promise<LiveView | null> {
   const site = await mine(me, key);
@@ -86,12 +122,13 @@ export async function liveView(me: Member, key: string, nowMs = Date.now()): Pro
   const n = new Map<string, number>();
   for (const r of (await (await visitorsPool()).query<{ day: string; page: string; n: number }>("SELECT day::text AS day, page, n FROM visitor_kinds WHERE key = $1 AND day >= $2::date", [key, first])).rows) n.set(`${r.day} ${r.page}`, r.n);
   for (const w of liveWaiting(key)) n.set(`${w.day} ${w.page}`, Math.max(0, (n.get(`${w.day} ${w.page}`) ?? 0) + w.n));
+  const was = await before(site, first, today, n);
   // From the day the website was first counted, never days before it.
-  const from = [...n.keys()].map((k) => k.slice(0, 10)).sort()[0] ?? today;
+  const from = [...n.keys(), ...was.keys()].map((k) => k.slice(0, 10)).sort()[0] ?? today;
   const days: LiveView["days"] = [];
   for (let back = CHART_DAYS - 1; back >= 0; back--) {
     const day = dayOf(nowMs, back);
-    if (day >= from) days.push({ day, n: LIVE_PAGES.map((p) => n.get(`${day} ${p}`) ?? 0) as [number, number, number, number] });
+    if (day >= from) days.push({ day, n: LIVE_PAGES.map((p) => n.get(`${day} ${p}`) ?? 0) as [number, number, number, number], ...(was.has(day) ? { was: was.get(day) } : {}) });
   }
   return {
     today,

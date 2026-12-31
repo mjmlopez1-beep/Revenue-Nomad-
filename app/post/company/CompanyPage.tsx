@@ -23,6 +23,7 @@
  * note being changed), then the page, and focus goes back to the row it was opened from. The tabs
  * are a tab list: Left and Right move between them, Home and End go to the ends.
  */
+import { onlyYou } from "@/lib/policy/words";
 import { SlackConnect } from "../../ui/SlackConnect";
 import { crystalHere } from "../todayModel";
 import { junkContact } from "@/lib/junkContact";
@@ -495,7 +496,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <RecordWays i={i} fallback={<SmartWaysIn i={i} />} />
             <YourWayIn i={i} seats={wayInSeatsOf(i, mine)} />
             <p className="co-legend">
-              Each way in reads from you, through a person, to the company. From seats on Merlin{app?.network ? ", and what you brought in" : ""}. Only you see who you know.{" "}
+              Each way in reads from you, through a person, to the company. From seats on Merlin{app?.network ? ", and what you brought in" : ""}. {onlyYou("who you know")}{" "}
               <a
                 className="tp-link"
                 href={app?.hrefOf("warm") ?? "/?p=warm"}
@@ -724,7 +725,7 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
   const addIn = (k: KnownPersonView) => ({ companyId, company: i?.c.name ?? "", own: !!i?.c.added || !!i?.engs.some((e) => e.yours), name: k.name, title: k.title, known: k, knownKey: k.key });
   return (
     <div className="co-also" aria-label="In your contacts, not on Merlin yet">
-      <p className="co-sub">In your own contacts and not on Merlin yet. Only you see them. Add one and earn a credit.</p>
+      <p className="co-sub">In your own contacts and not on Merlin yet. {onlyYou()} Add one and earn a credit.</p>
       <ul className="co-also-list">
         {people.map((k) => (
           <li key={k.key}>

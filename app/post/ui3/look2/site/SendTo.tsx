@@ -41,7 +41,7 @@ export function SendTo({ site }: { site: string }) {
     if (p.can === "open-free")
       return (
         <button type="button" className="sl-tb w" disabled={!!busy} aria-busy={busy === id} onClick={() => void open(p, false)} data-send-free>
-          Open free
+          Unlock free
         </button>
       );
     if (!p.co.name || (p.co.locked && p.can !== "open-add")) return <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="sl-tb w" coin />;

@@ -143,13 +143,13 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
           {head}
           {failed ? (
             <div className="lk-none" role="status">
-              <h1 className="lk-h1">Who&apos;s looking didn&apos;t load.</h1>
+              <h1 className="lk-h1">Your visitors didn&apos;t load.</h1>
               <button type="button" className="m-btn m-btn-primary" onClick={load}>
                 Try again
               </button>
             </div>
           ) : (
-            <Wait line="Loading who's looking" shape="cards" />
+            <Wait line="Loading your visitors" shape="cards" />
           )}
         </div>
       </PageShell>
@@ -387,7 +387,7 @@ export const AskFunction = () => {
 };
 export const Back = ({ onClick }: { onClick: () => void }) => (
   <button type="button" className="lk-back" onClick={onClick}>
-    <Ic n="back" /> Who&apos;s looking
+    <Ic n="back" /> Visitors
   </button>
 );
 
@@ -726,7 +726,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   const waits = own.find((p) => p.status === "waiting") ?? null;
   const editing = !!waits && !waits.connected && edit === waits.id;
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${waits.website}:\n\n${waits.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${waits.plain}\n\nThank you.`)}` : null;
-  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "The line is copied." : line, !ok));
+  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "Line copied." : line, !ok));
   return (
     <div className="lk-set">
       <article className="lk-detail">

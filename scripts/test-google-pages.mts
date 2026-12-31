@@ -834,7 +834,10 @@ async function main() {
     check("no place left at Google: said in one line, the LinkedIn file first, and Google still open", (await stuck({ full: true })).endsWith(`|Google has no place left for Merlin right now.|Your LinkedIn file shows who you know too.|Add LinkedIn file|Continue with Google|${GOOGLE_ASK.warns}|`), await stuck({ full: true }));
     check("back from Google with nothing: the same way on", (await stuck({}, true)).endsWith(`|Google didn't connect.|Your LinkedIn file shows who you know too.|Add LinkedIn file|Try Google again|${GOOGLE_ASK.warns}|`), await stuck({}, true));
     const pods = await drawn({ podLine: true, verified: true });
-    check("names from Google show in their pods: said here, beside the button", pods.includes("|Your pod sees names from Google too. Turn it off any time.|"), pods);
+    check("names from Google show in their pods: said here, before the button", pods.includes("|Your pods can see these people&#x27;s names.|") || pods.includes("|Your pods can see these people's names.|"), pods);
+    const sw = renderToStaticMarkup(React.createElement(GoogleAsk));
+    check("with its switch, on as they come, named by the line itself", /<p id="ga-pods">Your pods can see these people('|&#x27;)s names\.<\/p>/.test(sw) && /role="switch" aria-checked="true" aria-labelledby="ga-pods"/.test(sw) && !/ga-pods/.test(plain));
+    check("the switch off: the address no longer says the line was agreed to", /const said = line && show;/.test(readFileSync("app/post/network/GoogleAsk.tsx", "utf8")) && /googleUrl\(from, said\)/.test(readFileSync("app/post/network/GoogleAsk.tsx", "utf8")));
     check("the address says the pods line was shown only when it was", S.googleUrl("", true) === "/api/integrations/google/start?pods=1" && S.googleUrl() === "/api/integrations/google/start" && S.googleUrl("onboard", true) === "/api/integrations/google/start?from=onboard&pods=1");
     let seen: unknown = null, closed = 0;
     S.startGoogle({ onClose: () => closed++ });

@@ -1,5 +1,5 @@
 /**
- * Who's looking on Home (RN_LOOK_HOME, off): the card between Today and Your targets, the lead above everything, the posts about a member's
+ * Visitors on Home (RN_LOOK_HOME, off): the card between Today and Your targets, the lead above everything, the posts about a member's
  * public pages and the lead's email. On Home's made-up world (scripts/homeLoopWorld.mts) and a real Postgres:
  *
  *   1. which card shows and what it says, as plain facts;
@@ -21,7 +21,7 @@ import { oneDay } from "./oneDay.mjs";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
-  console.log("RN_TEST_DATABASE_URL is not set, so Who's looking on Home is not tested here.");
+  console.log("RN_TEST_DATABASE_URL is not set, so Visitors on Home is not tested here.");
   console.log("0 passed, 0 failed: NOTHING WAS TESTED");
   process.exit(process.env.CI ? 1 : 0);
 }
@@ -82,7 +82,7 @@ await adminDb.connect().catch((e: Error) => {
   process.exit(1);
 });
 // One to three minutes: a reader who stops it early still sees how far it came.
-console.log("Who's looking on Home: about 110 checks, 1 to 3 minutes, with a built server on the way");
+console.log("Visitors on Home: about 110 checks, 1 to 3 minutes, with a built server on the way");
 await adminDb.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
 await adminDb.query(`CREATE DATABASE ${DB}`);
 const url = (() => { const u = new URL(BASE); u.pathname = `/${DB}`; return u.toString(); })();
@@ -631,7 +631,7 @@ try {
     check("Not now takes the card away, and Undo brings it back", true);
     await p.locator("[data-home-go]").click();
     await p.locator("[data-looking=setup]").waitFor();
-    check("Set it up opens the set-up of Who's looking", true);
+    check("Set it up opens the set-up of Visitors", true);
     await p.context().close();
     const q = await open(1440, STATES["1-company"].v);
     await q.locator("[data-home-go]").click();
@@ -669,7 +669,7 @@ try {
     await p.getByText("Birchwell Software").first().waitFor({ timeout: 40_000 });
     await sleep(700);
     const said = await p.locator("main").first().innerText();
-    check(`Who's looking at ${w} says who fits`, said.includes(W.FITS_WORDS) && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), said.slice(0, 900));
+    check(`Visitors at ${w} says who fits`, said.includes(W.FITS_WORDS) && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), said.slice(0, 900));
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `9-looking-${w}.png`) });
     await ctx.close();
   }

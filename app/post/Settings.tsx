@@ -1,7 +1,7 @@
 "use client";
 
 /** Member settings shown on Your credits: the way to Notifications (every email and Slack post), the sign-in link actions, and closing the account. */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { copyMyLink, post, useToast, errorText } from "../ui/shared";
 import { LEAVE_WAIT_MS, SAVING, clearTheWay, stayHere } from "../ui/instant";
 import "./pages.css";
@@ -120,7 +120,7 @@ export function SignInActions({ emailOn, refresh, email = true }: { emailOn: boo
   const rotate = async () => {
     setBusy(true);
     // The old link stops working in every tab here too, until it has the new one: what is on its way is saved first.
-    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Tap it again to go ahead without it." });
+    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Tap it again to go ahead without it.", gone: () => void post({ rotateLink: true }, true) });
     if (!way.ok) return setBusy(false), toast(way.line, true, { ms: 12_000, only: true });
     const r = await post<{ message?: string }>({ rotateLink: true });
     stayHere();
@@ -183,21 +183,42 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
   const [busy, setBusy] = useState(false);
   // Why are you leaving? (lib/leaving.ts): optional, sent with the close. Tapping one again takes it back.
   const [why, setWhy] = useState<LeavingReason | null>(null);
+  /** "Keep my account" while the close still waits for a switch to save. Once it is sent, there is nothing left to keep. */
+  const kept = useRef(false);
+  const [sent, setSent] = useState(false);
+  // The same, known at once: a tap in the moment between the send and the button going grey must not look like it kept the account.
+  const out = useRef(false);
+  const mark = (on: boolean) => ((out.current = on), setSent(on));
+  const keep = () => {
+    if (out.current) return;
+    kept.current = true;
+    setAsking(false);
+  };
+  // It goes through even when the page is shut in the same moment.
+  const send = () => {
+    mark(true);
+    return fetch("/api/account", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "close", confirm: true, ...(why ? { reason: why } : {}) }) });
+  };
   const close = async () => {
+    kept.current = false;
     setBusy(true);
-    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Close your account again to go ahead without it." });
+    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Close your account again to go ahead without it.", gone: () => !kept.current && void send().catch(() => {}) });
+    // Keep my account, tapped while it still waited: nothing was sent.
+    if (kept.current) return stayHere(), setBusy(false);
     if (!way.ok) return setBusy(false), toast(way.line, true, { ms: 12_000, only: true });
     try {
-      const r = await fetch("/api/account", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "close", confirm: true, ...(why ? { reason: why } : {}) }) });
+      const r = await send();
       const j = (await r.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!r.ok) {
         stayHere();
+        mark(false);
         setBusy(false);
         return toast(errorText(r.status, j.error, "That didn't go through. Try again."), true);
       }
       window.location.assign("/?closed=1");
     } catch {
       stayHere();
+      mark(false);
       setBusy(false);
       toast("Merlin couldn't be reached. Check your connection and try again.", true);
     }
@@ -216,7 +237,7 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
           role="group"
           aria-labelledby="tp-set-close"
           onKeyDown={(e) => {
-            if (e.key === "Escape") setAsking(false);
+            if (e.key === "Escape") keep();
           }}
         >
           <p className="cr-note">{CLOSE_ACCOUNT.lead}</p>
@@ -228,7 +249,7 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
             <button type="button" className="btn btn-sm tp-btn-red" disabled={busy} aria-busy={busy} onClick={() => void close()}>
               {busy ? "Closing" : CLOSE_ACCOUNT.confirm}
             </button>
-            <button type="button" className="btn btn-sm btn-pine" autoFocus onClick={() => setAsking(false)}>
+            <button type="button" className="btn btn-sm btn-pine" autoFocus disabled={sent} onClick={keep}>
               Keep my account
             </button>
           </span>

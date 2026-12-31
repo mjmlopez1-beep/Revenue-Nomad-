@@ -301,7 +301,7 @@ async function main() {
       world((s) => {
         for (const c of seed.companies) s.unlocks[`${c.id}.identity`] = members.map((m) => m.id);
         const p = PC.newPod(POD, "Made up pod", ADA.id, null, "k", ago(5)) as unknown as Any;
-        p.members = [ADA, BEA].map((m) => ({ ...p.members[0], id: m.id, at: ago(5), share: true }));
+        p.members = [ADA, BEA].map((m) => ({ ...p.members[0], id: m.id, at: ago(5), share: true, named: true }));
         s.pods = { list: [p], share: {} };
         s.paths[BEA.id] = file(X);
         // Both joined with 1.8, with what they have at Google now, unless the case says otherwise.

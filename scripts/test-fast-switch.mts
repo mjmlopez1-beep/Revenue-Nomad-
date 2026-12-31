@@ -11,7 +11,8 @@
  *   FAST_ROOT=<another built checkout> runs the browser part against that one, to see it fail there.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { makeHiringWorld } from "./hiring-world.mts";
 
@@ -99,10 +100,10 @@ const check = (name: string, ok: unknown, detail?: unknown) => {
   await sleep(60);
 
   // Leaving the account: every tap in every lane first (app/ui/instant.ts clearTheWay).
-  const { clearTheWay, stayHere, mayLose } = await import("../app/ui/instant.ts");
+  const { NOT_SAVED, UNREACHED, clearTheWay, stayHere, mayLose, unsure } = await import("../app/ui/instant.ts");
   const second = new Lane<S>("test-2", "Another");
   let slow = 0;
-  const go = () => clearTheWay({ slow: () => slow++, again: "Again." });
+  const go = () => clearTheWay({ slow: () => slow++, again: "Again.", gone: () => {} });
   void tap("a", 20, 40);
   void tap("b", 21, 40);
   let late = 0;
@@ -121,6 +122,12 @@ const check = (name: string, ok: unknown, detail?: unknown) => {
   const stop = await go();
   check("one that was refused stops it, by name", !stop.ok && stop.line === "The switch didn't save. Again.", stop);
   check("a longer wait is said", slow === 1, slow);
+  void lane.tap({ key: "a", what: "The switch", show: (s) => s, save: () => Promise.reject(new Error("made up: the answer was lost")) });
+  const lostAnswer = await go();
+  const src = (f: string) => readFileSync(path.join(HERE, f), "utf8");
+  const words = [NOT_SAVED, UNREACHED, /SERVER_PROBLEM = "([^"]+)"/.exec(src("app/ui/shared.tsx"))![1], /NOT_KNOWN = "([^"]+)"/.exec(src("app/ui/netGuard.ts"))![1], ""];
+  check("no answer, a broken one and an unsure one are never told as a no", words.every(unsure) && !unsure("You're signed out. Sign in again.") && !unsure("That didn't save. Try again."), words);
+  check("one whose answer was lost may have been saved: it says so", !lostAnswer.ok && lostAnswer.line === "The switch may not have saved. Again.", lostAnswer);
   check("asked again, it goes", (await go()).ok);
   stayHere();
 }
@@ -235,6 +242,14 @@ const signOut = async (p: any, width: number) => {
   await p.getByRole("menuitem", { name: "Sign out" }).click();
 };
 const isOut = (ctx: any, ms = 15_000) => until(async () => !(await ctx.cookies(BASE)).some((c: any) => c.name === "rn_table" && c.value), ms);
+/** Their account is closed, as the server's own file says. */
+const closed = (m: { id: string }): boolean => {
+  try {
+    return !!JSON.parse(readFileSync(path.join(env.RN_DATA_DIR, "intel.json"), "utf8")).closures?.[m.id];
+  } catch {
+    return false;
+  }
+};
 const kept = async (): Promise<[boolean, boolean]> => {
   const m = (await table()).me;
   return [m.leads !== false, !!m.nameHidden];
@@ -267,14 +282,14 @@ for (const width of [390, 1280]) {
     await ctx.close();
   }
   await reset();
-  for (const [what, set] of [["refused", { refuse: true }], ["with no connection", { down: true }]] as const) {
+  for (const [what, set, say] of [["refused", { refuse: true }, /"Hide my name on my seats" didn't save\./], ["with no connection", { down: true }, /"Hide my name on my seats" may not have saved\. Sign out again/]] as const) {
     const { ctx, page, how } = await pageFor(width);
     await atPrivacy(page);
     // Long enough that Sign out is always tapped before the answer, on a busy machine too.
     Object.assign(how, { ms: HELD }, set);
     await flip(page, HIDE);
     await signOut(page, width);
-    check(`${at} a save ${what}: it stops, and says which setting`, (await heard(page, /"Hide my name on my seats" didn't save\./, 12_000)) && !(await isOut(ctx, 1000)), await lineOf(page));
+    check(`${at} a save ${what}: it stops, and says which setting`, (await heard(page, say, 12_000)) && !(await isOut(ctx, 1000)), await lineOf(page));
     if (SHOTS && what === "refused") await page.screenshot({ path: path.join(SHOTS, `out-refused-${width}.png`) });
     Object.assign(how, { ms: 0, refuse: false, down: false });
     await signOut(page, width);
@@ -348,9 +363,136 @@ for (const width of [390, 1280]) {
   await page.getByRole("button", { name: "Close my account" }).click();
   await page.locator(".tp-btn-red", { hasText: "Close my account" }).click();
   check("closing the account: it says it is saving first", await heard(page, /Saving your changes/, 2500), await lineOf(page));
-  await isOut(ctx, 20_000);
+  // The close itself is waited for: the cookie can go a moment before the browser tells of the answer it came with.
+  await until(async () => order.some((x) => x.startsWith("close")), 25_000);
   check("closing the account: the switch is saved, then the account closes", order.join() === "switch 200,close 200", order);
+  check("closing the account: signed out, and it is closed on the server", (await isOut(ctx, 5000)) && closed(W.ACTIVE[2]), closed(W.ACTIVE[2]));
   await ctx.close();
+}
+{
+  /* The page is shut, or left, or the member thinks again, while a switch is still on its way. A proxy holds the switch, so nothing hangs on the page. */
+  let got: string[] = [];
+  const PROXY = PORT + 1;
+  const proxy = http.createServer((q, a) => {
+    const parts: Buffer[] = [];
+    q.on("data", (x: Buffer) => parts.push(x));
+    q.on("end", async () => {
+      const body = Buffer.concat(parts);
+      // Of this member's page: one before it can still have a switch on its way.
+      const mine = got;
+      const kind = q.method !== "POST" ? "" : (["nameHidden", '"op":"close"', '"signOut":true'].find((x) => body.includes(x)) ?? "");
+      if (kind === "nameHidden") await sleep(HELD);
+      const up = http.request({ host: "127.0.0.1", port: PORT, method: q.method, path: q.url, headers: q.headers, agent: false }, (r) => {
+        if (kind) mine.push(`${kind.replace(/\W|op|true/g, "")} ${r.statusCode}`);
+        a.writeHead(r.statusCode ?? 502, r.headers);
+        r.pipe(a);
+      });
+      up.on("error", () => a.destroy());
+      up.end(body);
+    });
+  });
+  await new Promise<void>((r) => proxy.listen(PROXY, "127.0.0.1", r));
+  const there = `http://127.0.0.1:${PROXY}`;
+  const signedIn = async (m: any) => !!((await (await fetch(`${BASE}/api/table`, { headers: { cookie: `rn_table=${m.token}` } })).json()) as any).me;
+  const begin = async (m: any, width: number, tap = true) => {
+    got = [];
+    const ctx = await browser.newContext({ viewport: { width, height: 800 } });
+    await ctx.addInitScript("window.__name = (f) => f;");
+    await ctx.addCookies([{ name: "rn_table", value: m.token, url: BASE }]);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(30_000);
+    await page.goto(`${there}/?p=settings&sec=data`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Close my account" }).waitFor();
+    await page.goto(`${there}/?p=settings&sec=priv`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("switch", { name: HIDE }).waitFor();
+    await sleep(1200);
+    if (tap) await flip(page, HIDE);
+    return { ctx, page };
+  };
+  const toClose = async (page: any) => {
+    await page.locator("button, a").filter({ hasText: /^Your account/, visible: true }).first().click();
+    await page.getByRole("button", { name: "Close my account" }).click();
+    await page.locator(".tp-btn-red", { hasText: "Close my account" }).click();
+    await heard(page, /Saving your changes/, 2500);
+  };
+  const members = W.ACTIVE.slice(3);
+  // "google": off to Google from the guided first session, whose way back is its people stop.
+  type How = "shut" | "left" | "google";
+  const go = async (page: any, how: How) => {
+    if (how === "shut") await page.close({ runBeforeUnload: true });
+    else await page.goto(how === "left" ? "about:blank" : `${there}/api/integrations/google/start?from=session`, { waitUntil: "commit" }).catch(() => {});
+  };
+  for (const how of ["shut", "left", "google"] as How[]) {
+    const m = members.shift()!;
+    const { ctx, page } = await begin(m, 1280);
+    await toClose(page);
+    const waited = !got.some((x) => x.startsWith("close"));
+    await go(page, how);
+    const ok = await until(() => Promise.resolve(closed(m)), 12_000);
+    check(`closing the account, and the page is ${how} while a switch still saves: the account closes`, waited && ok && !(await signedIn(m)), { waited, got });
+    await ctx.close();
+  }
+  {
+    const m = members.shift()!;
+    const { ctx, page } = await begin(m, 1280);
+    await toClose(page);
+    await page.getByRole("button", { name: "Keep my account" }).click();
+    await sleep(HELD + 2500);
+    check("Keep my account, tapped while the close still waits: nothing closes, and the switch is saved", !closed(m) && (await signedIn(m)) && got.join() === "nameHidden 200", got);
+    const box = page.locator("[data-close-account]");
+    await box.getByRole("button", { name: "Close my account" }).click();
+    await page.locator(".tp-btn-red", { hasText: "Close my account" }).click();
+    check("...asked again after that, it closes", await until(() => Promise.resolve(closed(m)), 12_000), got);
+    await ctx.close();
+  }
+  // Tapped in the very moment around the send: before it nothing goes, after it nothing pretends.
+  for (const when of ["before", "after"] as const) {
+    const m = members.shift()!;
+    const { ctx, page } = await begin(m, 1280, false);
+    await page.evaluate((when: string) => {
+      const real = window.fetch.bind(window);
+      const keep = () => ([...document.querySelectorAll("button")].find((b) => b.textContent === "Keep my account") as HTMLButtonElement).click();
+      window.fetch = async (u: any, o?: any) => {
+        const body = String(o?.body ?? "");
+        if (when === "after" && body.includes('"op":"close"')) {
+          const sent = real(u, o);
+          keep();
+          setTimeout(() => ((window as any).__held = !!document.querySelector("[data-close-account][data-asking]")), 300);
+          await new Promise((r) => setTimeout(r, 1500));
+          return sent;
+        }
+        const r = await real(u, o);
+        // The switch's answer is in the page's hands: the close goes a moment later.
+        if (when === "before" && body.includes("nameHidden")) keep();
+        return r;
+      };
+    }, when);
+    await flip(page, HIDE);
+    await toClose(page);
+    if (when === "before") {
+      await sleep(HELD + 2500);
+      check("Keep my account, tapped just before the close goes: nothing closes", !closed(m) && (await signedIn(m)) && !got.some((x) => x.startsWith("close")), got);
+    } else {
+      const asking = await until(() => page.evaluate(() => (window as any).__held === true), 9000);
+      check("Keep my account, tapped once the close is sent: the question stays, never as if it were kept", asking, got);
+      check("...and the account closes", await until(() => Promise.resolve(closed(m)), 12_000), got);
+    }
+    await ctx.close();
+  }
+  for (const [how, width] of [["shut", 390], ["left", 1280], ["google", 1280]] as [How, number][]) {
+    const m = members.shift()!;
+    const { ctx, page } = await begin(m, width);
+    await signOut(page, width);
+    await heard(page, /Saving your changes/, 2500);
+    const waited = !got.some((x) => x.startsWith("signOut"));
+    await go(page, how);
+    const ok = await isOut(ctx, 12_000);
+    await until(() => Promise.resolve(got.length > 1), 6000);
+    check(`${width}: sign out, and the page is ${how} while a switch still saves: signed out, and the switch is saved`, waited && ok && got.includes("nameHidden 200") && got.includes("signOut 200"), { waited, ok, got });
+    await ctx.close();
+  }
+  proxy.closeAllConnections();
+  proxy.close();
 }
 if (process.env.FAST_ONLY === "out") {
   await browser.close();

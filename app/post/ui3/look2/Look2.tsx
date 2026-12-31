@@ -123,7 +123,15 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const alone = phone && !!picked;
   useLayoutEffect(() => void (alone || !listAt.current || (window.scrollTo(0, listAt.current), (listAt.current = 0))), [alone]);
   const go = (to: typeof at) => (setAt(to), toTop());
-  const live = useSite(at === "list" ? view : null);
+  const live = useSite(at === "list" ? view : null, load);
+  // Back to a tab left open: what was done on another device, or since, is on it.
+  const onNew = !!view?.look2?.site;
+  useEffect(() => {
+    if (!onNew) return;
+    const seen = () => document.visibilityState === "visible" && void ask().then((r) => r.view && setView(r.view));
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, [onNew]);
   // A company the live page just saw is in the list at once: the first one takes the place of the companies to send the website to.
   const came = live.v?.rows.filter((r) => r.who === "company").length ?? 0;
   useEffect(() => void (came && load()), [came, load]);
@@ -135,13 +143,13 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
           {head}
           {failed ? (
             <div className="lk-none" role="status">
-              <h1 className="lk-h1">Who&apos;s looking didn&apos;t load.</h1>
+              <h1 className="lk-h1">Your visitors didn&apos;t load.</h1>
               <button type="button" className="m-btn m-btn-primary" onClick={load}>
                 Try again
               </button>
             </div>
           ) : (
-            <Wait line="Loading who's looking" shape="cards" />
+            <Wait line="Loading your visitors" shape="cards" />
           )}
         </div>
       </PageShell>

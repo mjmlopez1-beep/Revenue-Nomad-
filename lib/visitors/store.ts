@@ -24,9 +24,11 @@ import { DATA_DIR, isAdmin, loadSeed, loadState, tableInternals, testAccountIds,
 import { FUNCTIONS, functionOf, isSharedHost } from "../tableFields";
 import { workDomain } from "../google/types";
 import { ownDomains } from "../paths/place";
+import { beforeGone } from "../stopping";
 import { inWorker } from "../worker/role";
 import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
+import { spendConfig, usdOfCredits } from "../worker/spend";
 import { lookHomeOn, lookSiteEnv, selfOn, visitorSitesOn, visitorsOn } from "./env";
 import { dropLive, forgetLive, nameLive, noteLive, ownLive, takeLive, takeMark } from "./live";
 import { siteFor } from "./siteFor";
@@ -664,7 +666,7 @@ function soon(): void {
   // A deploy ends the process: what waits is written then, not in 5 seconds. Only beside the server's own answer to it, so a script still stops.
   if (!st.hooked && process.listenerCount("SIGTERM") > 0) {
     st.hooked = true;
-    process.once("SIGTERM", () => void flushVisitors());
+    process.once("SIGTERM", () => beforeGone(flushVisitors()));
   }
   if (st.timer) return;
   st.timer = setTimeout(() => void flushVisitors(), FLUSH_MS);
@@ -1255,11 +1257,13 @@ export interface VisitorScore {
   trial: { visits: number; named: number; acted: number };
   /** What a named company costs, this calendar month: the credits real members' visits used, and the companies found for them, once for each member. */
   price: { credits: number; companies: number };
+  /** Everything asked for visits this calendar month, Merlin's own pages and test accounts too, in credits and dollars. The month's brake (lib/worker/spend.ts, `budgetUsd`) doesn't count it. */
+  spend: { credits: number; usd: number; budgetUsd: number };
 }
 export const TRIAL_DAYS = 90;
 /** The scorecard: counts of everyone together, never a company, a member or an address. */
 export async function visitorScore(days = 30, nowMs = Date.now()): Promise<VisitorScore> {
-  const out: VisitorScore = { days: [], companies: 0, marks: { right: 0, wrong: 0 }, trial: { visits: 0, named: 0, acted: 0 }, price: { credits: 0, companies: 0 } };
+  const out: VisitorScore = { days: [], companies: 0, marks: { right: 0, wrong: 0 }, trial: { visits: 0, named: 0, acted: 0 }, price: { credits: 0, companies: 0 }, spend: { credits: 0, usd: 0, budgetUsd: spendConfig().budgetUsd } };
   if (!visitorsOn()) return out;
   const p = await visitorsPool();
   const from = dayOf(nowMs, days);
@@ -1282,7 +1286,11 @@ export async function visitorScore(days = 30, nowMs = Date.now()): Promise<Visit
       [from, dayOf(nowMs, TRIAL_DAYS)],
     )
   ).rows[0];
-  return { days: [...by.values()], companies: sums.companies, marks: { right: sums.right, wrong: sums.wrong }, trial: { visits: sums.visits, named: sums.named, acted: sums.acted }, price: await priceOf(p, nowMs) };
+  return { days: [...by.values()], companies: sums.companies, marks: { right: sums.right, wrong: sums.wrong }, trial: { visits: sums.visits, named: sums.named, acted: sums.acted }, price: await priceOf(p, nowMs), spend: await spendThisMonth(p, nowMs) };
+}
+async function spendThisMonth(p: Pool, nowMs: number): Promise<VisitorScore["spend"]> {
+  const credits = (await p.query<{ n: number }>("SELECT coalesce(sum(n), 0)::int AS n FROM visitor_counts WHERE what IN ('credits', 'self:credits') AND day >= $1::date AND day < $1::date + interval '1 month'", [monthOf(nowMs)])).rows[0].n;
+  return { credits, usd: usdOfCredits(credits), budgetUsd: spendConfig().budgetUsd };
 }
 /** Accounts made for a test, and those that are closed, are nobody's real visits: neither what they cost nor what they found is in it. */
 async function priceOf(p: Pool, nowMs: number): Promise<VisitorScore["price"]> {

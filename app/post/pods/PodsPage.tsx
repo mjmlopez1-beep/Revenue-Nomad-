@@ -14,7 +14,7 @@ import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone, podWasAsked } from "../shell/pages";
 import { HowThis } from "../HowThis";
 import { NAMES_SWITCH } from "@/lib/policy/words";
-import { ONLY_POD, POD_INVITE_SAY, count, plural, podCountSay, reachHead, shareCopy, wayInSay, type PodLevel } from "@/lib/pods/core";
+import { NAMES_HERE, ONLY_POD, POD_INVITE_SAY, count, plural, podCountSay, reachHead, shareCopy, wayInSay, type PodLevel } from "@/lib/pods/core";
 import { act, getJoin, getList, getPod, type CardView, type PodPageView, type PodsListView, type TargetView } from "./api";
 import { Closest, Legend, NetworkMap, Ring } from "./PodViz";
 import { dayWords, Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
@@ -79,8 +79,10 @@ export interface PodsLook {
 }
 
 const podLane = new Lane<PodPageView>("pod", "Your pod's board");
-/** What a tap on the board looks like at once. Null: it waits for the server (it asks somebody, adds, or can't be undone). */
-function podShown(b: Record<string, unknown>): { key: string; show: (v: PodPageView) => PodPageView } | null {
+/** What these taps set, for the line that says one didn't save before they signed out. */
+const SEES = "What your pod sees";
+/** What a tap on the board, or on what this pod sees, looks like at once: refused, it goes back and says why. Null: it waits for the server (it asks somebody, adds, or can't be undone). */
+export function podShown(b: Record<string, unknown>): { key: string; what?: string; show: (v: PodPageView) => PodPageView } | null {
   const card = (f: (c: CardView) => CardView | null) => (v: PodPageView): PodPageView => (v.id === b.pod ? { ...v, board: { ...v.board, cards: v.board.cards.flatMap((c) => (c.id === b.card ? (f(c) ?? []) : c)) } } : v);
   const key = `${b.pod}:${b.card ?? ""}:`;
   switch (b.op) {
@@ -93,6 +95,15 @@ function podShown(b: Record<string, unknown>): { key: string; show: (v: PodPageV
       return { key: `${key}help`, show: card((c) => ({ ...c, helpingMe: b.on === true })) };
     case "hideCard":
       return { key: `${key}hide`, show: (v) => (v.id === b.pod ? { ...v, board: { ...v.board, hidden: b.on ? [...new Set([...v.board.hidden, String(b.card)])] : v.board.hidden.filter((x) => x !== b.card) } } : v) };
+    case "share": {
+      const names = b.on === true && b.names === true;
+      return { key: `${key}share`, what: SEES, show: (v) => (v.id === b.pod ? { ...v, myShare: b.on === true, myNames: names, askNames: false, ...(names ? { namesOn: true } : {}) } : v) };
+    }
+    case "keepCount":
+      return { key: `${key}share`, what: SEES, show: (v) => (v.id === b.pod ? { ...v, askNames: false, myNames: false } : v) };
+    // Every pod at once: the same switch Settings has.
+    case "names":
+      return { key: "names", what: SEES, show: (v) => ({ ...v, namesOn: b.on === true, myNames: b.on === true && v.myShare !== false }) };
     case "filter":
       return { key: `${key}filter`, show: (v) => (v.id === b.pod ? { ...v, board: { ...v.board, filter: b.filter as PodPageView["board"]["filter"] } } : v) };
     default:
@@ -599,6 +610,16 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
               <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "share", pod: pod.id, on: false })}>Not now</button>
             </div>
           </section>
+        ) : pod.askNames ? (
+          <section className="pd-card pd-ov-card" data-card="needs">
+            <Tag tone="lime">Needs you</Tag>
+            <h2 className="pd-h2">{NAMES_HERE.ask}</h2>
+            <p className="pd-line pd-need-line">{NAMES_HERE.line}</p>
+            <div className="pd-acts">
+              <button type="button" className="pd-btn dark" onClick={() => void run({ op: "share", pod: pod.id, on: true, names: true, google: true })}>{NAMES_HERE.yes}</button>
+              <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "keepCount", pod: pod.id })}>{NAMES_HERE.no}</button>
+            </div>
+          </section>
         ) : ask ? (
           <section className="pd-card pd-ov-card" data-card="needs">
             <Tag tone="lime">Needs you</Tag>
@@ -752,9 +773,9 @@ function Settings({ pod, go, run, framed }: { pod: PodPageView; go: Go; run: Run
     // The invite screen holds the invite link and the pod's activity log too.
     ...(pod.isLeader ? [{ key: "invite", label: "Invite, link and activity", sub: pod.link ? `Your link works until ${dayWords(pod.linkUntil)}` : pod.linkEnded ? `Your link ended ${dayWords(pod.linkEnded)}` : "Your link is off", on: () => go({ k: "invite", id: pod.id }) }] : []),
     ...(pod.isLeader ? [{ key: "rename", label: "Rename the pod", sub: pod.name, on: () => setRenaming(pod.name) }] : []),
-    { key: "sharing", label: sharing ? "Stop sharing with this pod" : shareCopy(pod.namesOn).switchLabel, sub: !sharing ? "Your pod sees nobody you know" : pod.myNames ? "This pod sees names" : "Your pod sees how many, but not who", on: () => void run({ op: "share", pod: pod.id, on: !sharing }) },
+    { key: "sharing", label: sharing ? "Stop sharing with this pod" : shareCopy(pod.namesOn).switchLabel, sub: !sharing ? "Your pod sees nobody you know" : pod.myNames ? "This pod sees names" : "Your pod sees how many, but not who", on: () => void run({ op: "share", pod: pod.id, on: !sharing, names: pod.namesOn }) },
     // The one switch for names, every pod at once: the same one Settings has.
-    ...(pod.reach ? [{ key: "names", label: pod.namesOn ? "Turn names off" : "Turn names on", sub: pod.namesOn ? "In every pod you're in, at once" : NAMES_SWITCH.turnOn, on: () => void run({ op: "names", on: !pod.namesOn }, () => void c.refresh()) }] : []),
+    ...(pod.reach ? [{ key: "names", label: pod.namesOn ? "Turn names off" : "Turn names on", sub: pod.namesOn ? "In every pod you're in, at once" : NAMES_SWITCH.turnOn, on: () => void run({ op: "names", on: !pod.namesOn }).then((r) => r && void c.refresh()) }] : []),
     { key: "share", label: "What you share", sub: "Your sources and hidden people", on: () => go({ k: "share" }) },
     { key: "give", label: "Give and take", sub: "Intros made and asked", on: () => go({ k: "give", id: pod.id }) },
     { key: "map", label: "Network map", sub: "Who opens what", on: () => go({ k: "map", id: pod.id }) },
