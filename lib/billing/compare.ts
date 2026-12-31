@@ -315,7 +315,7 @@ export function planCards(show: PlanShow = planShow(), looking = false): PlanCar
       // Ultra coming soon with Proposals and Contracts held back (owner, 2026-12-19): the card shows them as Ultra's, with no
       // price or button, so it is never sold. Ultra on sale with both held back (owner, 2026-12-15): it sells neither.
       allowance: ultraSoon && (!props || !cts) ? `Everything in Pro, plus ${[!props ? "proposals" : null, !cts ? "contracts" : null].filter(Boolean).join(" and ")}` : !props && !cts ? "Everything in Pro, and more" : ultraSoon || props ? "Everything in Pro, and proposals" : "Everything in Pro, and your contracts",
-      items: [...names("ultra"), ...(ultraSoon && (!props || !cts)
+      items: [...(ultraSoon ? [] : names("ultra")), ...(ultraSoon && (!props || !cts)
         ? [...(!props ? ["Proposals drafted from your call"] : []), ...(!cts ? ["Contracts sent and signed"] : []), ...(!ev ? ["Evidence Bank"] : [])]
         : !props && !cts
         ? [`Up to ${WORKFLOW_PLAN.close.flows} workflows`, ...(ev ? ["Evidence Bank"] : [])]

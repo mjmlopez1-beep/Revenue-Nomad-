@@ -22,11 +22,12 @@ import type { CompanyRecord } from "@/lib/company/record";
 import type { AlertsView } from "@/lib/inbox";
 import { slackLink, type IntegrationsView } from "@/lib/notify/types";
 import type { PipelineRec } from "@/lib/pipeline";
+import type { PlanView } from "@/lib/tableTypes";
 import type { OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, OWN_FIRM, YOURS_ONLY, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, OWN_FIRM, YOURS_ONLY, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesSeen, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
-import { openPlans } from "../Billing";
+import { MoreNames, NAMES_FAILED, openPlans } from "../Billing";
 import { HowThis } from "../HowThis";
 import { copyText, useMedia } from "../hooks";
 import { alertsLane, lookLane, tapPlace } from "../instantStores";
@@ -100,7 +101,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   // Read again when the member says what they do: whose peers they are changes with it.
   // A plan taken, or a company opened in the trial, changes what shows by name.
   const opened = useMemo(() => [...(view?.mine ?? []), ...(view?.others ?? [])].filter((r) => r.id && r.shut && c.byId.get(r.id) && !c.byId.get(r.id)!.c.hidden).length > 0, [view, c.byId]);
-  useEffect(load, [load, c.me.function, c.me.plan?.name, c.me.plan?.tier, opened]);
+  useEffect(load, [load, c.me.function, c.me.plan?.name, c.me.plan?.tier, c.me.plan?.lookPlus?.state, opened]);
   useEffect(() => void (view && (lookOpenedDone(), setLookCount(view.mine.filter(isNews).length))), [view]);
 
   const mine = view?.mine ?? [];
@@ -226,8 +227,11 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   );
 }
 
+/** The month's names are used: that more can be had, that the payment for more failed, or when the next come. One line, with MoreNames beside it. */
+export const fullWords = (p: { most: number }, plan: PlanView | undefined, today: string): string => (plan?.lookPlus?.state === "failed" ? NAMES_FAILED : plan?.lookPlus?.sells ? namesSeen(p) : newNames(p, today));
 /** What the plan names: on Free the way to names, on Pro and Ultra how many of the month's are used, and once they all are, when the next come. */
 export function Names({ plan, today, full, unnamed }: { plan: NonNullable<LookingView["plan"]>; today: string; full: boolean; unnamed: number }) {
+  const mine = useApp().me.plan;
   if (plan.name === "free")
     return unnamed ? (
       <button type="button" className="m-btn m-btn-primary lk-see" onClick={() => openPlans("looking")}>
@@ -239,7 +243,8 @@ export function Names({ plan, today, full, unnamed }: { plan: NonNullable<Lookin
     return (
       <article className="lk-detail lk-full" data-looking-full>
         <span className="lk-tab gold">{namesUsed(plan)}</span>
-        <h2>{newNames(plan, today)}</h2>
+        <h2>{fullWords(plan, mine, today)}</h2>
+        <MoreNames plan={mine} />
       </article>
     );
   const share = Math.min(1, plan.used / plan.most);
@@ -256,7 +261,18 @@ export function Names({ plan, today, full, unnamed }: { plan: NonNullable<Lookin
   );
 }
 /** The month's names are used and this company has none: when the next come. The one place on a company that says so. */
-export const NamesUsed = ({ plan, today }: { plan: NonNullable<LookingView["plan"]>; today: string }) => <p className="lk-in">{newNames(plan, today)}</p>;
+export function NamesUsed({ plan, today }: { plan: NonNullable<LookingView["plan"]>; today: string }) {
+  const mine = useApp().me.plan;
+  return (
+    <>
+      <p className="lk-in">{newNames(plan, today)}</p>
+      {/* On a phone the company is a screen of its own, without the card above the list that has this button. */}
+      <span className="lk-phone lk-more-phone">
+        <MoreNames plan={mine} quiet />
+      </span>
+    </>
+  );
+}
 /** One company the plan doesn't name: what it did, what it is, and what its name opens. The blurred shapes hold nothing. */
 export function OneUnnamed({ r, plan, today, fn }: { r: LookingRow; plan: NonNullable<LookingView["plan"]>; today: string; fn: string | null }) {
   const own = isOwn(r);

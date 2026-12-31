@@ -25,6 +25,7 @@
  *
  * RN_SETUP3=owner (lib/setup3.ts) is on its own: the shorter set-up for the owner and the test members the owner made.
  * RN_HOME3=owner (lib/home3.ts) is too: the new Home, for the same people.
+ * RN_LOOK_PLUS=owner (lib/billing/lookPlus.ts) as well: 500 names a month, for the same people to buy.
  *
  * So what nobody thought of stays off: the rest of the connector, other emails, Slack, the bell, admin, other members and other
  * admins. Work for everyone that such a request starts leaves it again (`everyones`): the state's one writer, a list that is

@@ -1,4 +1,5 @@
 /** The plan a member's names and lookups go by here. Null while plans aren't live: nothing is limited then, and the table's own locks hold. */
+import { LOOK_PLUS, lookPlusOn } from "../billing/lookPlus";
 import { billingLive, planOf } from "../plan";
 import type { State } from "../table";
 import { NAMES_MONTH_MAX, type VisitorPlan } from "./core";
@@ -16,5 +17,7 @@ export function visitorPlan(s: Pick<State, "billing">, member: string, nowMs = D
  * nobody's names are limited, and their visits may cost what Pro's do.
  */
 export function namesMonth(s: Pick<State, "billing">, member: string, nowMs = Date.now()): number {
+  // 500 names a month, paid for beside Pro: Pro's own are among them.
+  if (billingLive() && lookPlusOn(s.billing?.members[member], nowMs)) return LOOK_PLUS.names;
   return NAMES_MONTH_MAX[visitorPlan(s, member, nowMs) ?? "pro"];
 }

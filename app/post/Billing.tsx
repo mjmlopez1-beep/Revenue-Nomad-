@@ -23,7 +23,7 @@ import { step } from "./recorder";
 import { checkoutDaysLine, endOn, endsClause, trialEnd, trialEndLine } from "@/lib/trialEnd";
 import { HowThis } from "./HowThis";
 import { ServiceIcon } from "../ui/ServiceIcon";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Me, PlanView, View } from "@/lib/tableTypes";
 import { IconCheck, IconLock, IconX, useToast, errorText, post } from "../ui/shared";
 import { LeavingAsk } from "./LeavingAsk";
@@ -1221,6 +1221,85 @@ export function Status({ plan }: { plan: PlanView }) {
   );
 }
 
+/* ---------- 500 names a month in Who's looking (lib/billing/lookPlus.ts) ---------- */
+
+/** Said where the month's names are used, when the payment for more of them failed. */
+export const NAMES_FAILED = "Your payment for more names didn't go through.";
+/** The way to more names, beside Who's looking's own line: buy it, or put the card right. Null when there is neither. */
+export function MoreNames({ plan, quiet }: { plan?: PlanView; quiet?: boolean }) {
+  const { busy, run } = useBilling();
+  const x = plan?.lookPlus;
+  if (!x || (!x.sells && x.state !== "failed")) return null;
+  const failed = x.state === "failed";
+  return (
+    <span className="bl-more-names" data-more-names>
+      <button type="button" className={`m-btn ${quiet ? "m-btn-secondary" : "m-btn-primary"}`} disabled={!!busy} aria-busy={!!busy} onClick={() => run(failed ? "portal" : "names")}>
+        {busy ? "Opening" : failed ? "Update your card" : `Get ${x.names} a month`}
+      </button>
+      {failed ? null : <b>{`$${x.price} a month`}</b>}
+    </span>
+  );
+}
+/** Its row on Plan and billing, for a member who has it. */
+export function NamesPlanCard({ plan, refresh }: { plan: PlanView; refresh: () => Promise<void> }) {
+  const { busy, run } = useBilling();
+  const x = plan.lookPlus;
+  if (!x?.state) return null;
+  return (
+    <section className="tp-card" aria-labelledby="bl-names-h" data-names-plan={x.state}>
+      <h2 className="tp-card-h" id="bl-names-h">
+        {x.names} names a month
+      </h2>
+      <p className="cr-note">{x.state === "on" ? `The next payment is $${x.price} on ${day(x.at)}.` : x.state === "ending" ? `Cancelled. The names run until ${day(x.at)}.` : "The last payment didn't go through."}</p>
+      <div className="bl-acts">
+        {x.state === "failed" && (
+          <button type="button" className="btn btn-pine" disabled={!!busy} aria-busy={busy === "portal"} onClick={() => run("portal")}>
+            {busy === "portal" ? "Opening" : "Update your card"}
+          </button>
+        )}
+        {x.state === "ending" ? (
+          x.keeps && (
+            <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "namesKeep"} onClick={() => run("namesKeep", {}, refresh)}>
+              Keep {x.names} names
+            </button>
+          )
+        ) : (
+          <button type="button" className={x.state === "failed" ? "btn btn-ghost" : "btn"} disabled={!!busy} aria-busy={busy === "namesCancel"} onClick={() => run("namesCancel", {}, refresh)}>
+            Cancel {x.names} names
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+/** Back from Stripe with it paid (?names=1): Stripe tells the server a moment later, so look a few times and say it once it is on. */
+export function useNamesReturn(plan: PlanView | undefined, refresh: () => Promise<void> | void) {
+  const toast = useToast();
+  const now = useRef(plan?.lookPlus);
+  now.current = plan?.lookPlus;
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("names") !== "1") return;
+    u.searchParams.delete("names");
+    try {
+      window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+    } catch {}
+    let n = 0;
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const look = () => {
+      if (now.current?.state === "on") return toast(`You have ${now.current.names} names a month now.`);
+      if (n++ >= 8) return toast("Your payment is being confirmed. Your names open as soon as it is.");
+      void refresh();
+      t = setTimeout(look, 1000 + n * 500);
+    };
+    look();
+    return () => {
+      if (t) clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
+
 /** Back from Stripe (?paid=1, ?topup=1): say what happened, once, and take the flag out of the address. Plan and billing, and Credits and usage's Plans. */
 export function useStripeReturn(plan: PlanView | undefined, refresh: () => Promise<void>) {
   const toast = useToast();
@@ -1331,6 +1410,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
           <LeavingAsk picked={why} onPick={(r) => void tell(r)} line="You can skip this. Your plan is cancelled either way." said={whySaid} busy={whyBusy} />
         </section>
       )}
+      <NamesPlanCard plan={plan} refresh={refresh} />
       {ai && aiLeftShown(plan) && <AiUsageCard ai={plan.ai} />}
       {plan.aiPackKept && (
         <section className="tp-card bl-ai" aria-labelledby="bl-ai-kept-h" data-ai-kept>

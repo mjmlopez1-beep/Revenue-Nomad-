@@ -114,7 +114,7 @@ const R = await import("../lib/billing/rules");
 const S = await import("../lib/billing/stripe");
 const L = await import("../lib/billing/lookPlus");
 const B = await import("../lib/billing/server");
-const { visitorPlan } = await import("../lib/visitors/plan");
+const { namesMonth } = await import("../lib/visitors/plan");
 const { NextRequest } = await import("next/server");
 const billingRoute = await import("../app/api/billing/route");
 const hookRoute = await import("../app/api/billing/webhook/route");
@@ -368,6 +368,7 @@ async function run() {
   eq("paid at Stripe, its news not here yet: asked again, no second Checkout", [(await ask("m_mo", "names")).error, sessions.size - before], [B.NAMES_HAVE, 2]);
   await hook(buy.done);
   let v = (await me("m_mo")).plan!;
+  eq("names a month, by the one function that says so: 500 with Pro's own among them", namesMonth(await t.loadState(), "m_mo"), 500);
   eq("on the minute it is confirmed", [v.lookPlus?.state, v.lookPlus?.names, v.lookPlus?.price, near(v.lookPlus?.at, buy.end), v.lookPlus?.sells], ["on", 500, 35, true, false]);
   await hook(buy.paid, buy.made, { ...buy.paid, id: "evt_again" }, buy.done);
   check("Pro is as it was: its dates, its status, its tier, no credits", (await planPart("m_mo")) === mo0 && (await me("m_mo")).credits === credits0, { was: mo0, now: await planPart("m_mo") });
@@ -384,6 +385,12 @@ async function run() {
   await hook(fail);
   v = (await me("m_mo")).plan!;
   check("a payment that failed says so on its own row, and Pro's card and banner say nothing", v.lookPlus?.state === "failed" && !v.payFailed && v.name === "pro" && (await planPart("m_mo")) === mo0, v.lookPlus);
+  {
+    // Pro renewed meanwhile, so what is asked is about the names alone: the month that was paid runs out, and the hour of grace is not for this.
+    const s = structuredClone(await t.loadState());
+    s.billing!.members.m_mo.proUntil = new Date(plus(buy.end, 2) * 1000).toISOString();
+    eq("the names already paid for last their month, then it is Pro's own 75 again", [namesMonth(s, "m_mo", buy.end * 1000 - 1000), namesMonth(s, "m_mo", buy.end * 1000 + 1000)], [500, 75]);
+  }
   const c2 = await ask("m_mo", "namesCancel");
   check("cancelled while it failed: over at Stripe now, so the card isn't tried again", c2.status === 200 && subs.get("sub_n_m_mo")!.status === "canceled" && subs.get("sub_pro_m_mo")!.status === "active", c2);
   await hook(evt("customer.subscription.deleted", subObj(buy.w, buy.end, { status: "canceled" })));
@@ -416,6 +423,7 @@ async function run() {
   await hook(evt("customer.subscription.deleted", subObj({ id: "m_tw", sub: "sub_pro_m_tw" }, nowS())));
   subs.get("sub_pro_m_tw")!.status = "canceled";
   check("Pro over: Free, and no 500", (await me("m_tw")).plan?.name === "free" && !L.lookPlusOn(await rec("m_tw"), Date.now()) && !(await me("m_tw")).plan?.lookPlus);
+  eq("no names a month on Free, whatever was paid beside it", namesMonth(await t.loadState(), "m_tw"), 0);
   const back = await ask("m_tw", "checkout", { interval: "month", tier: "pro" });
   check("Pro can be bought again while the names run out at Stripe: they are not a plan", !!back.url?.startsWith("https://checkout.stripe.com/"), back);
 
@@ -455,7 +463,6 @@ async function run() {
   const kept = await me("m_ord");
   check("one that is paid for goes on, with its row and Cancel", kept.plan?.lookPlus?.state === "ending" && L.lookPlusOn(await rec("m_ord"), Date.now()));
   check("no Stripe id goes to the browser", !/sub_n|cs_\d|cus_/.test(JSON.stringify(kept)));
-  void visitorPlan;
 }
 try {
   await run();

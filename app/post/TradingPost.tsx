@@ -116,7 +116,7 @@ import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_MIN, FOUND_NOTE, REFE
 import { joinedLine } from "@/lib/notify/inviteWords";
 import { confirmedContact, contactLine, unlockLimitLine } from "./ledger";
 import { leaveRecording, setRecording, step as tellStep, stepPlace } from "./recorder";
-import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
+import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, useNamesReturn, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
 import { FREE_SAVED_VIEWS, planName } from "@/lib/billing/rules";
 import { freeCompanyNow } from "./display";
 import { NetworkPage } from "./network/Network"; // [google network]
@@ -1237,6 +1237,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useNamesReturn(me.plan, refresh);
   // The invite loop: who joined from this member's invite and wasn't shown yet (Me.joined). Closed here, it goes at once.
   const [joinedOff, setJoinedOff] = useState<string[]>([]);
   const joined = (me.joined ?? []).filter((j) => !joinedOff.includes(j.id));

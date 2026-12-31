@@ -18,7 +18,7 @@ import { shortDay } from "@/lib/pipeline";
 import { picTitle } from "@/lib/paths/ties";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
 import { dayWord, isNews, monthWords, namesUsed, newNames, othersWords, peersWord, seeNames, sizePlace, wayTag } from "@/lib/visitors/words";
-import { openPlans } from "../../Billing";
+import { MoreNames, openPlans } from "../../Billing";
 import { useMedia } from "../../hooks";
 import { fitsIcp } from "../../model";
 import { openEvidence } from "../../evidence/open";
@@ -35,7 +35,7 @@ import { PageShell } from "../frames";
 import { Ic } from "../icons";
 import { FromVisit } from "../LookNote";
 import { setLookCount } from "../lookCount";
-import { AskFunction, Back, CLIENT_WORDS, Card, Hidden, Logo, Names, NamesUsed, One, ask, isAt, nameOf, personAt, useScreen, useStill, whole } from "../Looking";
+import { AskFunction, Back, CLIENT_WORDS, Card, Hidden, Logo, Names, NamesUsed, One, fullWords, ask, isAt, nameOf, personAt, useScreen, useStill, whole } from "../Looking";
 import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
@@ -80,7 +80,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     const sites = new Set((view?.mine ?? []).flatMap((r) => (!r.id && r.website ? [r.website] : [])));
     return sites.size ? [...c.byId.values()].flatMap((i) => (i.domain && sites.has(i.domain) ? [i.domain] : [])).sort().join() : "";
   }, [view, c.byId]);
-  useEffect(load, [load, c.me.function, c.me.plan?.name, c.me.plan?.tier, opened, filed]);
+  useEffect(load, [load, c.me.function, c.me.plan?.name, c.me.plan?.tier, c.me.plan?.lookPlus?.state, opened, filed]);
 
   const not = useMemo(() => new Set(c.me.ui3Hidden ?? []), [c.me.ui3Hidden]);
   useEffect(() => void (view && (lookOpenedDone(), setLookCount(view.mine.filter((r) => isNews(r) && !(r.id && not.has(r.id))).length))), [view, not]);
@@ -229,7 +229,9 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     const site = live.site;
     const fits = shown.filter((x) => x.r?.fits).length;
     const says = (r: LookingRow) => nameOf(r, r.id ? c.byId.get(r.id) ?? null : null);
-    const p = first ? (first.locked ? null : "This is the first company Merlin could name.") : full ? newNames(view.plan!, view.today) : fits ? `${fits === shown.length ? (fits === 1 ? "The company fits" : "All of them fit") : fits === 1 ? "1 of them fits" : `${fits} of them fit`} you.` : null;
+    // The month's names are used and more can be had: the way to them is beside that line, and Add all keeps its place.
+    const buy = full && (c.me.plan?.lookPlus?.sells || c.me.plan?.lookPlus?.state === "failed") ? <MoreNames plan={c.me.plan} /> : null;
+    const p = buy ? fullWords(view.plan!, c.me.plan, view.today) : first ? (first.locked ? null : "This is the first company Merlin could name.") : full ? newNames(view.plan!, view.today) : fits ? `${fits === shown.length ? (fits === 1 ? "The company fits" : "All of them fit") : fits === 1 ? "1 of them fits" : `${fits} of them fit`} you.` : null;
     const pro = (words: string) => (
       <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
         {words}
@@ -239,14 +241,14 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
       <button type="button" className="m-btn m-btn-primary" onClick={() => c.openCompany(first.id!)}>
         See the company
       </button>
-    ) : addBtn("m-btn-primary");
+    ) : addBtn(buy ? "m-btn-secondary" : "m-btn-primary");
     return (
       <PageShell template="list">
         <div className={`u3-wrap lk l2 sl-list${picked && !first ? " picked" : ""}`} data-looking="list" data-look2 data-look-live onClickCapture={still}>
           <div className="lk-top">
             {head}
             <div className="sl-page">
-              <LiveHero tab={<HostTab host={site.website!} />} h={waiting ? "Finding your warm paths" : first ? firstWords(first, says(first)) : shown.length ? headWords(shown) : noneWords(show)} p={p}>
+              <LiveHero tab={<HostTab host={site.website!} />} h={waiting ? "Finding your warm paths" : first ? firstWords(first, says(first)) : shown.length ? headWords(shown) : noneWords(show)} p={p} more={buy}>
                 {main}
               </LiveHero>
               <Told site={site} set={setView} />

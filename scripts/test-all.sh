@@ -619,6 +619,8 @@ run changes-web npx tsx scripts/test-changes-web.mts
 run cleanup npx tsx scripts/test-cleanup.mts
 # Plans and payments (lib/plan.ts, lib/billing): the trial and its extension, pause, cancel, the Stripe webhook (signature, each event, once), monthly credits and top-ups, Free's limits on and off, nothing changed with billing off. Fetch replaced: nothing reaches Stripe.
 run billing npx tsx scripts/test-billing.mts
+# 500 names a month (lib/billing/lookPlus.ts, RN_LOOK_PLUS, off): a subscription of its own beside Pro. Every Stripe event of either leaves the other alone, in any order and twice; one Checkout for two taps or two servers; Pro ending, pausing or closing the account stops it; the admin's numbers keep them apart. A made-up Stripe on this machine.
+run look-plus npx tsx scripts/test-look-plus.mts
 # The paid path end to end through the routes (scripts/test-stripe-e2e.mts): Checkout for every price (Pro and Close, monthly and yearly, the top-up, the drafting pack), each with the promotion code box and no discount of its own (a code sent with the request is ignored), Stripe's signed events (completed, paid, failed, updated, deleted), plan, tier, credits and access after each, duplicates once, bad signatures refused. A fake Stripe API on 127.0.0.1; with STRIPE_TEST_SECRET_KEY=sk_test_... also real Stripe test mode.
 run stripe-e2e npx tsx scripts/test-stripe-e2e.mts
 # The beta launch (scripts/test-beta.mts): the 14-day trial (a running one keeps its end), the beta link marking a member with no discount anywhere (no beta price in the rules, plans, banner or emails; every checkout has the promotion code box and no coupon), Health's beta counts, Proposals and Evidence Bank "Coming soon" (RN_SOON: rows, cards, workflow holds, the APIs refusing a member and answering an admin, Contracts still listed), Close hidden (RN_CLOSE_HIDDEN: Free and Pro only, Close refused, its live gates open on Pro, a paid Close kept), and the trial emails. In process.
@@ -1249,6 +1251,9 @@ run look-connect env LOOKC_PORT="$PORT" npx tsx scripts/test-look-connect.mts
 # when the day ends, the counts by day and kind of page deleted after 60 days, with the website and with the account; then a built server
 # and Chromium at 1440 and 390. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run look-site env LOOKS_PORT="$PORT" npx tsx scripts/test-look-site.mts
+# 500 names a month on the page (scripts/test-look-plus-page.mts, RN_LOOK_PLUS, off): the button where the 75 are used, back from a made-up
+# Stripe with the names there, Plan and billing's row (paid, cancelled, failed), and the plan cards. A built server and a browser.
+run look-plus-page env LOOKS_PORT="$PORT" npx tsx scripts/test-look-plus-page.mts
 # Who's looking on Home (scripts/test-look-home.mts, RN_LOOK_HOME, off): which card shows, the member's own visits left out, one Slack post
 # when a visitor to their public pages left, a lead told once by email and Slack, off as before; then a built server and Chromium at 1440
 # and 390 for every state. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.

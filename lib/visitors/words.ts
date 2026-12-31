@@ -102,6 +102,8 @@ export function monthWords(today: string): { month: string; next: string } {
 }
 /** "12 of 75 names". Never more than they have, after a move from Ultra to Pro. */
 export const namesUsed = (p: { used: number; most: number }): string => `${Math.min(p.used, p.most)} of ${p.most} names`;
+/** The names of the month are used, where a button beside it gets more. */
+export const namesSeen = (p: { most: number }): string => `You've seen all ${p.most} names this month.`;
 export const newNames = (p: { most: number }, today: string): string => `${p.most} new names on ${monthWords(today).next}.`;
 /** The headline when names are used up: only the ones without one, which are why the card below it is there. */
 export const moreWords = (n: number): string => `${n.toLocaleString("en-US")} more ${n === 1 ? "company" : "companies"} looked at you ${LATELY}.`;
