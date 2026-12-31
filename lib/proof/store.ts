@@ -13,7 +13,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { loadSeed, loadState, nameOffAt, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { casePagesServed, loadSeed, loadState, nameOffAt, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { ownerOf } from "../caseShare/store";
 import { bookingOf, freeCase, FREE_ONE, meOn, mineOf, planOf } from "../cases/store";
 import { paperOf, wordsFor, type PaperDoc, type PaperIn } from "../cases/paper";
@@ -471,7 +471,7 @@ export function findAt(seed: Seed, s: State, member: unknown, c: unknown, nowMs:
   if (!isSlug(member) || (c !== null && !isSlug(c))) return null;
   const hit = Object.entries(s.proof?.by ?? {}).find(([, b]) => b.slug === member);
   const m = hit ? ownerOf(seed, s, hit[0]) : null;
-  if (!hit || !m || s.closures?.[hit[0]]) return null;
+  if (!hit || !m || s.closures?.[hit[0]] || !casePagesServed(seed, s, m, nowMs)) return null;
   const [id, b] = hit;
   if (c === null) return b.home?.on && !b.home.held && upIn(s, id, b, nowMs).length ? { m, b, p: null, slug: member } : null;
   const p = b.pages.find((x) => x.slug === c);

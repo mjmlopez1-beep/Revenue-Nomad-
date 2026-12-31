@@ -378,7 +378,7 @@ export async function casePage(token: unknown, nowMs = Date.now()): Promise<Case
     const m = ownerOf(seed, s, f.memberId)!;
     const paper = paperFor(seed, s, m, c, f.link.hideClient, pic?.kind === "photo" ? `/api/c/photo/${encodeURIComponent(token)}?v=${encodeURIComponent(pic.v)}` : "");
     const book = bookingOf(s, f.memberId);
-    const form = caseTalkFor(s, f.memberId) ? { name: f.link.to.name, email: f.link.to.email ?? "", book, stamp: stampNow(nowMs) } : undefined;
+    const form = caseTalkFor(s, f.memberId) ? { book, stamp: stampNow(nowMs) } : undefined;
     return { status: "ok", from, paper, ...(form ? { form } : {}), talk: book || (paper.me.email ? `mailto:${encodeURIComponent(paper.me.email).replace("%40", "@")}?subject=${encodeURIComponent(`Your work at ${paper.client.replace(/^A(?=n? )/, "a")}`)}` : "") };
   }
   return {

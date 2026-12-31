@@ -880,6 +880,9 @@ run reviews-count npx tsx scripts/test-reviews-count.mts
 # What the owner saw on Dec 31, 2026, on case studies made before the two-page look (scripts/test-cases-look.mts): a quarter is when and never a number,
 # a blank in brackets is never sent, nobody else named under the title, labels as a list, Approve it with Undo, the own visit, and the form behind Talk to them.
 run cases-look env LOOK_PORT="$PORT" npx tsx scripts/test-cases-look.mts
+# The same for the owner first (RN_CASES=owner, RN_CASE_PAGES=owner; scripts/test-cases-owner.mts): the owner and the test members they made alone, past
+# Coming soon, nothing before its Privacy day, every other public address not found. In process, then served as a new test member at 1440.
+run cases-owner env OWNER_PORT="$PORT" npx tsx scripts/test-cases-owner.mts
 # The Revenue Nomad profile link pasted in set-up (scripts/test-rnpaste.mts, lib/rnlink/pasted.ts, RN_PROFILE_LINK): the page opened once, whose it is, one row a client, the daily limit, the one-word log, and the review in a real browser at 1440 and 390 (a build), in both set-ups.
 run rnpaste env WALK=1 PORT="$PORT" npx tsx scripts/test-rnpaste.mts
 # The card Revenue Nomad shows a member on its Overview page (scripts/test-rn-card.mts, lib/card, POST /api/v1/integrations/members/card, RN_CARD): off is
