@@ -8,6 +8,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlace } from "../../../../../ui/place";
 import { CompanyField, type CompanyValue } from "../../../../../ui/CompanyField";
 import { findCompany } from "../../../../../ui/find";
+import { SITE_SHAPE, SiteAsk } from "../../../../../ui/SiteAsk";
+import { sharedName } from "@/lib/clientNames";
+import { hostOf } from "@/lib/companyDirectory";
+import { SITE_NEEDED } from "@/lib/siteNeeded";
 import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, count, type BoardColumn } from "@/lib/pods/core";
 import type { CardView, PodPageView } from "../../../../pods/api";
 import { Logo, type Go, type Run } from "../../../../pods/parts";
@@ -274,7 +278,7 @@ function CardPanel({ c, pod, hidden, onClose, move, plan, hide, archive, help }:
 
 /**
  * Any company goes on the pod's board: typed or picked, by name or website. One Merlin doesn't have is added the way Add a
- * company adds one, never refused (CLAUDE.md). One still locked for the member goes on without its name. Under it, the pod's
+ * company adds one. A person's name or a number is on no list, so its website is asked for. One still locked for the member goes on without its name. Under it, the pod's
  * closest companies that are not on the board, a tap each.
  */
 export function AddCompany({ pod, run, onClose }: { pod: PodPageView; run: Run; onClose: () => void }) {
@@ -285,6 +289,7 @@ export function AddCompany({ pod, run, onClose }: { pod: PodPageView; run: Run; 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const seq = useRef(0);
+  const site = useRef("");
   const known = useMemo(() => app.infos.filter((i) => !i.c.hidden && i.c.name).map((i) => ({ name: i.c.name, domain: i.domain })), [app.infos]);
   const full = pod.board.live >= pod.board.max;
   const on = useMemo(() => new Set(pod.board.cards.map((c) => c.company.id)), [pod.board.cards]);
@@ -294,6 +299,7 @@ export function AddCompany({ pod, run, onClose }: { pod: PodPageView; run: Run; 
     setValue(v);
     setGot(null);
     setErr(null);
+    site.current = "";
     if (!v) return;
     const mine = dealCompany(app.infos, v);
     if (mine) return setGot({ id: mine.c.id, locked: false });
@@ -303,16 +309,19 @@ export function AddCompany({ pod, run, onClose }: { pod: PodPageView; run: Run; 
     const r = f?.recs[0] ?? null;
     setGot({ id: r?.id ?? v.id ?? null, locked: !!r?.hidden });
   };
+  const asks = !!value && !!got && !got.id && !sharedName(value.name, value.website);
   const put = (id: string) => run({ op: "card", pod: pod.id, company: id });
   const add = async () => {
     if (!value) return setErr("Type a company's name or its website first.");
     if (busy) return;
     if (!got) return void choose(value);
+    const website = (asks ? hostOf(site.current) : null) ?? value.website;
+    if (!got.id && !sharedName(value.name, website)) return setErr(site.current.trim() && !hostOf(site.current) ? SITE_SHAPE : SITE_NEEDED);
     setBusy(true);
     setErr(null);
     let id = got.id;
     if (!id) {
-      const a = await ui.act({ type: "add", company: value.name, website: value.website ?? undefined }, { quiet: true, silentError: true });
+      const a = await ui.act({ type: "add", company: value.name, website: website ?? undefined }, { quiet: true, silentError: true });
       id = a.ok ? ((a as { id?: string }).id ?? null) : null;
       if (!id) return (setBusy(false), setErr(a.ok ? "Merlin couldn't add that company. Check its name, then try again." : a.message));
       setGot({ id, locked: false });
@@ -335,6 +344,7 @@ export function AddCompany({ pod, run, onClose }: { pod: PodPageView; run: Run; 
     >
       <h3 id="cx3-addco">The company&apos;s name or website</h3>
       <CompanyField value={value} known={known} label="The company's name or website" autoFocus onChange={(v) => void choose(v)} />
+      {asks && <SiteAsk key={value.name} name={value.name} onSave={(w) => choose({ name: value.name, website: w })} onDraft={(t) => ((site.current = t), setErr(null))} />}
       {full && <p className="cx3-say">{CARDS_FULL}</p>}
       {got?.locked && <p className="cx3-small">This company shows on the board without its name until you open it.</p>}
       {err && <p className="cx3-err" role="alert">{err}</p>}

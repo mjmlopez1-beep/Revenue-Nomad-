@@ -144,7 +144,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt, start = "reach", today
     let id = "id" in picked ? picked.id : null;
     if (!id && "fresh" in picked) {
       // A company the member names that Merlin doesn't have: added the way Add a company adds one, then the deal.
-      const a = await ui.act({ type: "add", company: picked.fresh.name, website: freshSite ?? undefined, deal: true }, { quiet: true, silentError: true });
+      const a = await ui.act({ type: "add", company: picked.fresh.name, website: freshSite ?? undefined, askSite: true }, { quiet: true, silentError: true });
       id = a.ok ? ((a as { id?: string }).id ?? null) : null;
       if (!id) return (setBusy(false), setErr(a.ok ? "Merlin couldn't add that company. Check its name, then try again." : a.message));
       setPicked({ id, name: picked.name });

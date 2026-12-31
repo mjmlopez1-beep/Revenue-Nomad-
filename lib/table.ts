@@ -13926,8 +13926,10 @@ export async function perform(
           if ([...stripInvisible(String(typedName ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
           const name = pickedCo ? tidy(typedName, COMPANY_NAME_MAX) : withoutLinkNote(tidy(typedName, COMPANY_NAME_MAX));
           if (name.length < 2) throw new ActionError("What's the company called?");
-          // In Add a deal, "123" is told what a person's name is told: their website says who they are.
-          if (!keyOfCompany(name) && !a.deal) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
+          // The shared list's rules (lib/clientNames.ts), whichever form it comes from: a person's name, a number or half a web address waits for
+          // the website. A seat of the member's own goes in as they name it (CLAUDE.md), unless whoever sends it can ask for the website.
+          const asksSite = !!a.askSite || a.operatorMemberId !== "me";
+          if (!keyOfCompany(name) && !asksSite) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
           if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's Merlin's placeholder for a company you haven't unlocked. Type the real name.");
           // Validate everything up front so a bad field never leaves a half-made record.
           const pick = (entity: Entity, raw: Record<string, string> | undefined) =>
@@ -13976,8 +13978,7 @@ export async function perform(
           const revealed = company && !blindPick ? revealFor(s, me.id, [company.id], lockedFor, nowMs) : 0;
           const isNew = !company;
           if (!company) {
-            // A deal's company by the rules of a client typed in Money: never a person's name, a number or half a web address.
-            const as = a.deal ? sharedName(name, site) : name;
+            const as = asksSite ? sharedName(name, site) : name;
             if (!as || !keyOfCompany(as)) throw new ActionError(NO.site);
             const id = newId("c", as);
             s.companies.push({ id, name: as, by: me.id, at: now });

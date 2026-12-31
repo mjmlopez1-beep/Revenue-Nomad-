@@ -50,6 +50,9 @@ const NOT_THEIRS = /(?:^|\.)(?:linkedin|facebook|instagram|twitter|x|google|yout
 /** "harrowmill.co.uk" is Harrowmill, not Co. */
 const hostName = (host: string) => nameFromHost(host.replace(/\.(?:co|com|org|net|ac|gov)(\.[a-z]{2})$/, "$1"));
 
+/** What an add says went on the shared list: the name typed, or the website's when the typed one can't go there. */
+export const listedName = (name: string, site: string | null | undefined): string => sharedName(name, site) ?? name;
+
 /** The name for the shared list, or null: it stays the member's own until its website is known. */
 export function sharedName(name: string, site: string | null | undefined): string | null {
   if (!refused(name) && !looksLikePerson(name)) return name;
