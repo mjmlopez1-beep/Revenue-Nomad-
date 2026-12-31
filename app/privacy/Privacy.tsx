@@ -396,7 +396,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
               the United States, only for a function&apos;s leader and the company&apos;s top leader, and never for someone who asked us to remove them.
             </li>
             <li>Public job boards and the public job feeds of applicant tracking systems, for open fractional roles.</li>
-            <li>SEC EDGAR&apos;s public Form D filings, for funding events at companies already on Merlin.</li>
+            <li>SEC EDGAR&apos;s public Form D filings, for funding events {named ? "and to find new companies to add to Merlin" : "at companies already on Merlin"}.</li>
           </ul>
           <h3 className="df-h3">Names on seats</h3>
           <p className="cl-p">
@@ -1019,6 +1019,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   {named ? (
                     <>
                       <ul className="df-bullets">
+                        <li>Merlin reads SEC EDGAR&apos;s public Form D filings for funding events and to find new companies to add to Merlin.</li>
                         <li>{NAMED_117}</li>
                       </ul>
                       <p className="cl-p">What version {POLICY_116.version} said that {POLICY_115.version} didn&apos;t:</p>
