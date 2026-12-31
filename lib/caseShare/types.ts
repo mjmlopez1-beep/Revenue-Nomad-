@@ -280,8 +280,8 @@ export interface CasePage {
   /** A link made with RN_CASES: the two-page case study, and where Talk to <first name> goes (their booking link, else an email to them). */
   paper?: PaperDoc;
   talk?: string;
-  /** Merlin's own form in place of `talk` (RN_CASE_TALK): what the member typed for whom the link is for, their booking page, and the mark of when the page was made. */
-  form?: { name: string; email: string; book: string; stamp: string };
+  /** Merlin's own form in place of `talk` (RN_CASE_TALK): their booking page, and the mark of when the page was made. Never what the member typed for the reader: a link gets passed on. */
+  form?: { book: string; stamp: string };
 }
 
 /* ---------- small helpers (pure) ---------- */

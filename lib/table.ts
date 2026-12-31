@@ -141,7 +141,7 @@ import { NO } from "./moneyWords";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
 import { caseTalkEnv, casesOn } from "./cases/flag";
-import { casesOpen } from "./cases/who";
+import { casesOpen, pagesOpen, talkOpen } from "./cases/who";
 import { pulsePageOn } from "./pulse/flags";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
@@ -274,7 +274,7 @@ import type { StoredDocument } from "./documents/types";
 // inside the same change that sends, signs or declines. Registered once, when the server loads this module.
 import { proposalToPipeline, setPipelineHook } from "./proposals/pipelineHook";
 import { proposals2On } from "./proposals/flag";
-import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, soonFor, soonOf, type SoonKey } from "./soon";
+import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, setSoonPast, soonFor, soonOf, type SoonKey } from "./soon";
 import { ui2Me, ui2Setting } from "./ui2";
 import { comm3On, crystalMenuOn, msg2On, ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
@@ -6974,19 +6974,33 @@ export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m
 export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
 /** Evidence Bank's own results and who to share with (RN_EVBANK, lib/evbank/flag.ts), the same way. It is drawn on the two-page case studies. */
 export const evbankFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!evbankEnv() && casesFor(s, m.id) && evbankOn(ownersOwn(seed, s, m));
-/** Whether the two-page case studies may be this member's (lib/cases/who.ts), whatever RN_CASES says. */
-export const casesMay = (s: { grow?: State["grow"] }, m: Member, nowMs = Date.now()): boolean => casesOpen({ admin: isAdmin(m), soon: soonFor("evidence", m.email), agreed: s.grow?.agreed?.[m.id] }, process.env, nowMs);
+/** Whether the two-page case studies may be this member's (lib/cases/who.ts). */
+export const casesMay = (s: State, m: Member, nowMs = Date.now()): boolean =>
+  casesOpen({ admin: isAdmin(m), soon: soonFor("evidence", m.email), agreed: s.grow?.agreed?.[m.id], ...(seedCache ? ownersOwn(seedCache.seed, s, m) : {}) }, process.env, nowMs);
+/** Evidence Bank is open to the owner's test members past RN_SOON while RN_CASES is on (lib/soon.ts asks by email). */
+setSoonPast((email) => {
+  const t = casesOn() && stateCache && seedCache ? stateCache.members.find((x) => x.test?.by && x.email?.toLowerCase() === email) : undefined;
+  return !!t && ownersOwn(seedCache!.seed, stateCache!, t).ownersTest;
+});
 /** The two-page case studies (RN_CASES) are on for this member. Ask this for anything done to or kept about one, whoever's turn it runs in; casesOn alone says only that the switch is on. */
 export function casesFor(s: State, memberId: string): boolean {
   if (!casesOn() || !seedCache) return false;
   const m = memberIndex(seedCache.seed, s).byId.get(memberId);
   return !!m && casesMay(s, m);
 }
+/** Their public pages may be made and served (RN_CASE_PAGES, lib/cases/who.ts pagesOpen). Their own screens ask casePagesFor. */
+export function casePagesServed(seed: Seed, s: State, m: Member, nowMs = Date.now()): boolean {
+  return pagesOpen({ ...ownersOwn(seed, s, m), agreed: s.grow?.agreed?.[m.id] }, process.env, nowMs);
+}
+/** This member can make case studies public: the pages, and the case studies they stand on. */
+export function casePagesFor(s: State, memberId: string, nowMs = Date.now()): boolean {
+  const m = seedCache && casesFor(s, memberId) ? memberIndex(seedCache.seed, s).byId.get(memberId) : null;
+  return !!m && casePagesServed(seedCache!.seed, s, m, nowMs);
+}
 /** The form behind Talk to them on their private links (RN_CASE_TALK): everyone with the two-page case studies, or the owner and the test members the owner made. */
 export function caseTalkFor(s: State, memberId: string): boolean {
-  const v = caseTalkEnv();
-  if (!v || !casesFor(s, memberId) || !seedCache) return false;
-  return v === "all" || !!getsOwners(seedCache.seed, s, memberIndex(seedCache.seed, s).byId.get(memberId) ?? null);
+  const m = caseTalkEnv() && casesFor(s, memberId) && seedCache ? memberIndex(seedCache.seed, s).byId.get(memberId) : null;
+  return !!m && talkOpen({ ...ownersOwn(seedCache!.seed, s, m), agreed: s.grow?.agreed?.[m.id] });
 }
 /** The case study page and the links for each buyer (RN_PULSE_CASE), or the two-page case studies, which stand on them, are on for this member. */
 export const pulseCaseFor = (s: State, memberId: string): boolean => pulsePageOn() || casesFor(s, memberId);

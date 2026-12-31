@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { casePagesFor, loadState, memberForToken } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { casePagesOn, proofDomainsOn } from "@/lib/proof/flag";
 import { EvidenceProblem } from "@/lib/evidence/types";
@@ -42,6 +42,7 @@ async function start(req: NextRequest) {
   const me = await memberForToken(token);
   if (!me) return { no: err("You're signed out. Sign in again to see your Evidence Bank.", 401) };
   if (soonFor("evidence", me.email)) return { no: err(soonRefusal("evidence"), SOON_STATUS) };
+  if (!casePagesFor(await loadState(), me.id)) return { no: err("Not found.", 404) };
   return { me, token };
 }
 async function answer(work: () => Promise<unknown>) {

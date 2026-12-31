@@ -163,7 +163,7 @@ async function lib() {
   console.log("The form on a private link (RN_CASE_TALK)");
   process.env.RN_CASE_TALK = "1";
   const late = t0 + 3 * DAY;
-  check("a post's link opens an empty form: nobody is called LinkedIn post", (await S.casePage(page(post.url), late)).form?.name === "");
+  check("a post's link opens an empty form: nobody is called LinkedIn post", ((f) => !!f && !JSON.stringify(f).includes("LinkedIn"))((await S.casePage(page(post.url), late)).form));
   const tomLink = await S.createLink(ETOK.SENT, { caseId: "ev_harborline1", name: "Tom Ashby", company: "Juniper Field" }, {}, late);
   const form = (await S.casePage(page(tomLink.url), late)).form!;
   const sent = await S.takeTalk({ token: page(tomLink.url), sent: { name: "Tom Ashby", email: "tom.ashby@gmail.com", note: "Can we talk this week?", web: "", t: form.stamp }, memberToken: null }, () => false, () => false, late + MIN);

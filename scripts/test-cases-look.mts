@@ -123,7 +123,7 @@ async function inProcess() {
 
   say("\n7. Talk to Vera");
   const page = await CS.casePage(token);
-  check("the page has Merlin's own form, with what the member typed", page.form?.name === "Marcus Bell" && page.form.email === "marcus@coppervale.example", page);
+  check("the page has Merlin's own form, and nothing the member typed for the reader", !!page.form?.stamp && !/marcus@coppervale|"(name|email)":"Marcus/i.test(JSON.stringify({ ...page, paper: { ...page.paper, quote: null, quotes: null } })), page);
   const { settleLead } = await import("../lib/proof/leads");
   const no = () => false;
   const send = (x: object, who: object = {}) => CS.takeTalk({ token, sent: { name: "Marcus Bell", email: "marcus.bell@gmail.com", note: "Can we talk this week?", web: "", t: page.form!.stamp, ...x } as never, memberToken: null, ...who }, no, no, NOW + 60_000);
@@ -164,8 +164,15 @@ async function served() {
   const A = tok("admin");
   for (const talk of ["", "1"]) {
     const dir = newDir("cases-look-served");
-    writeData(dir, more("mem_admin"));
-    const app = await startApp(port, dir, 0, { RN_CASES: "1", RN_SOON: "evidence", RN_PROPOSALS3: "on", ...(talk ? { RN_CASE_TALK: talk } : {}) });
+    const early = "2026-12-31T16:00:00.000Z";
+    const before = {
+      grow: { agreed: { [VERA]: { v: "1.8", how: "bar", at: "2026-10-01T00:00:00.000Z" } } },
+      companies: [{ id: "c_newco", name: "Newco Labs", by: "m_unnamed", at: "2026-12-31T00:00:00.000Z" }],
+      caseShare: { [VERA]: [{ id: "cs_early", token: "e".repeat(43), caseId: "ec_early", to: { name: "Marcus Bell" }, hideClient: false, on: true, createdAt: early, opens: [{ at: early, r: 0 }], readers: [], secs: 42, reached: [], parts: { sit: 30, built: 12 } }] },
+    };
+    const mine = more("mem_admin");
+    writeData(dir, { ...mine, ...before, evidence: { ...mine.evidence, [VERA]: [{ ...structuredClone(OLD_CASES[5]), id: "ec_early", clientName: "Newco Labs" }] } });
+    const app = await startApp(port, dir, 0, { RN_CASES: "1", RN_SOON: "evidence", RN_PROPOSALS3: "on", RN_ADMIN3: "1", ...(talk ? { RN_CASE_TALK: talk } : {}) });
     const browser = await pw.chromium.launch();
     const errs: string[] = [];
     try {
@@ -266,8 +273,11 @@ async function served() {
       if (talk) {
         await p.getByRole("button", { name: "Talk to Ada" }).first().click();
         await p.locator("dialog.ppt[open]").waitFor();
-        check("the form holds the name the member typed", (await p.getByLabel("Your name").inputValue()) === "Marcus Bell");
+        check("the form starts empty", (await p.getByLabel("Your name").inputValue()) === "" && (await p.getByLabel("Your work email").inputValue()) === "");
+        const off = await p.locator("dialog.ppt[open]").evaluate((x) => { const r = x.getBoundingClientRect(); return [r.left + r.width / 2 - innerWidth / 2, r.top + r.height / 2 - innerHeight / 2].map(Math.abs); });
+        check("the form opens in the middle of the screen", off.every((x) => x <= 10), off);
         await shot(p, "talk-form", false);
+        await p.getByLabel("Your name").fill("Marcus Bell");
         await p.getByLabel("Your work email").fill("marcus@coppervale.example");
         await p.getByLabel(/What you need help with/).fill("Our forecast is a guess. Can we talk this week?");
         await p.getByRole("button", { name: "Send", exact: true }).click();
@@ -290,6 +300,16 @@ async function served() {
         await b.click();
         await g.waitForTimeout(800);
         await shot(g, talk ? "bell-lead" : "bell-open", false);
+      }
+      if (!talk) {
+        // One earlier member's links and client from before their day (lib/cases/early.ts), as the admin finds them.
+        await g.goto(`${app.base}/?p=metrics#/c/health`);
+        const card = g.locator('[data-ap-card="early-cases"]');
+        await card.waitFor({ timeout: 40_000 });
+        const said = (await card.innerText()).replace(/\s+/g, " ");
+        check("the admin's count: links, seconds, companies", /kept 1 .*kept 42 .*at most 1\b/.test(said) && !/Vera|Newco/.test(said), said);
+        await card.scrollIntoViewIfNeeded();
+        await shot(g, "admin-early", false);
       }
       if (!talk && shots) {
         for (const part of ["one", "dated", "none", "long", "quiet"]) {

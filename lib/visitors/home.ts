@@ -13,7 +13,7 @@ import { waitsOnMember } from "../dealNext";
 import { lateHidden } from "../pipeline";
 import { namesAway } from "../policy/names";
 import type { LeadView } from "../proof/leads";
-import { casesFor, loadSeed, loadState, tableInternals, type Member, type State, zoneOf, firstDayIn, home4For } from "../table";
+import { casePagesFor, loadSeed, loadState, tableInternals, type Member, type State, zoneOf, firstDayIn, home4For } from "../table";
 import { awayOf, mayOffer, type Offer } from "./asks";
 import { dayOf } from "./core";
 import { bookOf, openLead, openLeads } from "./lead";
@@ -131,7 +131,7 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
   const x: HomeIn = {
       rows, only: news.length > rows.length,
       studies: (s.evidence?.[me.id] ?? []).filter(usable).map((c) => c.title).filter(Boolean),
-      proofOn, proofReady: casesFor(s, me.id) && process.env.RN_CASE_PAGES === "1",
+      proofOn, proofReady: casePagesFor(s, me.id, nowMs),
       sites: v.sites, websites: v.places.filter((p) => p.kind === "website"),
       ready,
       visits: { site: sum("site"), profile: sum("profile"), proof: sum("proof") },

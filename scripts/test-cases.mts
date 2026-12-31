@@ -821,6 +821,9 @@ async function served() {
       await d.locator('[data-got="Harborline Data"]').getByRole("button", { name: /Answer 1 question/ }).click();
       await d.locator("[data-flow]").first().waitFor();
       await d.reload();
+      // Not approved yet: the card asks for that first, and Share takes its place.
+      check("a case nobody approved has no Share", (await d.locator('[data-case="Alderbrook Labs"]').getByRole("button", { name: "Share" }).count()) === 0);
+      await d.locator('[data-case="Alderbrook Labs"]').getByRole("button", { name: "Approve it" }).click();
       await d.locator('[data-case="Alderbrook Labs"]').getByRole("button", { name: "Share" }).click();
       await d.locator('[data-usein="link"] button').click();
       const card = d.locator("[data-booking]");
