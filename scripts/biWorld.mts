@@ -24,6 +24,8 @@ Object.assign(WORLDS, {
   biEmpty: () => on("bare"),
   /** Nobody in Money, three seats on Merlin. */
   biSeats: () => on("empty"),
+  biAlone: () => on("one"),
+  biOver: () => on("goal", { goal: goal(10000) }),
   biOne: () => on("one", { goal: goal(8000) }),
   /** A goal in steps: one behind them, the one that runs, and one to come. */
   biSteps: () => on("goal", { goal: [{ from: "2026-10", cents: usd(15000) }, { from: "2026-12", cents: usd(20000) }, { from: "2027-06", cents: usd(25000) }] }),

@@ -187,6 +187,19 @@ export function aimHead(s: StartBy, today: string): string {
   }
 }
 
+/* ---------- the three totals under the chart ---------- */
+
+/**
+ * Committed, Best case and the gap to the goal, month by month: the lines at the foot of the chart (owner, Dec 31, 2026). Each one's
+ * twelve months add up to its number above the chart (aimNumbers), to the cent: both are these same months. The gap is by shortOf, so a
+ * month over the goal is 0 and never pays for a short one. Null: no goal that month.
+ */
+export const totalsOf = (page: Pick<MoneyPage, "months">): { committed: number[]; best: number[]; gap: (number | null)[] } => ({
+  committed: page.months.map((m) => m.committed),
+  best: page.months.map((m) => m.best),
+  gap: page.months.map((m) => (m.goal === null ? null : shortOf(m))),
+});
+
 /* ---------- the four numbers ---------- */
 
 /** The next twelve months, this one first, and what was earned this year (owner, Dec 29, 2026: Committed, Best case, Gap to goal, Earned YTD). */
