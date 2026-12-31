@@ -76,6 +76,11 @@ co("c_heldnew", "Alderbrook Freight");
 co("c_heldold", "Birchwell Bio");
 co("c_heldonly", "Coppervale Data");
 co("c_tenure", "Dunmere Labs");
+// Too big for a "first hire" to be believed: nothing read of its team page, a page that agrees, and one with a leader on it.
+co("c_bigfirst", "Coppervale Works", { employees: "201–500" });
+co("c_bigpage", "Dunmere Works", { employees: "201–500" });
+co("c_bigled", "Juniper Works", { employees: "1,001–5,000" });
+co("c_biglead", "Larkfield Works", { employees: "201–500" });
 /** Renee's: more companies with a sign than Free's ten. */
 const MANY = Array.from({ length: 16 }, (_, k) => `c_many${String.fromCharCode(97 + k)}`);
 MANY.forEach((id, k) => co(id, `Kestrel Works ${k}`, { industry: "Fintech" }));
@@ -137,12 +142,13 @@ writeFileSync(
     careerRoles: {
       ...Object.fromEntries(["c_seat", "c_retail", "c_client", "c_notme", "c_snooze", "c_later", "c_lost", "c_working", ...MANY].map((id) => [id, vp])),
       c_both: { at: ago(1), roles: [role("Salesforce Administrator, CRM Migration", "RevOps", 6), role("HubSpot to Salesforce Migration Analyst", "RevOps", 8)] },
+      c_bigfirst: first(5), c_bigpage: first(5), c_bigled: first(5), c_biglead: vp,
       c_ledfirst: first(5), c_heldnew: first(5), c_heldold: first(20),
       c_ledquiet: { at: ago(1), roles: [role("Go-to-Market Engineer", "Sales", 5), role("Account Executive", "Sales", 80)] },
       c_heldonly: { at: ago(1), roles: [role("Office Coordinator", "Operations", 6)] },
       c_closed: { at: ago(1), roles: [role("Office Coordinator", "Operations", 6)] },
     },
-    leaders: { c_ledfirst: ledSales, c_lednew: ledSales, c_ledgone: ledSales, c_ledquiet: ledSales, c_gap: { status: "found", checkedAt: ago(4), ok: true, hash: "h", hashAt: ago(40), team: true, teamAt: ago(4), readAt: ago(4), v: 9, functions: { Marketing: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "VP Marketing" }, Technology: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "CTO" } } } },
+    leaders: { c_bigpage: { ...ledSales, functions: {} }, c_bigled: ledSales, c_ledfirst: ledSales, c_lednew: ledSales, c_ledgone: ledSales, c_ledquiet: ledSales, c_gap: { status: "found", checkedAt: ago(4), ok: true, hash: "h", hashAt: ago(40), team: true, teamAt: ago(4), readAt: ago(4), v: 9, functions: { Marketing: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "VP Marketing" }, Technology: { level: "VP", kind: "full-time", how: "team page", url: "https://gap.example/team", seenAt: ago(4), title: "CTO" } } } },
     leaderArrivals: [{ companyId: "c_arrive", fn: "Sales", kind: "full-time", level: "VP", at: ago(5) }, { companyId: "c_lednew", fn: "Sales", kind: "full-time", level: "VP", at: ago(5) }],
     leaderDepartures: [{ companyId: "c_ledgone", fn: "Sales", kind: "full-time", level: "VP", at: ago(6) }],
     funding: { lastRunAt: null, lastRunDay: null, days: {}, events: [], raises: [raise("c_raise", 10), raise("c_both", 12)] },
@@ -246,6 +252,13 @@ const balls = async (v: "1" | null) => as(v, async () => new Map((await MV.cryst
 const [ballOff, ballOn] = [await balls(null), await balls("1")];
 const sigOf = (b: typeof ballOff, id: string, kind: string) => b.get(id)?.sigs?.find((g) => g.kind === kind);
 check("off, that first team reads Low and says nothing of it", sigOf(ballOff, "c_ledfirst", "first-seats")?.band === "Low" && ![...ballOff.values()].some((r) => r.sigs?.some((g) => g.beside || g.aside)), sigOf(ballOff, "c_ledfirst", "first-seats"));
+const first3 = await as("1", async () => (await MV.crystalPage(TOK.dana, null, "30d"))!.rows);
+const dana = new Map(first3.map((r) => [idOf.get(r.id), r]));
+check("a first hire at a company over 200 people, team page unread: in Crystal Ball, Low, and no opportunity", sigOf(dana, "c_bigfirst", "first-seats")?.band === "Low" && !more("dana").includes("c_bigfirst"), sigOf(dana, "c_bigfirst", "first-seats"));
+check("...with a leader on its team page: no opportunity either", !more("dana").includes("c_bigled") && !sigOf(dana, "c_bigled", "first-seats")?.beside, sigOf(dana, "c_bigled", "first-seats"));
+check("...with a team page that lists nobody for sales: it counts", more("dana").includes("c_bigpage") && sigOf(dana, "c_bigpage", "first-seats")?.band !== "Low", sigOf(dana, "c_bigpage", "first-seats"));
+check("...a leader seat posted at that size is no first hire: it counts", more("dana").includes("c_biglead"));
+check("a leader in place: the dated fact alone, never what a first hire usually needs", /^First Sales hire posted \w+ \d+$/.test(sigOf(ballOn, "c_ledfirst", "first-seats")?.whyNow ?? "") && /usually needs/.test(sigOf(dana, "c_bigpage", "first-seats")?.whyNow ?? ""), sigOf(ballOn, "c_ledfirst", "first-seats"));
 const O = await import("../lib/opportunity");
 const RD = await import("../lib/read/theRead");
 const oppAt = async (id: string, v: "1" | null, row?: Any) => {
@@ -275,6 +288,13 @@ check("the member's own choice of work filters it, and an unclear one is never l
 const seatOff = M.scoreFor(raw({ kind: "departure", ...led }), me({ work: undefined }), { nowMs: NOW })!;
 const seatOn = M.scoreFor(raw({ kind: "departure", ...led }), me(), { nowMs: NOW })!;
 check("a leader left and another is in place: as low as it was, on and off", seatOn.score === seatOff.score && seatOn.held === true && seatOn.band === seatOff.band && !seatOn.beside);
+for (const [what, sig, fn] of [
+  ["sales roles where there were none", raw({ kind: "sales-build", fn: null, build: { from: 0, to: 3, first: true } }), "Sales"],
+  ["marketing roles where there were none", raw({ kind: "team-build", fn: "Marketing", team: { from: 0, to: 3 } }), "Marketing"],
+] as Any[]) {
+  const at = (employees: string, lead: Any) => M.scoreFor({ ...sig, co: { ...sig.co, employees }, ...lead }, me({ fn }), { nowMs: NOW });
+  check(`${what}: doubted over 200 people, believed at 51 to 200 and when the team page lists nobody`, !!at("201–500", {})?.doubt && !at("51–200", {})?.doubt && !at("201–500", { lead: { teamAt: ago(4), ft: {} } })?.doubt, at("201–500", {}));
+}
 check("off: no value, and no row for their own function's new leader", M.scoreFor(raw(led), me({ work: undefined }), { nowMs: NOW }) === null && M.scoreFor(raw({ kind: "departure", ...none }), me({ work: undefined }), { nowMs: NOW })?.help === undefined);
 
 console.log("\n4. find_clients");

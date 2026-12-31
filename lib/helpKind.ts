@@ -23,6 +23,15 @@ type Sig = Pick<RawSignal, "kind" | "fn" | "at" | "happened" | "w" | "build" | "
 /** The day of the change (YYYY-MM-DD). */
 export const changeDay = (sig: Pick<RawSignal, "at" | "happened">): string => (sig.happened ?? sig.at).slice(0, 10);
 
+/** A first team being hired: a posting that says it is the function's first, or roles where Merlin had seen none. Which function's team, or null. */
+export const firstTeamOf = (sig: Pick<RawSignal, "kind" | "fn" | "build" | "team">): string | null =>
+  sig.kind === "first-seats" ? sig.fn : sig.kind === "team-build" ? (sig.team?.from === 0 ? sig.fn : null) : sig.kind === "sales-build" && sig.build?.from === 0 && sig.build.first !== false ? "Sales" : null;
+/** Over this many people, "its first hire" is hard to believe: it counts only when the company's team page lists nobody leading that function. */
+export const FIRST_TEAM_PEOPLE = 200;
+/** `employees`: the size on file ("201–500"). `know`: who leads the function of that first team there. */
+export const firstTeamDoubted = (sig: Parameters<typeof firstTeamOf>[0], employees: string | null | undefined, know: FnKnow): boolean =>
+  !!firstTeamOf(sig) && know.s !== "none" && Number((employees ?? "").replace(/,/g, "").match(/\d+/)?.[0] ?? 0) > FIRST_TEAM_PEOPLE;
+
 /** A dated change that makes work in this function whoever leads it, or null. An open or filled seat never is one. */
 export function workChange(sig: Sig, fn: string, nowMs = Date.now()): HelpWhy | null {
   const ms = Date.parse(changeDay(sig));
@@ -38,11 +47,9 @@ export function workChange(sig: Sig, fn: string, nowMs = Date.now()): HelpWhy | 
     case "leader-change":
       return its ? "new-leader" : null;
     case "sales-build":
-      return fn === "Sales" && sig.build?.from === 0 && sig.build.first !== false ? "first-team" : null;
     case "team-build":
-      return sig.fn === fn && sig.team?.from === 0 ? "first-team" : null;
     case "first-seats":
-      return sig.fn === fn && its ? "first-team" : null;
+      return firstTeamOf(sig) === fn ? "first-team" : null;
     default:
       return null;
   }

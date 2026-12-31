@@ -64,7 +64,7 @@ import { withCommas } from "../withCommas";
 import { dayWords, memberInvestors, shortFirm, warmWords, whoBuysWords, type InvestorRel } from "../investors/types";
 import { historyWords, investorHistoryEnabled } from "../investors/graph";
 import { isInvestorKind } from "./types";
-import { changeDay, helpOf, wantsHelp, workChange, type Help, type HelpKind, type HelpWhy } from "../helpKind";
+import { changeDay, firstTeamDoubted, firstTeamOf, helpOf, wantsHelp, workChange, type Help, type HelpKind, type HelpWhy } from "../helpKind";
 
 export interface RadarProfile {
   memberId: string;
@@ -241,6 +241,8 @@ const noConflict = (icp: Icp | null | undefined, co: CompanyFacts) => !icp || ic
 /** The month a fractional last took the seat in this function ("" when it was longer ago and they are still in it), or null: nobody holds it. */
 const heldSince = (sig: Pick<RawSignal, "filled" | "activeFns" | "hiredFns">, fn: string): string | null =>
   (sig.filled ?? []).filter((f) => f.fn === fn).map((f) => f.ym).sort().pop() ?? ((sig.activeFns ?? sig.hiredFns).includes(fn) ? "" : null);
+/** "Its first hire" at a company too big for it, with nothing on its team page to say so (lib/helpKind.ts). */
+const doubted = (sig: RawSignal): boolean => ((of) => !!of && firstTeamDoubted(sig, sig.co.employees, knowOf(sig, of)))(firstTeamOf(sig));
 /**
  * The seat is taken (a full-time leader, or a fractional), and a dated change there makes work in the member's function anyway
  * (RN_NEED): project or advisory work, beside whoever leads it. Null: no such change, and the seat reads as it always did. A change
@@ -252,7 +254,7 @@ export function workBeside(sig: RawSignal, p: Pick<RadarProfile, "fn" | "work">,
   const led = knowOf(sig, p.fn).s === "full-time";
   if (!led && held === null) return null;
   const why = workChange(sig, p.fn, nowMs);
-  if (!why) return null;
+  if (!why || doubted(sig)) return null;
   // Their own function's new leader is news only of a full-time one: a held seat's may be the fractional themselves.
   if (sig.kind === "arrival" && sig.fn === p.fn && (!led || held !== null)) return null;
   return held && changeDay(sig).slice(0, 7) <= held ? null : why;
@@ -397,6 +399,8 @@ export interface Scored extends RawSignal {
   held?: true;
   /** The seat is taken, and this change makes work there anyway (workBeside). Only with RN_NEED. */
   beside?: true;
+  /** "Its first hire" that is hard to believe there (doubted): no opening, and held under Medium. Only with RN_NEED. */
+  doubt?: true;
   /** The kind of help it points to, shown nowhere (lib/helpKind.ts). Only with RN_NEED. */
   help?: Help;
   /** An investor signal at a firm the member works with: how they know it (the card names the firm then). */
@@ -448,7 +452,8 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
   const why = matchWhy(sig, p, nowMs);
   if (!why || !p.fn) return null;
   const beside = !!workBeside(sig, p, nowMs);
-  const help = p.work ? helpOf(sig, p.fn, knowOf(sig, p.fn), beside, nowMs) : null;
+  const doubt = !!p.work && doubted(sig);
+  const help = p.work && !doubt ? helpOf(sig, p.fn, knowOf(sig, p.fn), beside, nowMs) : null;
   if (!wantsHelp(help, p.wants)) return null;
   // Outside the ideal client but shown anyway (a history firm, someone they worked with): read at the base fit, and tagged.
   const outside = !anyCompany(p) && outsideOk(sig, p) && !inIcp(p.icp, sig.co);
@@ -631,6 +636,8 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       break;
     }
   }
+  // Somebody leads the team already: the dated fact alone, never what a first hire usually needs.
+  if (p.work && (ftLed || beside) && firstTeamOf(sig) === p.fn) whyNow = whyNow.split(" · ")[0];
   // A standing state says what it is: still true, nothing new today.
   // An open role is no standing state: it is open now, whenever the scan first saw it.
   if (sig.standing && sig.kind !== "role") whyNow = `${STILL} ${whyNow}`;
@@ -658,6 +665,7 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
     if (ftLed && !pr?.keep && !beside) (score = Math.min(score * FT_PENALTY, FT_CAP)), (cap = FT_CAP);
     else if (!pr?.high) (score = Math.min(score, UNKNOWN_CAP)), (cap = UNKNOWN_CAP);
   }
+  if (doubt) (score = Math.min(score, FT_CAP)), (cap = Math.min(cap, FT_CAP));
   // A thin-prior function's adjacent hires keep a floor lowered by the same lift, so its members get them at all (Low, on the page).
   if (!(score >= SCORE_FLOOR / floorLift)) return null;
   // A re-surfaced hire goes out only when it now reads Medium or High (Low never goes by email), on its untuned score.
@@ -667,7 +675,7 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
   if (mult !== 1) score = Math.min(score * mult, cap);
   const band = bandOf(score);
   const horizon = ahead;
-  const held = cap === FT_CAP ? ({ held: true } as const) : {};
+  const held = doubt ? ({ doubt: true } as const) : cap === FT_CAP ? ({ held: true } as const) : {};
   const more = { ...held, ...(beside ? { beside: true as const } : {}), ...(help ? { help } : {}) };
   const fol = { ...(followed ? { follows: followed } : {}), ...(hist && sig.inv ? { seatBacker: { firmId: sig.inv.firmId, via: hist.companyId } } : {}), ...(outside ? { outside: true as const } : {}) };
   if (openedMs !== null) return { ...sig, at: new Date(openedMs).toISOString(), atMs: openedMs, why, score, band, whyNow, horizon, ...more, ...fol };

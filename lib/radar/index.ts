@@ -657,10 +657,10 @@ function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: b
   const scored = yield* signalsSteps(raw, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
   const live = scored.filter((x) => !keptKeys.has(x.key));
   // Read now, never kept with a delivery (RN_NEED). No opening by itself: a seat that is taken (a leader in place, a full-time hire
-  // took it, a fractional still in it), or a Low guess from what happened in another function. And a change that makes work beside
+  // took it, a fractional still in it), a "first hire" at a company too big for it, or a Low guess from what happened in another function. And a change that makes work beside
   // whoever holds the seat (match.ts workBeside).
   const noOpening = (y: Scored) =>
-    !!y.held || y.kind === "tenure" || y.endReason === "Converted to full-time" || y.endReason === "Replaced by full-time hire" || (y.band === "Low" && y.fn !== p.fn && !(y.kind === "sales-build" && p.fn === "Sales"));
+    !!y.held || !!y.doubt || y.kind === "tenure" || y.endReason === "Converted to full-time" || y.endReason === "Replaced by full-time hire" || (y.band === "Low" && y.fn !== p.fn && !(y.kind === "sales-build" && p.fn === "Sales"));
   const marksOf = (y: Scored): Pick<RadarSentRow, "sd" | "bs"> =>
     p.work ? { ...(noOpening(y) ? { sd: 1 as const } : {}), ...(y.beside ? { bs: 1 as const } : {}) } : {};
   const rowNow = (y: Scored): RadarSentRow => ({ ...sentRow(y), ...marksOf(y) });
@@ -674,7 +674,7 @@ function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: b
     const y = now.get(x.k);
     // A line kept from before loses its predicted window ("in 3–9 months"): never shown (predict.ts noWindow).
     const mark = y ? marksOf(y) : {};
-    return y && (tuned || y.held) ? { ...x, b: y.band, w: y.whyNow, h: y.horizon, s: Math.round(y.score * 1000) / 1000, ...mark } : { ...x, ...(x.w ? { w: noWindow(x.w) } : {}), ...mark };
+    return y && (tuned || y.held || y.doubt || y.beside) ? { ...x, b: y.band, w: y.whyNow, h: y.horizon, s: Math.round(y.score * 1000) / 1000, ...mark } : { ...x, ...(x.w ? { w: noWindow(x.w) } : {}), ...mark };
   };
   // Each row dated by its event as the table has it now (signals.ts signalDates): a row kept with a delivery says what it
   // said when it went out, but its date is the event's, so one sent this week about an old hire is not "new this week".
