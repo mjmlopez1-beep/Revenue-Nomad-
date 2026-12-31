@@ -6,11 +6,10 @@ import type { ShareLink } from "../caseShare/types";
 import type { EvidenceCase } from "../evidence/types";
 import { tableInternals as T, type Seed, type State } from "../table";
 import { dealsOf } from "./deals";
-import { clientOn } from "./readers";
 import * as W from "./words";
 
 export function openBell(seed: Seed, s: State, memberId: string, l: ShareLink, c: EvidenceCase, kind: "first" | "reader" | "back" | "talk", reader: number): { line: string; sub?: string } {
-  const study = W.yourStudy(clientOn(c, true, l.hideClient));
+  const study = W.yourStudy(W.clientOn(c, true, l.hideClient));
   if (l.many) return kind === "talk" ? { line: `Someone who opened your ${W.manyName(l.to.name)} wants to talk.` } : { line: `Someone opened your ${W.manyName(l.to.name)}.`, sub: W.up(study) };
   const x = { to: l.to.name, ...(l.to.company && l.to.company === l.to.name ? { co: true } : {}) };
   // Who a second reader is, nobody knows: not even when they tap Talk.

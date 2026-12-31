@@ -74,8 +74,6 @@ export interface Gathered {
   readers: Reader[];
 }
 
-/** Words of a case study as its own member reads them. `out`: as they may leave the app (a bell, Slack), where a hidden client has no name. */
-export const clientOn = (c: EvidenceCase, out = false, hide = false): string | null => (out && (hide || !c.clientNamed) ? null : c.clientName || null);
 const still = (l: ShareLink, r: number, nowMs: number): boolean => ((x) => !!x && nowMs - Date.parse(x.beat || x.last) < 60_000)(l.readers[r]);
 export const factsOf = (l: ShareLink, nowMs: number): W.LinkFacts => ({
   to: l.to.name,
@@ -92,7 +90,7 @@ const leadsOf = (s: State, id: string): StoredLead[] => bookIn(s, id)?.leads ?? 
 function wantsOf(seed: Seed, s: State, me: Member, deals: Deals): Want[] {
   const out: Want[] = [];
   const leads = leadsOf(s, me.id);
-  const study = (c: EvidenceCase | null) => (c ? W.yourStudy(clientOn(c)) : "your Proof page");
+  const study = (c: EvidenceCase | null) => (c ? W.yourStudy(W.clientOn(c)) : "your Proof page");
   for (const l of leads) {
     if (l.done || l.doubt) continue;
     const v = leadSeen(seed, s, me.id, l.id);
@@ -137,7 +135,7 @@ function linkReaders(s: State, me: Member, deals: Deals, from: string, today: st
     if (own && day(own.at) >= from && !talks.has(l.id)) {
       const short = W.readShort(x);
       out.push({
-        ...base, key: `link:${l.id}`, kind: "person", head: W.readHead(x, W.theStudy(clientOn(c))), line: W.openedLine(x.opens, day(own.at), today), at: own.at, name: x.co ? null : l.to.name,
+        ...base, key: `link:${l.id}`, kind: "person", head: W.readHead(x, W.theStudy(W.clientOn(c))), line: W.openedLine(x.opens, day(own.at), today), at: own.at, name: x.co ? null : l.to.name,
         btn: short ? { t: "Send another one", go: "another" } : { t: "Follow up", go: "follow" }, heat: short ? 0 : x.secs !== null && x.secs >= W.LEFT_SECS ? 4 : 2,
         ...(short ? {} : news(own.at)),
       });
@@ -181,7 +179,7 @@ async function pageReaders(s: State, me: Member, deals: Deals, from: string, tod
       const deal = name ? deals.at(m.company.companyId) : null;
       const id = name && m.company.companyId ? T.pubId(m.company.companyId) : null;
       rows.push({
-        key: `page:${m.ref}:${what}`, kind: "company", head: r.secs >= W.LEFT_SECS ? `${who} read ${W.theStudy(clientOn(c))} for ${howLong(r.secs)}.` : `${who} opened ${W.theStudy(clientOn(c))}.`,
+        key: `page:${m.ref}:${what}`, kind: "company", head: r.secs >= W.LEFT_SECS ? `${who} read ${W.theStudy(W.clientOn(c))} for ${howLong(r.secs)}.` : `${who} opened ${W.theStudy(W.clientOn(c))}.`,
         line: W.openedLine(r.n, r.day, today), at: r.day, name: null, co: name ? { id, name } : null, from: "page", deal, caseId: what, linkId: null,
         btn: !name ? { t: "See who it is", go: "plans" } : deal ? { t: "Open the deal", go: "deal" } : id ? { t: "Find a contact", go: "contact" } : { t: "See the visit", go: "visit" }, heat: r.secs >= W.LEFT_SECS ? 3 : 1,
       });

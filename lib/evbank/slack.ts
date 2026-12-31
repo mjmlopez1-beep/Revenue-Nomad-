@@ -13,7 +13,7 @@ import { evbankFor, loadSeed, loadState, tableInternals as T, zoneOf, type Membe
 import { LEFT_MS } from "../visitors/proofVisits";
 import { dealsOf } from "./deals";
 import { evSlackOn, evbankEnv } from "./flag";
-import { clientOn, factsOf } from "./readers";
+import { factsOf } from "./readers";
 import * as W from "./words";
 
 /** Posts one member gets in a day about private links. */
@@ -24,7 +24,7 @@ const HOUR = 3_600_000;
 export function openPost(seed: Seed, s: State, me: Member, l: ShareLink, reader: number, base: string, nowMs: number): Alert | null {
   const c = caseIn(s, me.id, l.caseId);
   if (!c) return null;
-  const study = W.yourStudy(clientOn(c, true, l.hideClient));
+  const study = W.yourStudy(W.clientOn(c, true, l.hideClient));
   const x = factsOf(l, nowMs);
   const deals = dealsOf(seed, s, me);
   const co = l.many ? null : deals.find(l.to.company);

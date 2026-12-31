@@ -3,6 +3,7 @@
  * the link for them, by the name the member typed, or when they sent the form themselves. "Probably forwarded" is only ever a second
  * reader on a link made for one person (lib/caseShare).
  */
+import type { EvidenceCase } from "../evidence/types";
 import { howLong } from "../visitors/words";
 
 /** Days the page counts. */
@@ -10,6 +11,8 @@ export const EV_DAYS = 30;
 /** Read for less than this, once: they left. */
 export const LEFT_SECS = 60;
 
+/** Words of a case study as its own member reads them. `out`: as they may leave the app (a bell, Slack), where a hidden client has no name. */
+export const clientOn = (c: EvidenceCase, out = false, hide = false): string | null => (out && (hide || !c.clientNamed) ? null : c.clientName || null);
 export const firstOf = (name: string): string => name.trim().split(/\s+/)[0] || name;
 export const possess = (n: string): string => `${n}’s`;
 /** "the Dunmere Freight case study"; "a case study of yours" is never said: with no name it is "your case study". `client`: null while it is hidden there. */
