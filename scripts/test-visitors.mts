@@ -514,7 +514,7 @@ const React = await import("react");
   const el = React.createElement as (...a: unknown[]) => never;
   const noop = () => {};
   const draw = (x: unknown) => renderToStaticMarkup(el(AppCtxProvider, { value: { me: { id: "m", name: "Mira Okafor" }, byId: new Map(), infos: [], openCompany: noop, openProfile: noop, openPage: noop } }, el(UiCtx.Provider, { value: { openAdd: noop } }, x)));
-  const text = (html: string) => html.replace(/<\/(b|small|span|i|p|h1|h2|li|button)>/g, "|").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").split("|").map((x) => x.trim()).filter((x) => x && !/^[A-Z]{2}$/.test(x)); // not a logo's letters
+  const text = (html: string) => html.replace(/<\/(b|small|span|i|p|h1|h2|li|button)>/g, "|").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").split("|").map((x) => x.trim()).filter((x) => x && !/^[A-Z]$/.test(x)); // not a logo's letter
   const rec = (o: { why?: string; way?: object } = {}) => ({ id: "co_1", name: "Copperleaf Logistics", reason: o.why ? { line: o.why, signal: "Hiring" } : null, status: { key: "none" }, nextStep: { label: "" }, wayIn: o.way ?? null }) as never;
   const connected = { ...(way("write", "Omar Haddad", "decides", "Omar Haddad decides there.", true) as unknown as { wayIn: object }).wayIn, button: "Write to Omar" };
   const sub = { ...connected, nodes: [{ label: "You", sub: null, role: "you" }, { label: "Omar Haddad", sub: "CEO \u00b7 hired their fractional RevOps lead", role: "decides" }] };

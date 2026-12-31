@@ -76,6 +76,7 @@ function NoteAsk({ v, later, again }: { v: SessionView; later: () => void; again
 function Five({ v }: { v: SessionView }) {
   const c = useApp();
   if (!v.five.length) return null;
+  const copied = !!c.me.session?.stops.some((x) => x.k === "note" && x.s === "done");
   return (
     <section aria-labelledby="gsn-five">
       <h2 className="gsn-h2" id="gsn-five">
@@ -87,7 +88,7 @@ function Five({ v }: { v: SessionView }) {
             <button type="button" style={{ background: TINT[i % TINT.length] }} onClick={() => c.openCompany(co.id)}>
               <Logo co={co} s={48} />
               <b>{coWords(co)}</b>
-              <small>{co.sent ? "Your note is sent" : co.deal && v.lead?.id === co.id && v.lead.note ? "Your note is ready" : underName(co)}</small>
+              <small>{co.sent ? "Your note is sent" : co.deal && v.lead?.id === co.id && v.lead.note ? (copied ? "Note copied" : "Your note is ready") : underName(co)}</small>
             </button>
           </li>
         ))}
@@ -110,7 +111,7 @@ export function SessionBack({ fallback }: { fallback: ReactNode }) {
   return (
     <>
       {v && !none ? (
-        <div className="gsn-home gsn-back" data-session-back={s.back}>
+        <div className="u3 gsn-home gsn-back" data-session-back={s.back}>
           <NextAsk s={s} v={v} again />
         </div>
       ) : null}

@@ -43,7 +43,7 @@ export function lowWords(me: Me, m: CreditsMeter): { head: string; rest: string 
   return { head, rest: `${plan.topup ? "Top up and keep going, or upgrade" : "Upgrade"} for ${plan.prices.proCredits} credits a month.` };
 }
 
-/** The title text for the header pill: "62% of this month's left". */
+/** The title text for the header pill: "25 credits left this month". */
 export const meterTip = (m: CreditsMeter, plan?: Me["plan"]) => `${m.spent <= 0 && m.balance > 0 ? `${m.balance} credits, none spent ${meterPeriodWords(m)}` : `${leftWords(m)} this month`}.${m.low && plan ? (plan.name === "pro" ? " Top up any time." : " Top up or upgrade any time.") : ""}`;
 
 /** The low moment's buttons: Top up (when it is set up) and Upgrade off Pro, both pine. Billing off: Ways to earn. */

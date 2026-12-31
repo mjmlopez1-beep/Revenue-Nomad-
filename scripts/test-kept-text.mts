@@ -196,6 +196,7 @@ const loaded = (): typeof K => {
 type Place = [file: string, what: string, is: string, own?: { days: number; says: string }];
 const PLACES: Place[] = [
   ["app/Root.tsx", "LOOK, me.ui2 && me.ui3 ? \"u3s\" : \"-\"", "which look the app has"],
+  ["app/Root.tsx", "RESUME_KEY, id", "set-up was open again in this tab, by the member's id"],
   ["app/Root.tsx", "HINT, member ? \"1\" : \"0\"", "whether a member was signed in here"],
   ["app/Root.tsx", "\"tp_ref\", ref", "the code of the invite they came by"],
   ["app/claim/Claim.tsx", "\"tp_ref\", refCode", "the code of the invite they came by"],

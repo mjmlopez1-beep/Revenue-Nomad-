@@ -178,7 +178,7 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
   else if (at === "note" && deal)
     body = (
       <Win h={deal.sent ? `Your note to ${deal.who ? first(deal.who.name) : deal.name} is sent.` : "Your first deal is in your pipeline."} tag={noteDone ? "Done" : null} foot={next("note")}>
-        <Pipe at={deal.sent ? "Sent" : "Target"} co={deal} line={deal.who ? [deal.who.name, deal.who.title].filter(Boolean).join(", ") : null} note={deal.sent ? null : "Your note is ready"} />
+        <Pipe at={deal.sent ? "Sent" : "Target"} co={deal} line={deal.who ? [deal.who.name, deal.who.title].filter(Boolean).join(", ") : null} note={deal.sent ? null : noteDone ? "Note copied" : "Your note is ready"} />
       </Win>
     );
   else if (at === "people" && reading) body = <Looking v={v} me={me} foot={nextAfter(s, "people") === "alerts" ? <Go t={NEXT.alerts} go={() => openSession("alerts")} /> : <Link t="Go to Home" go={() => leaveSession()} />} />;
@@ -406,7 +406,10 @@ function All({ v, me, s, alerts }: { v: SessionView; me: Me; s: SessionMe; alert
   const k = v.people.known;
   const past = v.people.past;
   const l = v.lead;
-  const to = l?.note && l.name && !l.sent ? l : null;
+  // Copied: it may be out already, so nobody is asked to send it again.
+  const copied = s.stops.some((x) => x.k === "note" && x.s === "done");
+  const mine = l?.note && l.name && !l.sent ? l : null;
+  const to = copied ? null : mine;
   const gone = v.five.find((c) => c.sent && c.name) ?? null;
   const names = k.rows.slice(0, 3).map((r) => first(r.who));
   const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
@@ -439,7 +442,7 @@ function All({ v, me, s, alerts }: { v: SessionView; me: Me; s: SessionMe; alert
           : past
             ? tile("b", <strong>{past.n}</strong>, `${past.n === 1 ? "fractional has" : "fractionals have"} worked ${pastAt(v)}`)
             : null}
-        {to ? tile("c", <Logo co={to} s={60} />, "note ready to send", to.who ? `To ${first(to.who.name)} at ${to.name}` : `To ${to.name}`) : gone ? tile("c", <Logo co={gone} s={60} />, "note sent", gone.who ? `To ${first(gone.who.name)} at ${gone.name}` : `To ${gone.name}`) : null}
+        {to ? tile("c", <Logo co={to} s={60} />, "note ready to send", to.who ? `To ${first(to.who.name)} at ${to.name}` : `To ${to.name}`) : gone ? tile("c", <Logo co={gone} s={60} />, "note sent", gone.who ? `To ${first(gone.who.name)} at ${gone.name}` : `To ${gone.name}`) : mine ? tile("c", <Logo co={mine} s={60} />, "note copied", mine.who ? `To ${first(mine.who.name)} at ${mine.name}` : `To ${mine.name}`) : null}
         {alerts ? tile("d", alerts === "slack" ? <BrandLogo brand="slack" size={54} named /> : <span className="gsn-at" aria-hidden="true">@</span>, "alerts on", alerts === "slack" ? "In Slack" : "By email") : null}
         {tile("e", <Coin s={60} />, `${v.credits.toLocaleString("en-US")} ${v.credits === 1 ? "credit" : "credits"}`, v.invited && !v.invited.joined ? `${v.bonus} more when ${v.invited.first ? `${v.invited.first} joins` : "they join"}` : null)}
       </ul>

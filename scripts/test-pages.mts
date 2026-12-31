@@ -473,7 +473,7 @@ async function pages() {
     const ok = await p.waitForSelector("[data-role-posted] [data-hire-row]", { timeout: 20_000 }).then(() => true, () => false);
     await p.waitForFunction(() => /v=hiring/.test(location.search), null, { timeout: 10_000 }).catch(() => {});
     const r = await p.evaluate(() => ({ rows: document.querySelectorAll("[data-hire-row]").length + document.querySelectorAll("[data-hire-also]").length, n: Number([...document.querySelectorAll(".cb-tabs .m-tab")].find((e) => e.textContent!.startsWith("Role posted"))?.querySelector(".m-tc")?.textContent ?? NaN), add: document.querySelectorAll('[data-role-posted] [data-co-act="pipeline"]').length, cos: document.querySelectorAll("[data-hire-row]").length, url: location.search }));
-    check(`at ${w}: Role posted lists its count, each with Add to targets, at Hiring now's address`, ok && r.rows === r.n && r.add === r.cos && /v=hiring/.test(r.url), r);
+    check(`at ${w}: Role posted has no number of its own, and lists roles, each with Add to targets, at Hiring now's address`, ok && r.rows > 0 && Number.isNaN(r.n) && r.add === r.cos && /v=hiring/.test(r.url), r);
     // Every targets button whole, inside its card or table.
     const cut = await p.evaluate(() => [...document.querySelectorAll('[data-role-posted] [data-co-act="pipeline"]')].filter((b) => {
       const x = b.getBoundingClientRect(), box = b.closest(".hn2-table-box, li")!.getBoundingClientRect();

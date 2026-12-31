@@ -1597,7 +1597,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         <main className="as-review" data-gd={gd || undefined}>
           <div className="as-rhead">
             <SetupBar step={STEP_OF.review} own={!!me.firstday} />
-            <span className="m-eyebrow forest">{foundAny ? "Check what Merlin found" : "Check your details"}</span>
+            {foundAny ? <span className="m-eyebrow forest">Check what Merlin found</span> : null}
             <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
               {drafts.length ? DRIVE_UI.found(kept.length) : foundAny ? <>Here is what Merlin found, {first}.</> : <>Check your details, {first}.</>}
             </h1>
