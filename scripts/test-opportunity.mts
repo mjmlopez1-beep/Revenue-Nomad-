@@ -121,6 +121,21 @@ check("Fit with no ideal client: None, and says so", why(noIcp, "fit") === "Your
 const band = opportunity(base({ facts: { industries: ["Healthcare"], employees: ["201–500"], revenue: ["$5M–$20M"] } }));
 check("Fit, Some: one band off on size is a near miss", lv(band).fit === "Some" && why(band, "fit") === "2 of 3 parts match. One band outside your limit on size.", why(band, "fit"));
 
+/* ---------- a sign known only by its month ---------- */
+{
+  // Kept as the month's 1st, it counts from the month's last day and never later than today, as in Crystal Ball (lib/radar/types.ts sigRuleAge).
+  const at = (now: string, day: string, kind = "tenure") => opportunity(base({ now: Date.parse(now), row: { kinds: [kind], sigs: [{ kind, line: "A seat is 12 months in", at: day }], band: "Medium" } as never }));
+  const t = (o: Opportunity) => [lv(o).timing, why(o, "timing")];
+  const same = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got) === JSON.stringify(want), got);
+  for (const h of ["11:59", "12:01", "23:59"]) same(`this month's, on the 31st at ${h}: still new, and said by its month`, t(at(`2026-12-31T${h}:00Z`, "2026-12-01")), ["Strong", "The newest signal is from Dec 2026."]);
+  same("  30 days past the month's end: still new", t(at("2027-01-30T12:00:00Z", "2026-12-01")), ["Strong", "The newest signal is from Dec 2026."]);
+  same("  31 days past it: not", t(at("2027-01-31T12:01:00Z", "2026-12-01"))[0], "Some");
+  same("  past 90 days: nothing new", t(at("2027-04-01T12:00:00Z", "2026-12-01"))[0], "None");
+  same("  one with its own day keeps it", t(at("2026-12-31T18:00:00Z", "2026-11-30"))[0], "Some");
+  same("  and so does a job posted on the 1st", t(at("2027-01-05T12:00:00Z", "2026-12-01", "role"))[0], "Some");
+  same("  a seat that ended in a month counts from the month's end too", t(opportunity(base({ now: Date.parse("2026-12-20T12:00:00Z"), engs: [seat({ fn: "Sales", status: "Ended", end: "2026-11" })] }))), ["Strong", "The seat ended in Nov 2026."]);
+}
+
 /* ---------- nothing confirmed yet ---------- */
 const bare = opportunity(base({ row: { kinds: ["headcount"], sigs: [{ kind: "headcount", line: "Headcount grew", seen: "2026-12-10" }], band: "Low" } }));
 check("nothing confirmed yet: no Confirmed fact, and a step to learn more", bare.confirmed.length === 0 && bare.unknown.length > 0 && !!bare.unknown[0].step, bare);
