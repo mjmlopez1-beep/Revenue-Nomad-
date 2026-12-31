@@ -90,7 +90,7 @@
   /* Next is always in reach. */
   .qs-next { position: fixed; z-index: 20; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: auto; min-height: 60px !important; box-shadow: 0 14px 30px -10px rgb(11 29 24 / 55%); }
   .qs-fns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .qs-fn { min-height: 72px; padding: 0 14px; border-radius: 18px; }
+  .qs .qs-fn { min-height: 56px; padding: 0 14px; border-radius: 18px; }
   .qs-fn b { font-size: 16px; }
   .qs-where, .qs-where.n3 { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .qs-where .qs-card { min-height: 0; }
