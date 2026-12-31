@@ -613,7 +613,9 @@ const ledgerText = JSON.stringify(st.starterJob);
 const SECRETS = [...seed.contacts.map((c) => c.fields.name), ...fractionals.map((f) => f.name), ...fpHolders.map((h) => h.name)]
   .flatMap((n) => [n, n.split(" ")[1]])
   .concat(["alderrobotics", "boltfreight", "quinlanadvisory", "cedarhealth", "pellpartners", "nolanco", "clientp", "linkedin", "-fx", "@"]);
-const leaks = (text: string) => SECRETS.filter((x) => text.toLowerCase().includes(x.toLowerCase()));
+// A run's own id is 8 random letters, and about one in 1,300 spells a short name ("ash", "cho"): the id is left out, and nothing else.
+const leaks = (raw: string) => ((text) => SECRETS.filter((x) => text.toLowerCase().includes(x.toLowerCase())))(raw.replace(/"id":"[A-Za-z0-9_-]{8}"/g, '"id":""'));
+eq("a run's id that happens to spell a name is no name", [leaks('{"id":"5fAshyUx"}'), leaks('{"id":"5fAshyUx","who":"Ash"}').length > 0], [[], true]);
 eq("the ledger and the run's record hold no name, email or domain", leaks(ledgerText), []);
 check("  the ledger's keys are one-way keys", Object.keys(L).every((k) => /^[A-Za-z0-9_-]{24}$/.test(k)));
 const spentAll = (done2!.by.dm.credits + done2!.by.fr.credits);
