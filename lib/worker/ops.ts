@@ -10,6 +10,8 @@ type Op = (...args: never[]) => Promise<unknown>;
 const OPS: Record<string, () => Promise<Op>> = {
   saveAbout: async () => (await import("../table")).saveAbout as Op,
   saveSells2: async () => (await import("../sells2/store")).saveSells2 as Op,
+  saveNews: async () => (await import("../news/store")).saveNews as Op,
+  dropNewsDry: async () => (await import("../news/store")).dropDry as Op,
   saveLeaders: async () => (await import("../table")).saveLeaders as Op,
   savePostings: async () => (await import("../table")).savePostings as Op,
   claimLeadersDay: async () => (await import("../table")).claimLeadersDay as Op,

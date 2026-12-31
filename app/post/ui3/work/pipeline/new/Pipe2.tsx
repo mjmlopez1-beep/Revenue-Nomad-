@@ -460,7 +460,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
 
   return (
     <HostCtx.Provider value={host}>
-      <WorkMain group="Work" title="Pipeline">
+      <WorkMain group="Work" {...(bi && money && tab === "money" ? { title: "Money", crumbs: [{ label: "Pipeline" }] } : { title: "Pipeline" })}>
         <div className={`pn${phone ? " is-phone" : ""}${bi ? " bi" : ""}`}>
           {phone ? (
             <>

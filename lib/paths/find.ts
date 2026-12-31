@@ -244,6 +244,12 @@ export const linkedTie = (c: Contact, me: Pick<Me, "linked">, nowMs: number) => 
 /** Recent over old: 1 for now, 8% less a year since, never under 0.55. */
 const recency = (yearsAgo: number) => Math.max(0.55, 1 - 0.08 * Math.max(0, yearsAgo));
 
+/**
+ * Of the people the member knows, who is at the company now: 1 somebody who works there, 2 a fractional in a seat there (both: 3).
+ * Said only of a company they can see: at a locked one the person stays as hidden as the count says.
+ */
+const atOf = (list: readonly Pick<Raw, "degree" | "parts">[]): number =>
+  list.reduce((m, r) => (r.degree !== 1 ? m : m | ((r.parts.kind === "works" || r.parts.kind === "leads") && !r.parts.elsewhere ? 1 : r.parts.kind === "seat" && r.parts.active && !r.parts.undated ? 2 : 0)), 0);
 export function scoreOf(degree: 1 | 2, q: number): number {
   const x = Math.max(0, Math.min(1, q));
   return degree === 1 ? 51 + Math.round(49 * x) : 1 + Math.round(48 * x);
@@ -318,7 +324,7 @@ export function* knownSteps(w: World, me: Pick<Me, "nameKey" | "memberId">, cont
  * Every way in the member has, by company (internal id), best first, at most COMPANY_PATHS_MAX a
  * company; and how many there are in all at each.
  */
-export function findPaths(w: World, me: Me, contacts: Contact[]): Map<string, { paths: PathView[]; n: number; first: number }> {
+export function findPaths(w: World, me: Me, contacts: Contact[]): Map<string, { paths: PathView[]; n: number; first: number; at?: number }> {
   return findAll(w, me, contacts).byCompany;
 }
 
@@ -339,7 +345,7 @@ export interface ContactTarget {
  * for an introduction, lib/paths/intro.ts). Contact keys only: a Fractionals directory member reached
  * through a shared client is in byCompany alone.
  */
-type FoundAll = { byCompany: Map<string, { paths: PathView[]; n: number; first: number }>; byContact: Map<string, ContactTarget[]>; known: Known };
+type FoundAll = { byCompany: Map<string, { paths: PathView[]; n: number; first: number; at?: number }>; byContact: Map<string, ContactTarget[]>; known: Known };
 /** Every way in through these contacts, at once. */
 export const findAll = (w: World, me: Me, contacts: Contact[]): FoundAll => runSync(findAllSteps(w, me, contacts));
 /** findAll in steps (lib/radar/steps.ts), so a large file's ways in can be worked out with the thread given back between them. */
@@ -495,14 +501,14 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
     const was = m.get(k);
     if (!was || r.degree < was.degree || (r.degree === was.degree && (touched(r) > touched(was) || (touched(r) === touched(was) && r.q > was.q)))) m.set(k, r);
   }
-  const out = new Map<string, { paths: PathView[]; n: number; first: number }>();
+  const out = new Map<string, { paths: PathView[]; n: number; first: number; at?: number }>();
   const byContact = new Map<string, ContactTarget[]>();
   for (const [target, m] of byTarget) {
     if ((++step & STEP_EVERY) === 0) yield;
     const list = [...m.values()].sort((a, b) => a.degree - b.degree || b.q - a.q || viaKey(a).localeCompare(viaKey(b)));
     const name = me.visible(target) ? (w.companies.get(target)?.name ?? null) : null;
     const paths = list.slice(0, COMPANY_PATHS_MAX).map((r, i) => viewOf(r, name, me, `${i}`));
-    out.set(target, { paths, n: list.length, first: list.filter((r) => r.degree === 1).length });
+    out.set(target, { paths, n: list.length, first: list.filter((r) => r.degree === 1).length, ...(name && atOf(list) ? { at: atOf(list) } : {}) });
     for (const r of list) {
       if (!("key" in r.via)) continue;
       const score = scoreOf(r.degree, r.q);

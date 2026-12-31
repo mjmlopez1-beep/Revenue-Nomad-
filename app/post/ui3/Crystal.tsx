@@ -31,6 +31,7 @@ import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGE
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, openedLook, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
+import { UnlockCoButton } from "./UnlockCoButton";
 import { kindLabel, sigLine, sigParts, sigShown, sigWhen, sourcesLine, strengthOf, todayOnly } from "../crystal/crystalModel";
 import { gapWords, leaderOfRec, whoLeadsAsk } from "@/lib/read/leaderStatus";
 import { crystalButton, firstMoveHere, pipeAddable } from "../todayModel";
@@ -484,7 +485,9 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   // Free: Explore on today's first move opens it free, so its button says so (CrystalOpen's words).
   const mayOpen = firstMoveHere(c.me, r.move);
   const cb = mayOpen && i.c.hidden && !row.name ? crystalButton(c.me, undefined, row.id) : null;
-  const go = cb?.kind === "crystal" && c.me.crystal === "one" ? cb.label : CO_ACT_WORDS.open;
+  const go = cb?.kind === "crystal" && c.me.crystal === "one" ? (c.me.home4 ? "Unlock free" : cb.label) : CO_ACT_WORDS.open;
+  // With the new Home a locked company's button is Home's: Unlock, the coin and the price.
+  const pay = !!c.me.home4 && i.c.hidden && !row.name && go === CO_ACT_WORDS.open;
   // Who the member can reach there: people they know first, else who decides, by name only where the member sees it.
   const known = useKnown().known;
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
@@ -501,7 +504,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
       {/* The whole card opens the record (owner beta 2026-12-03: "I click it, it does nothing"): the name's button stretches
           over the card (crystal.css .op-hit::after), so a click anywhere on it that isn't another control opens the record,
           and the keyboard reaches it as the one button with the company's name. */}
-      <div className={`op-main${go !== CO_ACT_WORDS.open ? " op-free" : ""}`}>
+      <div className={`op-main${go !== CO_ACT_WORDS.open || pay ? " op-free" : ""}`}>
         <button type="button" className="m-co op-hit" onClick={onExplore} data-card-open aria-label={`Open ${name}: ${oppTitle(row, fn, lead)}`}>
           <CoLogo i={i} s={48} name={row.name} />
           <div>
@@ -568,9 +571,13 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
         </div>
         <FitRing fit={fit} />
         <div className="op-acts">
-          <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="open" onClick={onExplore} title={go !== CO_ACT_WORDS.open ? "Your first move today opens free, with all but rates, emails and phones." : undefined}>
-            {go}
-          </button>
+          {pay ? (
+            <UnlockCoButton i={i} coin className="m-btn m-btn-primary m-btn-sm" onOpened={onExplore} />
+          ) : (
+            <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="open" onClick={onExplore} title={go !== CO_ACT_WORDS.open ? "Your first move today opens free, with all but rates, emails and phones." : undefined}>
+              {go}
+            </button>
+          )}
           {/* Add to pipeline on each company, or that it is one already (the strongest list's own button, on the one list now). */}
           {!i.c.hidden && inPipe ? (
             <span className="m-btn m-btn-done m-btn-sm" data-in-pipe data-co-act="pipeline">

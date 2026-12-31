@@ -103,7 +103,7 @@ export interface TeamUp {
   left?: { by: string; at: string };
   /** The shared thread (a conversation of kind "team"). */
   conversationId: string;
-  /** The shared note draft both can edit: "We've done this together before…". */
+  /** The shared note draft both can edit: "We're two fractional leaders…". */
   draft: { text: string; by: string; at: string } | null;
 }
 
@@ -446,7 +446,7 @@ export function teamDraft(o: { company: string; a: { first: string; fn: string |
   return [
     `Hi there,`,
     ``,
-    `We're two fractional leaders who work with companies like ${flat(o.company) || "yours"}: ${who(o.a)} and ${who(o.b)}. We've done this together before, and we'd like to show you how we'd take on the next quarter as one team.`,
+    `We're two fractional leaders who work with companies like ${flat(o.company) || "yours"}: ${who(o.a)} and ${who(o.b)}. We'd like to show you how we'd take on the next quarter as one team.`,
     ``,
     `Would a 30-minute call next week work?`,
   ].join("\n");

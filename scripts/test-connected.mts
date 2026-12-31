@@ -161,7 +161,7 @@ async function inProcess() {
   a = await deal(ASKED);
   check("Dana writes back: still Sent (the company didn't reply), due today, and the next step reads the answer", a.stage === "sent" && !!a.intro?.repliedAt && a.due === P.dayOf(Date.now()) && DS.stepWords(await rec(ASKED), a) === "Read the answer" && MO.nextOf(a, a.due!).title === "Read what Dana wrote", a);
   const bell = (await INB.inboxFor(tok))!;
-  check("...and the bell: named, with one button that opens the conversation", bell.items.some((x) => x.kind === "answer" && x.line === "Dana Whitmade answered your intro ask at Halcyon Freight" && x.act === "Read the answer" && x.conversation === cv.conversation!.id), bell.items.slice(0, 3));
+  check("...and the bell: named, with one button that opens the conversation", bell.items.some((x) => x.kind === "answer" && x.line === "Dana Whitmade answered your ask for an intro to Halcyon Freight" && x.act === "Read the answer" && x.conversation === cv.conversation!.id), bell.items.slice(0, 3));
   // Yes: it stays Sent and says so; the next note is the member's first to who decides, not a follow-up. No: back to Target.
   await act({ type: "pipeline.introMark", id: a.intro!.id, status: "made" }, DANA);
   a = await deal(ASKED);
@@ -541,7 +541,7 @@ async function inBrowser() {
       if (ph) await pg.locator(".pl-ph-stages button", { hasText: "Sent" }).click();
       check("...on the deal's card", await sees(`[data-deal="${h1.id}"]`, "Nudge Priya"), await said(`[data-deal="${h1.id}"]`));
       await pg.getByRole("tab", { name: /^Intros/ }).click();
-      check("...and in Intros, with the day to nudge", (await sees(".pl-intros", `at ${INTRO}`)) && (await sees(".pl-intros", "Nudge them")), await said(".pl-intros"));
+      check("...and in Intros, with the day to nudge", (await sees(".pl-intros", `to ${INTRO}`)) && (await sees(".pl-intros", "Nudge them")), await said(".pl-intros"));
       await pg.getByRole("tab", { name: /^Board/ }).click();
       const intro = h1.intro!.id;
 

@@ -10,7 +10,7 @@
  * Only ready, checked cases ever reach here (lib/table.ts storyProofOf: a draft or one still marked Check this never
  * does). Pure, no I/O: safe on the page and the server.
  */
-import { rankCases, type CompanyFacts } from "./match";
+import { rankCases, type CompanyFacts, type CompanyWork } from "./match";
 import type { MatchLabel } from "./types";
 import { twoEnds } from "../cases/read";
 
@@ -26,12 +26,13 @@ export interface ProofCase {
   problems?: string[] | null;
   workType?: string[] | null;
   title?: string | null;
+  strict?: true;
   outcome: { k: string; before: string; after: string; unit?: string } | null;
   took?: string | null;
 }
 
-/** The company's side: its free facts. The signals on file are optional. */
-export type ProofCompany = { industry: string | null | undefined; size: string | null | undefined; revenue?: string | null; motion?: string | null } & Partial<Pick<CompanyFacts, "founderLed" | "reasons" | "openFns" | "endedFns">>;
+/** The company's side: its free facts. The signals on file are optional. `work`: what its seats say, read only for a case that must share the work (`strict`). */
+export type ProofCompany = { industry: string | null | undefined; size: string | null | undefined; revenue?: string | null; motion?: string | null } & Partial<Pick<CompanyFacts, "founderLed" | "reasons" | "openFns" | "endedFns">> & { work?: () => CompanyWork };
 
 export interface ClosestProof<C extends ProofCase = ProofCase> {
   c: C;
@@ -48,6 +49,8 @@ export const hasResult = (c: Pick<ProofCase, "outcome">) => !!c.outcome && !!fla
 export function closestCases<C extends ProofCase>(cases: readonly C[] | null | undefined, co: ProofCompany): ClosestProof<C>[] {
   const withResult = (cases ?? []).filter(hasResult);
   if (!withResult.length) return [];
+  const strict = withResult.some((c) => c.strict);
+  const work = strict ? co.work?.() : undefined;
   const facts: CompanyFacts = {
     industry: flat(co.industry),
     size: flat(co.size),
@@ -57,6 +60,7 @@ export function closestCases<C extends ProofCase>(cases: readonly C[] | null | u
     reasons: co.reasons ?? [],
     openFns: co.openFns ?? [],
     endedFns: co.endedFns ?? [],
+    ...(work && { founderLed: work.founderLed, reasons: work.reasons, openFns: work.openFns, endedFns: work.endedFns }),
   };
   const byId = new Map(withResult.map((c, k) => [c.id || `#${k}`, c]));
   const ranked = rankCases(
@@ -73,6 +77,7 @@ export function closestCases<C extends ProofCase>(cases: readonly C[] | null | u
       workType: c.workType ?? [],
     })),
     facts,
+    strict,
   );
   return ranked.filter((r) => r.label !== "Different").map((r) => ({ c: byId.get(r.caseId)!, label: r.label as "Same" | "Close", same: r.same, diff: r.diff }));
 }

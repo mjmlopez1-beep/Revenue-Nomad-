@@ -31,7 +31,7 @@ import { fitOrder, icpIsBlank, practiceFit, type FitFacts } from "../idealClient
 import type { RadarKind } from "../radar/types";
 import { signalsFor, signalsMode } from "./flag";
 import {
-  ACTNOW_LIMITS, actNowCut, DEFAULT_PREFS, FRESH_MAX, TICK_MS, chipWords, cleanPrefs, freshFor, notNowUntil, ruleMiss, whyLine,
+  ACTNOW_LIMITS, actNowCut, DEFAULT_PREFS, FRESH_MAX, TICK_MS, chipWords, cleanPrefs, freshFor, ruleMiss, whyLine,
   type ActNowChip, type ActNowCut, type ActNowMember, type ActNowRow, type ActNowState, type ActNowView, type RuleSignal, type SignalPrefs,
 } from "./types";
 
@@ -255,8 +255,8 @@ function viewOf(seed: Seed, s: State, m: Member, nowMs: number, got: Computed): 
     counts: {
       companies: got.rows.length,
       signals: got.rows.reduce((n, r) => n + r.chips.length, 0),
-      notFit: hides.filter((h) => h.r === "nofit").length,
-      notNow: hides.filter((h) => h.r === "notnow" && (!h.until || h.until >= today)).length,
+      notFit: hides.filter((h) => h.r === "nofit" || h.gone).length,
+      notNow: hides.filter((h) => h.r === "notnow" && !h.gone && (!h.until || h.until >= today)).length,
     },
     today,
   };
@@ -299,35 +299,29 @@ export async function hideCompany(token: string | null, pub: unknown, r: unknown
   if (r !== "notnow" && r !== "nofit") throw new SignalsProblem("Pick Not now or Not a fit.");
   const companyId = companyByPub(seed, s, pub);
   if (!companyId) throw new SignalsProblem("That company isn't on file any more. Refresh the page.", 404);
-  const prefs = prefsOf(s, m.id);
-  const today = dayOf(nowMs);
-  // Not now lasts while the company's fresh signals stay fresh; a new signal there brings it back sooner.
-  const raw = await signalsIn(seed, s, nowMs);
-  const pAny = { ...profileOf(seed, s, m.id, functionFor(s, m)), icp: null, any: true };
-  const mine = raw.filter((x) => x.companyId === companyId && prefs.kinds[x.kind]?.on && !!matchWhy(x, pAny)).map((x): RuleSignal => ({ key: x.key, kind: x.kind, at: datesOf(x).at }));
   const at = new Date(nowMs).toISOString();
   await T.mutate((d) => {
     const mem = memIn(d, m.id);
     const hide = (mem.hide ??= {});
-    hide[companyId] = r === "nofit" ? { r, at } : { r, at, until: notNowUntil(mine, prefs, today), keys: mine.filter(freshFor(prefs, today)).map((x) => x.key) };
+    hide[companyId] = r === "nofit" ? { r, at } : { r, at, gone: true };
     const ks = Object.keys(hide);
     if (ks.length > ACTNOW_LIMITS.hide) for (const k of ks.sort((a, b) => hide[a].at.localeCompare(hide[b].at)).slice(0, ks.length - ACTNOW_LIMITS.hide)) delete hide[k];
   });
   return {
-    message: r === "nofit" ? "It's off your Act now list. You can bring it back in My signals." : "This company will come back if something new happens there, or once its signals go stale.",
+    message: "Removed from your list. You can bring it back in My signals.",
     view: await actNowView(token, nowMs),
   };
 }
 
-/** Bring back every company marked Not a fit (or one, by its public id). */
+/** Bring back every company marked Not now or Not a fit (or one, by its public id). */
 export async function bringBack(token: string | null, pub: unknown, nowMs = Date.now()): Promise<{ message: string; view: ActNowView }> {
   const { seed, s, m } = await who(token);
   const one = pub ? companyByPub(seed, s, pub) : null;
   await T.mutate((d) => {
     const hide = memIn(d, m.id).hide ?? {};
-    for (const [k, h] of Object.entries(hide)) if (one ? k === one : h.r === "nofit") delete hide[k];
+    for (const [k, h] of Object.entries(hide)) if (one ? k === one : h.r === "nofit" || h.gone) delete hide[k];
   });
-  return { message: one ? "It is back on your Act now list when it passes your rules." : "The companies you marked Not a fit are back when they pass your rules.", view: await actNowView(token, nowMs) };
+  return { message: one ? "It is back on your Act now list when it passes your rules." : "The companies you removed are back when they pass your rules.", view: await actNowView(token, nowMs) };
 }
 
 /** What happened there, as a note's "I saw" reads it (lib/workflows/types.ts sawOf). */

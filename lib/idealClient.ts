@@ -489,3 +489,8 @@ export function icpSuggestWords(x: { name: string | null; kind: "win" | "seat" |
   const at = x.name ?? (x.industry ? `a ${x.industry} company` : "a client of yours");
   return `Merlin noticed ${what} at ${at}${facts && x.name ? ` (${facts})` : ""}. Use it as your ideal client?`;
 }
+
+/** What a company matches, the parts a member thinks of first. */
+const MATCH_WORDS: [IcpKey, string][] = [["industries", "industry"], ["employees", "size"], ["revenue", "revenue"], ["sellsTo", "customers"], ["businessModel", "business model"], ["customerSize", "customer size"], ["motion", "sales motion"], ["dealSize", "deal size"], ["salesCycle", "sales cycle"], ["countries", "country"]];
+/** Up to two of them, in words: "industry", "size". */
+export const metOn = (icp: Parameters<typeof fitParts>[0], facts: FitFacts): string[] => ((p) => MATCH_WORDS.filter(([k]) => p[k] === true).map(([, v]) => v).slice(0, 2))(fitParts(icp, facts));

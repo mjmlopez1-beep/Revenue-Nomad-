@@ -7,9 +7,8 @@
  *
  *   Left out by the member: "Not for me" on a company, with a reason. Stored per member with their
  *   Crystal Ball (State.radar.members[id].out, keyed by the internal company id: it never leaves the
- *   server). It leaves the page's ranges and the morning email at once. "Not now" lasts until
- *   something new happens there (a signal dated after the reason); every other reason lasts until
- *   the member brings it back. Nothing is deleted: the company stays in Companies, and a company
+ *   server). It leaves the page's ranges and the morning email at once. Every reason lasts until the
+ *   member brings it back (an older "Not now", without `gone`, until something new happens there). Nothing is deleted: the company stays in Companies, and a company
  *   that was in the ball still opens free from it as before (lib/radar crystalCompanyIds is not
  *   cut by this).
  *
@@ -32,7 +31,7 @@ export const OUT_WORDS: Record<OutReason, { t: string; did: string }> = {
   size: { t: "Too small or too big", did: "It stays out of your ball. Change the sizes in your ideal client to leave out companies like it." },
   kind: { t: "Wrong kind of company", did: "It stays out of your ball. Change the industries in your ideal client to leave out companies like it." },
   known: { t: "I already know them", did: "You can still find it in Companies." },
-  notnow: { t: "Not now", did: "It comes back when something new happens there." },
+  notnow: { t: "Not now", did: "It stays out until you bring it back." },
 };
 
 /** One company the member left out, or asked to see anyway. `r` "anyway": put first in the next morning's run. */
@@ -40,6 +39,8 @@ export interface RadarOutEntry {
   r: OutReason | "anyway";
   /** When (ISO). */
   at: string;
+  /** "Not now", for good. One said before this was promised back once something new happens there, and is. */
+  gone?: true;
 }
 
 /** At most this many entries a member (the oldest go first). */
@@ -48,12 +49,12 @@ export const OUT_MAX = 500;
 export const ANYWAY_DAYS = 7;
 
 /**
- * The company is out of the member's ball now: left out for a reason, and for "Not now" only while
+ * The company is out of the member's ball now: left out for a reason, and for an older "Not now" only while
  * nothing happened there after it (`latestMs`: the company's newest signal in view, or null).
  */
 export function isOut(e: RadarOutEntry | undefined, latestMs: number | null): boolean {
   if (!e || e.r === "anyway") return false;
-  if (e.r === "notnow") return !(latestMs !== null && latestMs > Date.parse(e.at));
+  if (e.r === "notnow") return !!e.gone || !(latestMs !== null && latestMs > Date.parse(e.at));
   return true;
 }
 
@@ -84,7 +85,7 @@ export function applyOut(
   }
   if (op === "out") {
     if (!OUT_REASONS.includes(reason as OutReason)) return { error: "Pick why it is not for you." };
-    next[companyId] = { r: reason as OutReason, at: nowIso };
+    next[companyId] = { r: reason as OutReason, at: nowIso, ...(reason === "notnow" ? { gone: true as const } : {}) };
     return { out: trim(next) };
   }
   return { error: "That didn't go through. Refresh the page and try again." };

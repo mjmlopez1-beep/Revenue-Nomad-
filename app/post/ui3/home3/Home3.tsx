@@ -117,7 +117,7 @@ function useStep(co: DayPick["co"], w: ReturnType<typeof wayOf>, lime: string) {
       </a>
       {looked ? (
         <button type="button" className="m-btn m-btn-secondary" onClick={() => ui.openAdd({ companyId: co.id, mode: "person" })}>
-          Add who you find
+          Add a contact
         </button>
       ) : (
         map
@@ -133,7 +133,7 @@ function useStep(co: DayPick["co"], w: ReturnType<typeof wayOf>, lime: string) {
   );
   const side = known ? (
     <Soft title={cold ? "Who decides there" : "Your way in"}>
-      <Chain dots={cold ? wayDots(w!).map((d, k) => (k ? { ...d, open: true } : d)) : wayDots(w!)} label={cold ? `Who decides at ${name}` : `Your way into ${name}`} />
+      <Chain dots={cold ? wayDots(w!).map((d, k) => (k ? { ...d, open: true } : d)) : wayDots(w!)} label={cold ? `Who makes the call at ${name}` : `Your way into ${name}`} />
     </Soft>
   ) : (
     <Soft title="You know nobody there yet">

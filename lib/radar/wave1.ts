@@ -25,7 +25,8 @@
  *                     days (MemberPaths.linkedin.moved): for that member alone (RawSignal.onlyFor), never naming them
  *   member-need       a member reported a need they heard (State.needReports): Medium; High once a second member says
  *                     so or a posting in the function matches. Never sent to the members who reported it.
- *   stale-seat        a VP Sales, CRO or Head of Sales posting open 60 days or more, or reposted: a failed search
+ *   stale-seat        a VP Sales, CRO or Head of Sales posting open 60 days or more, or reposted: a failed search. Any function's
+ *                     leader posting with RN_NEED
  *   seat-need         a composite for one seat, the VP RevOps (revopsSeatNeed): High paths, Medium parts, suppressors
  *
  * Each finding carries, per function it comes before, the likelihood, the timing window, the reason in words, and whether
@@ -37,6 +38,7 @@ import { tableInternals as T, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
 import { notALeadersSeat } from "../seniority";
 import { leaderTitle } from "../read/careers";
+import { evergreenTitle } from "../openings";
 import type { CareerRec, CareerRole } from "../read/careers";
 import { raisesInState } from "../funding/raises";
 import { raiseDay } from "../funding/types";
@@ -44,12 +46,15 @@ import { aboutAmount } from "../funding/sec";
 import { RN_REVENUE } from "../tableFields";
 import { coKey } from "../notify/known";
 import { SIZE_BANDS, stableHash, type Gap } from "./predict";
-import type { WaveKind } from "./types";
+import { NEWS_MONTHS, newsSaid, newsWork } from "../news/proof";
+import { NEWS_DAYS, newsOn, type NewsKind } from "../news/types";
+import type { SigFacts, WaveKind } from "./types";
 import type { SignalLeads } from "./signals";
 import { DEPT_SAY, sellerCount, sellersWords } from "../enrich/sellers";
 import { partOn } from "../facts/types";
 import { AD_TAGS, TOOL_SAY, isFunnelTool } from "../about/stack";
 import { STEP_EVERY, runSync } from "./steps";
+import { needEnv } from "../need";
 
 const DAY = 86_400_000;
 /** A careers page read longer ago than this says nothing about what is listed now. */
@@ -97,6 +102,8 @@ export interface WaveInfo {
   alt: string;
   /** The why-now's first part, never a title or a name: "Finance leader role posted Dec 12". */
   short: string;
+  /** Facts of the finding a page says in its own words (types.ts SigFacts), beside the function and the title. */
+  say?: Pick<SigFacts, "n" | "first" | "again" | "to" | "gone" | "none" | "news">;
   /** Where it was read and when: "From their careers page, read Dec 3". */
   src: string;
   /** When the event happened (ms): what the timing reads, for a standing copy too. */
@@ -105,6 +112,8 @@ export interface WaveInfo {
   buyer?: string;
   /** By function ("*": any function). */
   per: Record<string, WaveFn>;
+  /** kind news: the event, and by function the kinds of help it points to, with a leader in place and with nobody, each a list with spaces between (a kept pass goes no deeper). */
+  news?: { k: NewsKind; help: Record<string, { led: string; open: string }> };
 }
 
 /** One finding, before signals.ts makes it an event (in the run's window) and a standing state (while its threshold holds). */
@@ -202,6 +211,17 @@ export const managerTitle = (t: string) => MANAGER.test(t) && !NOT_A_MANAGER.tes
 export const GTM_AI = /\b(?:gtm engineer(?:ing)?|go[- ]to[- ]market engineer(?:ing)?|ai sdr|ai bdr|gtm automation|revenue automation|sales automation|gtm systems engineer|growth engineer)\b/i;
 export const GRC = /\b(?:grc|governance,? risk|compliance (?:manager|analyst|lead|engineer|officer|specialist)|security (?:engineer|analyst|manager|lead|architect|officer)|information security|infosec|soc 2|iso 27001|ciso)\b/i;
 const MIGRATION_WORD = /\b(?:migration|migrate|implementation|implement|transition|rollout|cutover|replatform)\b/i;
+/**
+ * What the postings say the company is moving to: the system by name where a title says "to" it or its rollout, else its kind
+ * ("CRM"). Null where they only name a tool the company may have had for years.
+ */
+export function movingTo(xs: readonly { t: string }[], sys: { fam: "erp" | "crm" | "data"; re: RegExp }): string | null {
+  const move = xs.find((r) => MIGRATION_WORD.test(r.t));
+  if (!move) return null;
+  const name = SYSTEM_NAMES.find(([re]) => sys.re.test(move.t) && (new RegExp(`\\bto (?:a )?${re}`, "i").test(move.t) || new RegExp(`${re}\\b.{0,12}\\b(?:implementation|rollout)|\\b(?:implementation|rollout) of ${re}`, "i").test(move.t)));
+  return name?.[1] ?? { erp: "ERP", crm: "CRM", data: "data platform" }[sys.fam];
+}
+const SYSTEM_NAMES: [string, string][] = [["salesforce", "Salesforce"], ["hubspot", "HubSpot"], ["netsuite", "NetSuite"], ["sage intacct", "Sage Intacct"], ["dynamics 365", "Dynamics 365"], ["snowflake", "Snowflake"], ["databricks", "Databricks"], ["bigquery", "BigQuery"], ["redshift", "Redshift"]];
 const SYSTEMS: { fam: "erp" | "crm" | "data"; re: RegExp; say: string }[] = [
   { fam: "erp", re: /\b(?:netsuite|sap\b|s\/4hana|erp\b|oracle (?:fusion|financials|cloud erp)|sage intacct|dynamics 365|workday financials)/i, say: "an ERP" },
   { fam: "crm", re: /\b(?:salesforce|hubspot|crm\b|dynamics crm|cpq\b)/i, say: "a CRM" },
@@ -234,6 +254,9 @@ const ARRIVAL_PAIRS: Record<string, Record<string, WaveFn>> = {
 /** Who usually buys, by role only (owner spec, Dec 18, 2026): a PE-driven need goes through the CFO or the investor, not the CRO. */
 export const BUYER_PE = "Often bought by the CFO or the investor's operating team.";
 export const BUYER_SALES = "Often bought by the CRO or VP Sales.";
+
+/** An event on a news page with its second sign: a judgment like the matrix's other Medium signs, to be set by what the dry reads show. */
+const NEWS_P = 0.2;
 
 /* ---------- the findings ---------- */
 
@@ -291,7 +314,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       const short = cue === "first" ? `First ${fn} hire posted ${day}` : cue === "founder" ? `${fn} role reporting to the founders posted ${day}` : `${fn} role for a new team posted ${day}`;
       add({
         key: `fseat:${pub(companyId)}:${hashOf(r.u)}`, kind: "first-seats", companyId, fn, title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + POSTING_DAYS * DAY,
-        w: { what, alt: fn, short, src, on: noon(dayOf(r)), per: { [fn]: W(0.4, [0, 4], "a first hire usually needs a fractional leader to set it up", high), ...(FIRST_BRINGS[fn] ?? {}) } },
+        w: { what, alt: fn, short, src, ...(cue === "first" ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)), per: { [fn]: W(0.4, [0, 4], "a first hire usually needs a fractional leader to set it up", high), ...(FIRST_BRINGS[fn] ?? {}) } },
       });
     }
 
@@ -378,7 +401,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
         key: `migr:${pub(companyId)}:${sys.fam}:${r.s}`, kind: "migration", companyId, fn: null, title: xs.length === 1 ? r.t : null, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(xs[0])) + POSTING_DAYS * DAY,
         w: {
           what: xs.length >= 2 ? `posted ${xs.length} roles naming ${sys.say} since ${dayWords(dayOf(xs[0]))}` : `posted {at} role on ${day}`, alt: `${sys.say.replace(/^an? /, "")} role`,
-          short: xs.length >= 2 ? `${xs.length} postings name ${sys.say}` : `A posting names ${sys.say} (${day})`, src, on: noon(dayOf(r)), per,
+          short: xs.length >= 2 ? `${xs.length} postings name ${sys.say}` : `A posting names ${sys.say} (${day})`, src, ...((to) => (to ? { say: { to } } : {}))(movingTo(xs, sys)), on: noon(dayOf(r)), per,
         },
       });
     }
@@ -416,7 +439,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       });
     }
 
-    // 16. A stale senior sales seat: open STALE_DAYS or more, or reposted. A failed search.
+    // 16. A stale senior sales seat: open STALE_DAYS or more, or reposted. A failed search. In every other function with RN_NEED.
     for (const r of roles) {
       const st = staleOf(r, nowMs);
       if (!st) continue;
@@ -425,11 +448,27 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
         key: `stale:${pub(companyId)}:${hashOf(r.u)}`, kind: "stale-seat", companyId, fn: "Sales", title: r.t, atMs, happened: r.s, until: Infinity,
         w: {
           what: st.reposted ? `reposted {at} role on ${dayWords(r.p!)}, first listed ${dayWords(r.s)}` : `has listed {at} role since ${dayWords(r.s)}`, alt: "senior sales leader",
-          short: st.reposted ? `Senior sales role reposted ${dayWords(r.p!)}, a search that has not closed` : `Senior sales role open ${st.days} days, a search that has not closed`, src, on: atMs, buyer: BUYER_SALES,
+          short: st.reposted ? `Senior sales role reposted ${dayWords(r.p!)}, a search that has not closed` : `Senior sales role open ${st.days} days, a search that has not closed`, src, ...(st.reposted ? { say: { again: 1 as const } } : {}), on: atMs, buyer: BUYER_SALES,
           per: { Sales: W(0.22, [0, 3], "an interim sales leader often bridges a long search"), RevOps: W(0.15, [0, 6], "RevOps help often comes with a sales leader search") },
         },
       });
     }
+    // One a function: the search that has gone on longest.
+    const long = new Map<string, { r: CareerRole; st: NonNullable<ReturnType<typeof staleOf>> }>();
+    for (const r of needEnv() ? roles : []) {
+      const fn = named(r.f);
+      const st = r.l && fn && fn !== "Sales" && !notALeadersSeat(r.t) && !evergreenTitle(r.t) ? searchOf(r, nowMs) : null;
+      if (st && !(long.get(fn!)?.r.s! <= r.s)) long.set(fn!, { r, st });
+    }
+    for (const [fn, { r, st }] of long)
+      add({
+        key: `stale:${pub(companyId)}:${hashOf(r.u)}`, kind: "stale-seat", companyId, fn, title: r.t, atMs: st.atMs, happened: r.s, until: Infinity,
+        w: {
+          what: st.reposted ? `reposted {at} role on ${dayWords(r.p!)}, first listed ${dayWords(r.s)}` : `has listed {at} role since ${dayWords(r.s)}`, alt: `${fn} leader`,
+          short: st.reposted ? `${fn} leader role reposted ${dayWords(r.p!)}, a search that has not closed` : `${fn} leader role open ${st.days} days, a search that has not closed`, src, ...(st.reposted ? { say: { again: 1 as const } } : {}), on: st.atMs,
+          per: { [fn]: W(0.22, [0, 3], "an interim or fractional leader often bridges the search") },
+        },
+      });
   }
 
   // 3a. Rapid hiring from the career feeds' counts (State.salesBuild and State.teamBuild): the total across functions.
@@ -629,7 +668,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     add({
       key: `seatneed:${pub(co.id)}:RevOps:${r.paths.join("+")}:${r.day}`, kind: "seat-need", companyId: co.id, fn: "RevOps", title: null, atMs: r.atMs, happened: r.day, until: r.atMs + 60 * DAY,
       w: {
-        what: r.what, alt: "", short: r.short, src: r.src, on: r.atMs, buyer: r.buyer,
+        what: r.what, say: seatSaid(r.what), alt: "", short: r.short, src: r.src, on: r.atMs, buyer: r.buyer,
         per: { RevOps: W(r.band === "High" ? 0.5 : 0.2, [0, 4], r.fullTime ? "a full-time RevOps leader search, where an interim leader can bridge" : "the parts together point to a VP RevOps seat", r.band === "High", true) },
       },
     });
@@ -642,7 +681,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     const p = r.band === "High" ? (r.stack ? 0.6 : 0.5) : 0.2;
     add({
       key: `seatneed:${pub(co.id)}:Sales:${r.paths.join("+")}:${r.day}`, kind: "seat-need", companyId: co.id, fn: "Sales", title: null, atMs: r.atMs, happened: r.day, until: r.atMs + 60 * DAY,
-      w: { what: r.what, alt: "", short: r.short, src: r.src, on: r.atMs, buyer: r.buyer, per: { Sales: W(p, [0, 4], r.stack ? "two signs together point to a sales leader seat" : "the parts together point to a sales leader seat", r.band === "High", true) } },
+      w: { what: r.what, say: seatSaid(r.what), alt: "", short: r.short, src: r.src, on: r.atMs, buyer: r.buyer, per: { Sales: W(p, [0, 4], r.stack ? "two signs together point to a sales leader seat" : "the parts together point to a sales leader seat", r.band === "High", true) } },
     });
   }
 
@@ -671,7 +710,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     for (const t of r.tags) per[TAG_FN[t]] ??= W(p * 0.8, [0, 4], `${t === "brand-pmm" ? "brand and product marketing" : t === "demand-gen" ? "demand generation" : t === "marketing-ops" ? "marketing ops" : t === "abm" ? "account-based marketing" : "marketing leadership"} is the need`, r.band === "High", true);
     add({
       key: `seatneed:${pub(co.id)}:Marketing:${r.paths.join("+")}:${r.day}`, kind: "seat-need", companyId: co.id, fn: "Marketing", title: null, atMs: r.atMs, happened: r.day, until: r.atMs + 60 * DAY,
-      w: { what: r.what, alt: "", short: r.short, src: r.src, on: r.atMs, buyer: r.buyer, per },
+      w: { what: r.what, say: seatSaid(r.what), alt: "", short: r.short, src: r.src, on: r.atMs, buyer: r.buyer, per },
     });
   }
 
@@ -697,6 +736,28 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       });
     }
   }
+
+  // 21. What the company's own news page says happened (lib/news, RN_NEWS=1), for the functions with a second sign there. Never High.
+  if (newsOn())
+    for (const [companyId, rec] of Object.entries(s.news ?? {})) { if ((++step & STEP_EVERY) === 0) yield;
+      if (!rec.ev?.length || !g.companies.has(companyId)) continue;
+      const lead = c.leadsOf(companyId);
+      const roles = careersOf(s, companyId, nowMs)?.roles ?? [];
+      for (const e of rec.ev) {
+        if (Date.parse(e.read) > hiMs) continue;
+        const work = newsWork(e, { all: rec.ev, roles, nobody: (fn) => knowsLead(lead, fn) === "none", nowMs });
+        if (!work.length) continue;
+        const said = newsSaid(e, dayWords(e.on), e.ends?.length === 10 ? dayWords(e.ends) : monthOnly(e.ends ?? ""));
+        add({
+          key: `news:${pub(companyId)}:${e.k}:${e.about}${e.signed ? ":signed" : ""}`, kind: "news", companyId, fn: null, title: null, atMs: Date.parse(e.read), happened: e.on, until: noon(e.on) + NEWS_DAYS[e.k] * DAY,
+          w: {
+            what: said, say: { news: e.k === "site" && e.place ? "market" : e.k }, alt: "", short: said[0].toUpperCase() + said.slice(1), src: `From their news page, read ${dayWords(e.read)}`, on: noon(e.on),
+            per: Object.fromEntries(work.map((x) => [x.fn, W(NEWS_P, NEWS_MONTHS[e.k], x.why)])),
+            news: { k: e.k, help: Object.fromEntries(work.map((x) => [x.fn, { led: x.led.join(" "), open: x.open.join(" ") }])) },
+          },
+        });
+      }
+    }
   return out;
 }
 
@@ -705,7 +766,11 @@ const REVENUE_EXEC = /\b(?:cro|chief revenue officer|vp,? (?:of )?sales|vice pre
 
 /** A senior sales posting still listed STALE_DAYS after Merlin first saw it, or reposted (its posted day REPOST_DAYS after first seen). */
 function staleOf(r: CareerRole, nowMs: number): { atMs: number; days: number; reposted: boolean } | null {
-  if (!SENIOR_SALES.test(r.t) || !postingFullTime(r.t)) return null;
+  // "Head of Sales Enablement" and "VP Sales Operations" lead other functions.
+  return SENIOR_SALES.test(r.t) && (!r.f || r.f === "Sales") && postingFullTime(r.t) ? searchOf(r, nowMs) : null;
+}
+/** The same of any leader posting. */
+function searchOf(r: CareerRole, nowMs: number): { atMs: number; days: number; reposted: boolean } | null {
   const first = noon(r.s);
   if (!Number.isFinite(first) || first > nowMs) return null;
   const reposted = !!r.p && noon(r.p) - first >= REPOST_DAYS * DAY && noon(r.p) <= nowMs;
@@ -760,6 +825,8 @@ function rapid(c: WaveCtx, companyId: string, from: number, to: number, atMs: nu
 export const GTM_ROLE = /\b(?:account executive|ae|sdr|bdr|sales development|business development rep(?:resentative)?|customer success manager|csm|sales manager|account manager)\b/i;
 /** An account executive posting (a product-led company's first sellers). */
 export const AE_ROLE = /\b(?:account executive|ae|founding ae)\b/i;
+/** What several signs together say of the leader: no longer listed, or none listed. Read from this file's own lines, never from a page. */
+const seatSaid = (what: string): SigFacts => (/no longer lists its/i.test(what) ? { gone: 1 } : /\bno (?:sales|marketing|RevOps) leader listed|\bno (?:VP|Head of) Sales listed/i.test(what) ? { none: 1 } : {});
 /** A junior ops posting: sales ops, a CRM admin, a deal desk. */
 export const JUNIOR_OPS = /\b(?:sales ops|sales operations|revenue operations|revops|gtm ops|crm admin(?:istrator)?|salesforce admin(?:istrator)?|hubspot admin(?:istrator)?|deal desk)\b/i;
 /** An admin or analyst posting in ops. */
@@ -916,7 +983,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
     const merged = deal.kind === "add-on" || deal.kind === "merger" || (deal.brands ?? 0) >= 2;
     const search = stale?.r ?? salesSearch;
     if (search || merged) {
-      const dealWords = deal.kind === "platform" ? "was bought by a PE firm" : deal.kind === "add-on" ? "made a PE add-on acquisition" : "merged with another company";
+      const dealWords = deal.kind === "platform" ? "was acquired by a private equity firm" : deal.kind === "add-on" ? "made a PE add-on acquisition" : "merged with another company";
       const and = merged ? "now runs two companies' systems" : stale ? "its sales leader search has not closed" : "has a sales leader search open";
       parts.push({ path: "pe-deal", high: true, say: `${dealWords} (${dayWords(deal.on)}) and ${and}`, short: `PE deal on ${dayWords(deal.on)}, ${merged ? "two companies' systems to bring together" : "a sales leader search open"}`, ms: Math.max(noon(deal.on), search ? dayBy(search.s) : 0), src: deal.src === "portfolio" ? "the investor's portfolio page" : "their newsroom" });
     }
@@ -1200,7 +1267,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
     const r = raiseIn(days);
     if (r) return { say: `raised in ${monthOnly(raiseDay(r))}`, ms: Date.parse(r.at) };
     const d = deals.filter((x) => (x.kind === "platform" || x.kind === "take-private") && daysAgo(x.on, nowMs) <= days).pop();
-    if (d) return { say: d.kind === "take-private" ? `was taken private (${dayWords(d.on)})` : `was bought by a PE firm (${dayWords(d.on)})`, ms: noon(d.on) };
+    if (d) return { say: d.kind === "take-private" ? `was taken private (${dayWords(d.on)})` : `was acquired by a private equity firm (${dayWords(d.on)})`, ms: noon(d.on) };
     if (own?.status === "live" && own.value === "PE-backed" && ago(own.at) <= days) return { say: `became PE-backed (${dayWords(own.at)})`, ms: Date.parse(own.at) };
     return null;
   };

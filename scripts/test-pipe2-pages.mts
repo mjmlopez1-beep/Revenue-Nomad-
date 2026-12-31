@@ -321,7 +321,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
         T("three cards, in the approved words and order"),
         same(was.map((c) => [c.lab, c.t, c.taps, c.line]), [
           ["Replied 9 days ago", "Juniper Field is waiting for you to write back.", ["Reply to Tom", "Pick a day"], ""],
-          ["3 days late", "Check in with Marcus at Larkfield Energy.", ["Write a check-in", "Pick a day"], ""],
+          ["3 days overdue", "Check in with Marcus at Larkfield Energy.", ["Write a check-in", "Pick a day"], ""],
           ["Not started", "7 targets have no note yet.", ["Pick 3", "Clear old ones"], ""],
         ]),
         was,
@@ -462,15 +462,15 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       } else
         check(
           T("each deal reads its next day and its price"),
-          same(await words(p, ".pn-col:not([data-col=reach]) .pn-deal"), [`Harborline Data Follow up ${wd(4).slice(0, 3)} $7,000`, "Juniper Field Waiting 9 days $8,000", `Kestrel Bio ${wd(4).slice(0, 3)}, 2 PM $9,000`, "Larkfield Energy 3 days late $12,000"]),
+          same(await words(p, ".pn-col:not([data-col=reach]) .pn-deal"), [`Harborline Data Follow up ${wd(4).slice(0, 3)} $7,000`, "Juniper Field Waiting 9 days $8,000", `Kestrel Bio ${wd(4).slice(0, 3)}, 2 PM $9,000`, "Larkfield Energy 3 days overdue $12,000"]),
           await words(p, ".pn-col:not([data-col=reach]) .pn-deal"),
         );
 
       // Find a deal: every stage, by company or person.
       const box = p.locator(".pn-find input");
       for (const [q, want] of [
-        ["larkfield", ["Larkfield Energy Proposal. 3 days late $12,000"]],
-        ["marcus", ["Larkfield Energy Proposal. 3 days late $12,000"]],
+        ["larkfield", ["Larkfield Energy Proposal. 3 days overdue $12,000"]],
+        ["marcus", ["Larkfield Energy Proposal. 3 days overdue $12,000"]],
         ["millb", [`Millbrook AI Back ${mon(3).slice(0, 3)} 24`]],
       ] as [string, string[]][]) {
         await box.fill(q);
