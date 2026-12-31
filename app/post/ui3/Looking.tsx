@@ -386,7 +386,7 @@ export function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }
   if (i && (r.locked || !r.shut)) return <CoLogo i={i} s={s} />;
   const name = r.name ?? r.website;
   return (
-    <span className={`m-logo${name ? "" : " locked"}`} data-initials={name ? companyInitials(name).slice(0, 2) : undefined} aria-hidden style={{ "--s": `${s}px`, "--fs": `${Math.round(s / 2.6)}px`, ...(name ? { "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } : {}) } as React.CSSProperties}>
+    <span className={`m-logo${name ? "" : " locked"}`} data-initials={name ? companyInitials(name).slice(0, 1) : undefined} aria-hidden style={{ "--s": `${s}px`, "--fs": `${Math.round(s / 2.6)}px`, ...(name ? { "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } : {}) } as React.CSSProperties}>
       <CompanyLogo name={name ?? "Locked company"} domain={r.website} hidden={!name} seed={r.id ?? undefined} />
     </span>
   );

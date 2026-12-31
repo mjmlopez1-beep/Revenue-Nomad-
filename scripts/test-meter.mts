@@ -290,7 +290,7 @@ async function main() {
     const agentPage = src("app/post/agent/AgentAccess.tsx");
     const credits = src("app/post/credits/CreditsUsage.tsx");
     const top = src("app/post/TopBar.tsx");
-    check("the meter: a thin bar and \"N% of your credits left\" with the count", /role="meter"/.test(meter) && /of your credits left/.test(meter) && /meterSub/.test(meter));
+    check("the meter: a thin bar and \"25 credits left\", never a percent", /role="meter"/.test(meter) && /\{m\.balance\}<\/span> \{m\.balance === 1 \? "credit" : "credits"\} left/.test(meter) && !/% of your credits/.test(meter) && /meterSub/.test(meter));
     check("  low: Top up and Upgrade, pine, never volt", /btn-pine/.test(meter) && !/btn-volt|--volt/.test(meter + src("app/post/credits/meter.css")) && /Top up \$\{plan\.prices\.topupCredits\} credits/.test(meter) && /Upgrade for/.test(meter));
     check("Agent access: the meter near the top, with the words that encourage use", agentPage.indexOf("<CreditsMeterBar") > 0 && agentPage.indexOf("<CreditsMeterBar") < agentPage.indexOf("{/* Your agents */}") && /Your agents use the same credits you do/.test(agentPage));
     check("  the spend limit says No limit (default) and that a limit is optional", /No limit \(default\)/.test(agentPage) && /A limit is optional/.test(agentPage) && /Optional\. All your agents together/.test(agentPage));

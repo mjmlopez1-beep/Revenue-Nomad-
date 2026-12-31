@@ -6929,16 +6929,17 @@ export const firstdayFor = (seed: Seed, s: State, m: Member | null): boolean => 
 /** The guided first session (RN_SESSION, lib/session.ts), on top of the first day: new members, never the owner. */
 export const sessionFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!sessionEnv() && firstdayFor(seed, s, m) && sessionOn(ownersOwn(seed, s, m));
 /** On Me: where they are in it. Not before their companies are there (the first day's step), nor once it has nothing left to say. */
-function sessionMeOf(seed: Seed, s: State, m: Member, did: NonNullable<Me["started"]>, nowMs: number): SessionMe | undefined {
+function sessionMeOf(seed: Seed, s: State, m: Member, started: NonNullable<Me["started"]>, nowMs: number): SessionMe | undefined {
   const p = s.profiles[m.id];
   const kept = p?.session;
   const home4 = home4For(seed, s, m);
   const off = STOPS.filter((k) => STOP_ASK[k] && p?.lookOffers?.[STOP_ASK[k]]);
   const x = kept && home4 && off.length ? { ...kept, never: [...new Set([...(kept.never ?? []), ...off])] } : kept;
-  if (!x || !p.onboarded || p.setupLater || !p.firstday?.done || !sessionFor(seed, s, m)) return undefined;
+  if (!x || !p.onboarded || !p.firstday?.done || !sessionFor(seed, s, m)) return undefined;
   const day = (ms: number) => localDay(ms, zoneOf(s, m.id));
+  const did = { ...started, note: (s.pipeline?.[m.id]?.entries ?? []).some((e) => !!e.dates?.sent || !!e.introId) };
   const at = sessionOf(x, did, { asked: p.linkedinRequestedAt, nowMs });
-  const back = home4 && !at.next ? backOf(at.stops, x, nowMs, day) : null;
+  const back = at.next ? null : backOf(at.stops, x, nowMs, day);
   return { at: x.at, ...at, ...(back ? { back } : {}), ...(home4 ? { rest: restOf(at.stops, x, nowMs, day) } : {}), ...(x.done ? { done: x.done, ...(!x.noSite && day(Date.parse(x.done)) !== day(nowMs) ? { site: true as const } : {}) } : {}) };
 }
 /** The stops the new Home also asks for on its other cards (lib/visitors/asks.ts). */
@@ -14449,19 +14450,25 @@ export async function perform(
             else delete p.looking;
           }
           p.onboarded = true;
+          // The first day begins as set-up ends, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
+          const firstDayBegins = (before: boolean) => {
+            if (before || p.firstday) return;
+            if (sessionFor(seed, s, me)) p.session = { at: now };
+            if (firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
+          };
           // Not now (setupLater true): the app opens, the answers so far stay as the draft for Finish set-up.
           // Finished (false), or a member who never put it off: the draft goes.
           if (a.setupLater === true) {
             // Only from set-up itself: a member who finished it never gets it back by this.
             if (onboarding) p.setupLater = now;
+            // The questions wait, the unlock step doesn't (owner, Dec 31, 2026): the trial starts after it, as for everyone.
+            if (onboarding && a.firstday === true) firstDayBegins(wasSetUp);
           } else if (a.setupLater === false || !p.setupLater) {
             delete p.setupLater;
             delete p.draft;
             if (s.setupDrafts) delete s.setupDrafts[me.id];
             if (a.setup3 === true && setup3For(seed, s, me)) p.setup3 ??= now;
-            // The first day begins as set-up ends, once a member. Where companies already open free (Pro, a trial that runs) there is nothing to unlock: Home at once.
-            if (a.firstday === true && !wasSetUp && !p.firstday && sessionFor(seed, s, me)) p.session = { at: now };
-            if (a.firstday === true && !wasSetUp && !p.firstday && firstdayFor(seed, s, me)) p.firstday = { at: now, ...(!billingLive() || crystalOf(s, me.id, nowMs) !== "one" ? { done: now } : {}) };
+            if (a.firstday === true) firstDayBegins(wasSetUp);
           }
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
@@ -14492,6 +14499,8 @@ export async function perform(
             }
             return { message: "" };
           }
+          // The first Home opened its companies on the server (lib/firstdayPage.ts keep): their records go to the page's own table.
+          if (a.op === "seen") return { message: "", ids: [...new Set([...(f.company ? [f.company] : []), ...(f.picks ?? [])])].map(pubId) };
           f.done ??= now;
           startTrialIn(s, me.id, nowMs);
           return { message: "" };
@@ -14511,7 +14520,8 @@ export async function perform(
           } else if (a.op === "back" && isStop(a.stop)) {
             x.later = (x.later ?? []).filter((k) => k !== a.stop);
             if (x.never) x.never = x.never.filter((k) => k !== a.stop);
-          } else if (a.op === "noNote") x.noNote = true;
+          } else if (a.op === "copied") x.copied = true;
+          else if (a.op === "noNote") x.noNote = true;
           else if (a.op === "done") x.done ??= now;
           else if (a.op === "noSite") {
             x.noSite = true;

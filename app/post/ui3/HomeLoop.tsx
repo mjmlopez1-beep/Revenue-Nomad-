@@ -382,7 +382,13 @@ export function usePick(p: DayPick) {
         return r.ok;
       });
     });
-  const openFree = () => run(async () => void ((await open!()) && (await loadDay())));
+  const openFree = () =>
+    run(async () => {
+      if (!(await open!())) return;
+      void loadDay();
+      // What was unlocked is what they came to see.
+      c.openCompany(p.co.id);
+    });
   return { name, busy, waiting: !!p.entry?.startsWith("new:"), add, undo, notNow, openFree };
 }
 function PickRow({ p }: { p: DayPick }) {
@@ -456,7 +462,7 @@ function PickRow({ p }: { p: DayPick }) {
                 {CAPPED_SHORT}
               </button>
             ) : (
-              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named />
+              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named onOpened={() => c.openCompany(id)} />
             )}
             <button type="button" className="dl-link" data-pick-notnow disabled={busy} aria-label={`Not now: ${name}`} onClick={() => void notNow()}>
               Not now

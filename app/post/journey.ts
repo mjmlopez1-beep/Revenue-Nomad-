@@ -135,6 +135,8 @@ export interface JourneyLive {
    * none to get. One anywhere else doesn't count. Null: who they know is on its way.
    */
   mail?: boolean | null;
+  /** No decision maker's email on file at any company they can see: there is none to get, so the step is left out. */
+  noMail?: boolean;
   /** Seats the member held (EngagementRec.yours). Not a tick on its own: only a fact they added is. */
   seatsHeld?: number;
   /**
@@ -260,7 +262,8 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
     },
     {
       key: "unlock",
-      on: true,
+      // The new Home counts the same steps from the first day on: with no email to get, the step waits and is never the next one.
+      on: !live.noMail || bought || hasMail || !!me.home4,
       gets: "The decision maker's email",
       label: "Unlock the decision maker's email",
       why: paid ? `${CONTACT_SAY} open it.` : `${CONTACT_SAY} open it, once the company is open.`,
@@ -325,7 +328,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const steps = onPath.map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
   const extras = all.filter((s) => s.on && JOURNEY_EXTRAS.includes(s.key)).map(({ on: _on, ...s }) => ({ ...s, n: 0, result: s.done ? s.result : null }));
   const done = steps.filter((s) => s.done).length;
-  const open = steps.filter((s) => !s.done);
+  const left = steps.filter((s) => !s.done);
+  const can = left.filter((s) => s.key !== "unlock" || !live.noMail);
+  const open = can.length ? can : left;
   // A target is in the pipeline: the next step is that company (write to them), whatever is still open before it. Slack, the
   // network and invites wait beside it (owner's experience audit, Dec 21, 2026).
   const about = targetsOn && setupDone ? ((me.asks ? ["unlock", "draft", "sent"] : ["draft", "sent", "unlock"]) as JourneyKey[]).flatMap((k) => open.filter((s) => s.key === k))[0] : undefined;

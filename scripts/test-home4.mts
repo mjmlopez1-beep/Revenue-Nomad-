@@ -148,7 +148,7 @@ try {
     await nextDay();
     check("and it is back", (await me(tok)).session.back === "alerts");
     delete process.env.RN_HOME4;
-    check("the new Home off: the guided session is as before", ((x) => !("back" in x) && !("rest" in x))((await me(tok)).session));
+    check("the new Home off: the same stop comes back, and nothing more is said", ((x) => x.back === "alerts" && !("rest" in x))((await me(tok)).session));
     process.env.RN_HOME4 = "1";
     await T.tableInternals.mutate((d: Any) => void (d.profiles[id].lookOffers = {}));
     await act({ type: "linkedinRequested" });
@@ -180,7 +180,9 @@ try {
     const two = await day2("UTC");
     check("the next day: the same company, person and note", two.targets[0].co.id === lead.id && two.note?.to === lead.who?.name && two.note.body === lead.note!.body && two.note.subject === lead.note!.subject && lead.who?.name === "Renee Oduya", [lead.who, two.note]);
     check("a target added since doesn't take its place", ((await T.perform(ft, { type: "pipeline.add", companyIds: [two.picks.find((x: Any) => !x.co.locked && x.co.id !== lead.id).co.id] } as never)), (await day2("Europe/Paris")).targets[0].co.id === lead.id));
+    await T.tableInternals.mutate((d: Any) => void (d.profiles[fid].session ??= { at: d.profiles[fid].firstday.at }));
     await T.perform(ft, { type: "pipeline.hideRow", key: `wait:${two.targets[0].entry}` } as never);
+    check("and the guided session doesn't ask for that note again", (await T.loadState() as Any).profiles[fid].session.never.includes("note"));
     const three = await day2("Europe/London");
     check("Not now on it: gone, and the next target leads", three.targets.find((x: Any) => x.co.id === lead.id)?.later === true && three.note?.to !== lead.who?.name, three.note);
     await T.tableInternals.mutate((d: Any) => ((off) => { for (const k of Object.keys(off)) off[k] = new Date(now - 200 * 86_400_000).toISOString(); })(d.pipeline[fid].off));
@@ -201,6 +203,8 @@ try {
     const a = await count({ targets: 1, mail: true });
     await T.perform(ft, { type: "journeyMark", what: "mail" } as never);
     const b = await count({ targets: 0, mail: null });
+    const none = await count({ targets: 1, mail: null, noMail: true });
+    check("no email to get anywhere: the path keeps its length, and that step is never the next one", none.of === a.of && none.next?.key !== "unlock", none);
     check("day 2: the same path, and never more steps left", b.of === a.of && b.left <= a.left, [a.left, a.of, b.left, b.of]);
     delete process.env.RN_FIRSTDAY, delete process.env.RN_SESSION;
     // The website: "Not now" on the older card is final here too.

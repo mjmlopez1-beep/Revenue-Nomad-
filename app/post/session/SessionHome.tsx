@@ -38,14 +38,14 @@ export function NextAsk({ s, v, again }: { s: SessionMe; v: SessionView; /** One
   return (
     <div className="gsn-next" data-session-ask={k}>
       {again ? null : <StopLine me={s} at={k} />}
-      {k === "note" ? <NoteAsk v={v} later={later} again={again} /> : Ask ? <Ask home again={again} me={c.me} v={v} act={c.act} later={later} won={won(k === "people" ? "found" : k === "alerts" ? "posted" : "sent")} /> : null}
+      {k === "note" ? <NoteAsk v={v} later={later} again={again} /> : Ask ? <Ask home again={again} onCo={c.openCompany} me={c.me} v={v} act={c.act} later={later} won={won(k === "people" ? "found" : k === "alerts" ? "posted" : "sent")} /> : null}
     </div>
   );
 }
 function NoteAsk({ v, later, again }: { v: SessionView; later: () => void; again?: boolean }) {
   const c = useApp();
   const l = v.lead;
-  if (!l?.name || !l.note) return null;
+  if (!l?.name || !l.note || l.sent) return null;
   return (
     <Split
       c="sun"
@@ -87,7 +87,7 @@ function Five({ v }: { v: SessionView }) {
             <button type="button" style={{ background: TINT[i % TINT.length] }} onClick={() => c.openCompany(co.id)}>
               <Logo co={co} s={48} />
               <b>{coWords(co)}</b>
-              <small>{co.deal && v.lead?.id === co.id && v.lead.note ? "Your note is ready" : underName(co)}</small>
+              <small>{co.sent ? "Your note is sent" : co.deal && v.lead?.id === co.id && v.lead.note ? "Your note is ready" : underName(co)}</small>
             </button>
           </li>
         ))}
@@ -123,6 +123,29 @@ export function SiteAsk() {
         </>
       }
     />
+  );
+}
+
+/** A stop they put off, back the next day: its own card on top of today's Home, one at a time, until it is done or "Not now". */
+export function SessionBack({ fallback }: { fallback: ReactNode }) {
+  const c = useApp();
+  const s = c.me.session!;
+  const { v } = useSessionView(s.back ?? "");
+  // The note went out, or there is none to offer: nothing is asked for that isn't there.
+  const none = !!v && s.back === "note" && !(v.lead?.name && v.lead.note && !v.lead.sent);
+  useEffect(() => {
+    if (none) void c.act({ type: "session", op: "never", stop: "note" }, { quiet: true, silentError: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [none]);
+  return (
+    <>
+      {v && !none ? (
+        <div className="gsn-home gsn-back" data-session-back={s.back}>
+          <NextAsk s={s} v={v} again />
+        </div>
+      ) : null}
+      {fallback}
+    </>
   );
 }
 

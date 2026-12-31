@@ -23,6 +23,8 @@ export interface AskProps {
   home?: boolean;
   /** On Home again, a day after "Later": no "Next, ", and "Not now" in its place. */
   again?: boolean;
+  /** On Home: opens a company in the app. */
+  onCo?: (id: string) => void;
   /** Quiet way past this stop. */
   later: () => void;
   /** The stop is done: its result. */
@@ -76,7 +78,7 @@ const GOOGLE_SAID: Record<string, string> = {
   scopes: "Check both boxes on Google's screen, then try again.",
   failed: "Google didn't connect. Try again.",
 };
-export function PeopleAsk({ me, v, home, again, later, won, said }: AskProps) {
+export function PeopleAsk({ me, v, home, again, onCo, later, won, said }: AskProps) {
   const [err, setErr] = useState<string | null>(said && said !== "connected" ? GOOGLE_SAID[said] ?? GOOGLE_SAID.failed : v.people.google === "again" ? "Google got disconnected. Connect it again." : null);
   const p = v.people;
   const google = p.google === "ask" || p.google === "again";
@@ -107,18 +109,18 @@ export function PeopleAsk({ me, v, home, again, later, won, said }: AskProps) {
           ) : null}
           <div className="gsn-q">
             {lead && p.files && p.asked !== "due" ? <Quiet t="Use LinkedIn instead" go={() => openSession("linkedin")} /> : null}
-            {p.files && !lead && p.asked !== "due" ? <FileButton won={won} onErr={setErr} /> : null}
+            {p.files && !lead && p.asked === "wait" ? <FileButton won={won} onErr={setErr} /> : null}
             {google && !lead && said !== "blocked" ? <Quiet t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
             <Later go={later} again={again} />
           </div>
         </>
       }
-      r={<CoMap me={me} nodes={v.five.map((co) => ({ co }))} how="ask" />}
+      r={<CoMap me={me} nodes={v.five.map((co) => ({ co }))} how="ask" onCo={onCo} />}
     />
   );
 }
 
-export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionView; act: Act; won: () => Promise<void> | void; onAsked: () => Promise<void> | void }) {
+export function LinkedInAsk({ me, v, act, won, onAsked, later }: { later: () => void; me: Me; v: SessionView; act: Act; won: () => Promise<void> | void; onAsked: () => Promise<void> | void }) {
   const [open, setOpen] = useState(v.people.asked === "wait");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -163,8 +165,10 @@ export function LinkedInAsk({ me, v, act, won, onAsked }: { me: Me; v: SessionVi
                 Open LinkedIn
               </a>
             ) : null}
-            <FileButton won={won} onErr={setErr} />
+            {/* A file is spoken of once they asked LinkedIn for it. */}
+            {v.people.asked ? <FileButton won={won} onErr={setErr} /> : null}
             {google ? <Quiet t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
+            <Later go={later} />
           </div>
         </>
       }
@@ -221,7 +225,7 @@ export function AlertsAsk({ v, act, home, again, later, won, said }: AskProps) {
           ) : v.slack.can ? (
             <a className="m-btn m-btn-primary gsn-b" href={start} data-session-slack>
               <BrandLogo brand="slack" size={26} />
-              Connect
+              Connect Slack
             </a>
           ) : (
             <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void email()} disabled={!!busy} aria-busy={!!busy}>
@@ -250,12 +254,18 @@ export function InviteAsk({ me, v, home, again, later, won }: AskProps) {
   const [note, setNote] = useState<GrowNote | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const typed = mail !== null;
   const ok = !!mail && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(mail.trim());
   const who = typed ? { email: mail.trim() } : { cand: v.invite!.id };
   const name = note?.name ?? (typed ? null : v.invite!.name);
   const first = name ? firstOf(name) : null;
   const read = async () => {
+    // The button works on every tap: what is wrong is said at the field.
+    if (typed && !ok) {
+      setErr(mail.trim() ? "Check that email. It should look like name@company.com." : "Type their email first.");
+      return field.current?.focus();
+    }
     setBusy(true);
     setErr(null);
     const r = await loadGrowNote(who);
@@ -281,7 +291,7 @@ export function InviteAsk({ me, v, home, again, later, won }: AskProps) {
         <>
           <H home={home}>{note ? (first ? `Send ${first} this invite?` : "Send this invite?") : typed ? "Invite a fractional you know." : `Invite ${v.invite!.name}.`}</H>
           {note ? null : typed ? (
-            <input className="gsn-in" type="email" inputMode="email" autoComplete="off" aria-label="Their work email" placeholder="Their work email" value={mail} onChange={(e) => setMail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ok && !busy && void read()} />
+            <input ref={field} className="gsn-in" type="email" aria-invalid={!!err} inputMode="email" autoComplete="off" aria-label="Their work email" placeholder="Their work email" value={mail} onChange={(e) => (setMail(e.target.value), setErr(null))} onKeyDown={(e) => e.key === "Enter" && !busy && void read()} />
           ) : (
             <p className="gsn-p">{v.invite!.line}.</p>
           )}
@@ -292,7 +302,7 @@ export function InviteAsk({ me, v, home, again, later, won }: AskProps) {
               {note.canSend ? "Send the invite" : "Copy the invite"}
             </button>
           ) : (
-            <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void read()} disabled={busy || (typed && !ok)} aria-busy={busy}>
+            <button type="button" className="m-btn m-btn-primary gsn-b" onClick={() => void read()} disabled={busy} aria-busy={busy}>
               See the invite
               {busy ? <Spin /> : <Arrow />}
             </button>
@@ -307,10 +317,14 @@ export function InviteAsk({ me, v, home, again, later, won }: AskProps) {
       r={
         note ? (
           <article className="gsn-letter">
-            <small>From {me.name}</small>
+            <small>
+              To {typed ? mail.trim() : v.invite!.name}
+              <br />
+              From {me.name}
+            </small>
             <b>{note.mail.subject}</b>
             {note.mail.line ? <p>{note.mail.line}</p> : null}
-            <span>Join Merlin</span>
+            <span>{note.mail.cta}</span>
           </article>
         ) : (
           <Both me={me} name={typed ? null : v.invite!.name} bonus={v.bonus} />

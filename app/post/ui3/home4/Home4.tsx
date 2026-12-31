@@ -166,7 +166,8 @@ export function Home4() {
   let over: string | null = null;
   if (lead.lead) (kind = "talk"), (hero = <HomeLead v={lead.lead} onGone={lead.gone} />);
   else if (fl && !now) (kind = "first"), (over = fl.id), (hero = <FirstCard l={fl} d={first!} read={readFirst} guided={!!guided && "ask" in guided} onNotNow={firstAway} />);
-  else if (guided && "ask" in guided && !now) (kind = "guided"), (hero = <Stop again={guided.again} />);
+  // Their first note is on their pipeline and not out yet: the card with that note asks for it, never two.
+  else if (guided && "ask" in guided && !now && !(guided.ask === "note" && said.k === "note")) (kind = "guided"), (hero = <Stop again={guided.again} />);
   else if (guided && "site" in guided && best) (kind = "guided"), (hero = <div className="gsn-home h4-stop"><SiteAsk /></div>);
   else if (showLook) (kind = "looked"), (hero = <div className="h4-look"><LookCard news={looked.current.news!} card={card!} /></div>);
   else (over = leadCo(said)), (hero = <Hero l={said} day={day} pipe={pipe} party={marks(mark.current, said) ? mark.current!.kind : null} />);
@@ -486,7 +487,7 @@ function Stop({ again }: { /** One put off on an earlier day. */ again?: boolean
   const s = c.me.session!;
   const k = again ? s.back : s.next;
   const { v, failed } = useSessionView(k ?? "");
-  const none = !!v && k === "note" && !(v.lead?.name && v.lead.note);
+  const none = !!v && k === "note" && !(v.lead?.name && v.lead.note && !v.lead.sent);
   useEffect(() => {
     if (none) void c.act({ type: "session", op: "noNote" }, { quiet: true, silentError: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps

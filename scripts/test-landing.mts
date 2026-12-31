@@ -177,7 +177,7 @@ async function rules() {
   check("no em dash on any of it", !/[—–]/.test(JSON.stringify([d.p, p.p, l.p, g.p, s.p])));
 
   const face = await inviteFace(INV);
-  check("an invite: the email's headline, name and title, and nothing else", !!face && face.head === "Dana wants to be able to send you work" && face.name === "Dana Whitmade" && face.cta === "Accept Dana's invite" && Object.keys(face).sort().join() === "cta,head,name,title", face);
+  check("an invite: the email's headline, name and title, and nothing else", !!face && face.head === "Dana invited you to Merlin" && face.name === "Dana Whitmade" && face.cta === "Accept Dana's invite" && Object.keys(face).sort().join() === "cta,head,name,title", face);
   const to = ((await openInvite(INV)) as any)?.to as string;
   check("its link carries the invite's id", to.includes(`iv=${INV}`) && to.includes("ref="), to);
   check("no invite by that id: nothing", (await inviteFace("ivnotonfile")) === null);

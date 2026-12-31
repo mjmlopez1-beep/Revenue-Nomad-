@@ -418,7 +418,7 @@ function touchedIds(a: Action, out: ActionResult): string[] {
   for (const k of ["companyId", "engagementId"]) if (typeof x[k] === "string" && a.type !== "benchRate") ids.push(x[k] as string);
   if (a.type === "unlockMany" && Array.isArray(a.items)) for (const it of a.items.slice(0, 60)) if (typeof it?.id === "string") ids.push(it.id);
   if ((a.type === "add" || a.type === "addPerson") && typeof out.id === "string") ids.push(out.id);
-  if (a.type === "find") for (const id of out.ids ?? []) if (typeof id === "string") ids.push(id);
+  if (a.type === "find" || a.type === "firstday") for (const id of out.ids ?? []) if (typeof id === "string") ids.push(id);
   for (const c of out.cells ?? []) if (typeof c?.id === "string") ids.push(c.id);
   return ids;
 }

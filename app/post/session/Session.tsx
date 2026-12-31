@@ -17,7 +17,8 @@ import type { Me } from "@/lib/tableTypes";
 import type { Act } from "../../ui/shared";
 import { GoogleAskHost } from "../network/GoogleAsk";
 import { startGoogle } from "../network/googleStart";
-import { Arrow, Coin, CoMap, Face, Logo, MyFace, Night, Pipe, SlackPost, Spin, Split, Tick, coWords } from "./art";
+import { setCompanyIntent } from "../ui3/companyIntent";
+import { Arrow, Coin, CoMap, Face, Logo, MyFace, Night, Pipe, SlackPost, Spin, Split, Tick, coWords, openCo } from "./art";
 import { AlertsAsk, Both, FileButton, InviteAsk, LinkedInAsk, Oops, PeopleAsk, leadLine } from "./Asks";
 import { StopLine } from "./Line";
 import { leaveSession, openSession, openStop, takeAnswer, usePeopleRead, useSessionView, writeTo } from "./store";
@@ -93,7 +94,7 @@ const Link = ({ t, go }: { t: string; go: () => void }) => (
 export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act; screen: SessionScreen; /** The first screen is drawn: the whole table can come behind it. */ onDrawn: () => void }) {
   const s = me.session!;
   useEffect(() => onDrawn(), [onDrawn]);
-  const { v, failed, again } = useSessionView(screen);
+  const { v, failed, again, read } = useSessionView(screen);
   // Google's or Slack's answer: read as the page opens, then taken out of the address, so a reload never says it twice.
   const [said, setSaid] = useState<{ google?: string | null; slack?: string | null }>({});
   const root = useRef<HTMLDivElement>(null);
@@ -108,10 +109,6 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
   // The ticks come with the light answer of the session's own mark, never with the whole table again.
   const fetchAll = useCallback(async (k: Stop) => void (await Promise.all([act({ type: "session", op: "back", stop: k }, { quiet: true, silentError: true }), again()])), [act, again]);
   usePeopleRead(!!reading, () => void fetchAll("people").then(() => screen === "people" && openSession("found", true)));
-  // A new screen starts at its headline, for the eyes and for a screen reader.
-  useEffect(() => {
-    if (ready) root.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
-  }, [screen, ready]);
 
   const later = (k: Stop) => () => {
     void act({ type: "session", op: "later", stop: k }, { quiet: true, silentError: true });
@@ -125,6 +122,7 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
   const met = !!p && !reading && (p.google === "on" || p.file);
   const alerts = v?.slack.state === "on" ? "slack" : me.started?.slack === "email" ? "email" : null;
   const deal = v?.five.find((c) => c.deal) ?? null;
+  const noteDone = !!deal?.sent || s.stops.some((x) => x.k === "note" && x.s === "done");
   // A stop that is done shows its result, and a result that isn't there its ask.
   const at: SessionScreen | "home" | null = !v
     ? null
@@ -139,16 +137,22 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
             : screen === "sent" && !v.invited
               ? "invite"
               : screen === "note" && !deal
-                ? "home"
+                ? read === "note"
+                  ? "home"
+                  : null
                 : screen;
   useEffect(() => {
     if (at === "home") leaveSession();
     else if (at && at !== screen) openSession(at, true);
   }, [at, screen]);
+  // A new screen starts at its headline, for the eyes and for a screen reader.
+  useEffect(() => {
+    if (at) root.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+  }, [at]);
   useEffect(() => {
     if (at === "found") fresh.put(false);
-    // The note was used on Home a moment ago: its tick comes with the light answer.
-    if (at === "note" && s.stops.some((x) => x.k === "note" && x.s !== "done")) void act({ type: "session", op: "back", stop: "note" }, { quiet: true, silentError: true });
+    // The note went out on Home a moment ago: its tick comes with the light answer. One put off stays put off.
+    if (at === "note" && deal?.sent && s.stops.some((x) => x.k === "note" && x.s !== "done")) void act({ type: "session", op: "back", stop: "note" }, { quiet: true, silentError: true });
     if (at === "all" && !s.done) void act({ type: "session", op: "done" }, { quiet: true, silentError: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at]);
@@ -156,7 +160,7 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
   const next = (k: Stop) => ((n) => <Go t={NEXT[n ?? "all"]} go={() => openStop(n)} />)(nextAfter(s, k));
   const canGoogle = p?.google === "ask" || p?.google === "again";
   let body: ReactNode = null;
-  if (!v)
+  if (!v || !at)
     body = failed ? (
       <div className="gsn-wait" role="alert">
         <h1 className="gsn-h" tabIndex={-1}>
@@ -173,8 +177,8 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
     );
   else if (at === "note" && deal)
     body = (
-      <Win h="Your first deal is in your pipeline." tag="Done" foot={next("note")}>
-        <Pipe co={deal} line={deal.who ? [deal.who.name, deal.who.title].filter(Boolean).join(", ") : null} note={v.lead?.id === deal.id && v.lead.note ? "Your note is ready" : null} />
+      <Win h={deal.sent ? `Your note to ${deal.who ? first(deal.who.name) : deal.name} is sent.` : "Your first deal is in your pipeline."} tag={noteDone ? "Done" : null} foot={next("note")}>
+        <Pipe at={deal.sent ? "Sent" : "Target"} co={deal} line={deal.who ? [deal.who.name, deal.who.title].filter(Boolean).join(", ") : null} note={deal.sent ? null : "Your note is ready"} />
       </Win>
     );
   else if (at === "people" && reading) body = <Looking v={v} me={me} foot={nextAfter(s, "people") === "alerts" ? <Go t={NEXT.alerts} go={() => openSession("alerts")} /> : <Link t="Go to Home" go={() => leaveSession()} />} />;
@@ -182,7 +186,7 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
   else if (at === "people" && p!.asked !== "due" && p!.past && !(canGoogle && p!.googleFirst && said.google !== "blocked"))
     body = <Past key={said.google} v={v} me={me} said={said.google ?? null} won={won("people", "found")} next={nextAfter(s, "people")} later={later("people")} />;
   else if (at === "people") body = <PeopleAsk key={said.google} me={me} v={v} act={act} later={later("people")} won={won("people", "found")} said={said.google} />;
-  else if (at === "linkedin") body = <LinkedInAsk me={me} v={v} act={act} won={won("people", "found")} onAsked={() => openStop(nextAfter(s, "people"))} />;
+  else if (at === "linkedin") body = <LinkedInAsk me={me} v={v} act={act} won={won("people", "found")} onAsked={() => openStop(nextAfter(s, "people"))} later={later("people")} />;
   else if (at === "found") body = <Found v={v} me={me} foot={next("people")} />;
   else if (at === "alerts") body = <AlertsAsk key={said.slack} me={me} v={v} act={act} later={later("alerts")} won={won("alerts", "posted")} said={said.slack} />;
   else if (at === "posted") {
@@ -213,7 +217,6 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
           <div className="gsn-letter">
             <small>From Merlin</small>
             <b>{v.lead?.head ?? "A company might need you."}</b>
-            <span>Open in Merlin</span>
           </div>
         ) : (
           <SlackPost co={told ? v.lead : null} line={told ? leadLine(v) : "Merlin will post here when a company might need you."} when={null} />
@@ -235,7 +238,7 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
         <button type="button" className="gsn-brand" aria-label="Merlin, home" onClick={() => leaveSession()}>
           <BrandMark />
         </button>
-        <StopLine me={s} at={at && at !== "home" ? STOP_AT[at] : null} won={at && at !== "home" ? WON[at] : undefined} busy={!!reading} />
+        <StopLine me={s} at={at && at !== "home" ? STOP_AT[at] : null} won={at && at !== "home" && (at !== "note" || noteDone) ? WON[at] : undefined} busy={!!reading} />
         <span className="gsn-me">
           <MyFace me={me} s={36} />
           <b>{me.name}</b>
@@ -287,21 +290,32 @@ const pastMap = (v: SessionView) => {
   const who = new Map([...x.rows].reverse().map((r) => [r.co.id, r] as const));
   return x.at === "five" ? v.five.map((co) => ({ co, who: who.get(co.id)?.who })) : [...who.values()].map((r) => ({ co: r.co, who: r.who }));
 };
-const PastRows = ({ v }: { v: SessionView }) => (
-  <ul className="gsn-rows">
-    {v.people.past!.rows.slice(0, 3).map((r) => (
-      <li key={r.co.id + r.who}>
-        <Logo co={r.co} s={48} />
-        <div>
-          <small>{coWords(r.co)}</small>
-          <b>{r.who}</b>
-          <span>{r.seat}</span>
-        </div>
-        <Face name={r.who} s={44} />
-      </li>
-    ))}
-  </ul>
-);
+/** A person at a company: the row opens the company at its people. */
+const openPeople = (id: string) => (setCompanyIntent(id, "email"), openCo(id));
+function PastRows({ v }: { v: SessionView }) {
+  const [all, setAll] = useState(false);
+  const x = v.people.past!;
+  return (
+    <>
+      <ul className="gsn-rows">
+        {(all ? x.rows : x.rows.slice(0, 3)).map((r) => (
+          <li key={r.co.id + r.who}>
+            <button type="button" className="gsn-row" onClick={() => openPeople(r.co.id)}>
+              <Logo co={r.co} s={48} />
+              <span className="gsn-row-t">
+                <small>{coWords(r.co)}</small>
+                <b>{r.who}</b>
+                <span>{r.seat}</span>
+              </span>
+              <Face name={r.who} s={44} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {x.rows.length > 3 ? <Link t={all ? "Show fewer" : `See all ${x.rows.length}`} go={() => setAll(!all)} /> : null}
+    </>
+  );
+}
 function Past({ v, me, said, won, next, later }: { v: SessionView; me: Me; said: string | null; won: () => Promise<void>; next: Stop | null; later: () => void }) {
   const [err, setErr] = useState<string | null>(said === "blocked" ? "Google didn't let Merlin connect. Try LinkedIn instead." : said && said !== "connected" ? "Google isn't connected yet." : null);
   const p = v.people;
@@ -318,9 +332,9 @@ function Past({ v, me, said, won, next, later }: { v: SessionView; me: Me; said:
         <>
           {wait ? <Go t={NEXT[next ?? "all"]} go={() => openStop(next)} /> : p.files ? <Go t="Use LinkedIn" brand="linkedin" go={() => openSession("linkedin")} /> : google ? <Go t="Connect Google" brand="google" go={() => startGoogle({ from: "session" })} /> : <Go t={NEXT[next ?? "all"]} go={later} />}
           <div className="gsn-q">
-            {p.files ? <FileButton won={won} onErr={setErr} /> : null}
+            {p.files && p.asked ? <FileButton won={won} onErr={setErr} /> : null}
             {google && p.files ? <Link t="Use Google instead" go={() => startGoogle({ from: "session" })} /> : null}
-            {wait ? null : <Link t="Later" go={later} />}
+            <Link t="Later" go={later} />
           </div>
         </>
       }
@@ -332,6 +346,7 @@ function Past({ v, me, said, won, next, later }: { v: SessionView; me: Me; said:
 }
 
 function Found({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
+  const [more, setMore] = useState(false);
   const p = v.people;
   const k = p.known;
   if (k.n) {
@@ -347,29 +362,32 @@ function Found({ v, me, foot }: { v: SessionView; me: Me; foot: ReactNode }) {
         foot={foot}
       >
         <ul className="gsn-rows">
-          {k.rows.slice(0, 3).map((r) => (
+          {(more ? k.rows : k.rows.slice(0, 3)).map((r) => (
             <li key={r.co.id}>
-              <Logo co={r.co} s={48} />
-              <div>
-                <small>{coWords(r.co)}</small>
-                <b>{r.who}</b>
-                <span>{r.how || r.title}</span>
-              </div>
-              <button type="button" className="gsn-write" onClick={() => writeTo(r.co.id)} aria-label={`Write to ${r.who}`}>
+              <button type="button" className="gsn-row" onClick={() => openPeople(r.co.id)}>
+                <Logo co={r.co} s={48} />
+                <span className="gsn-row-t">
+                  <small>{coWords(r.co)}</small>
+                  <b>{r.who}</b>
+                  <span>{r.how || r.title}</span>
+                </span>
+              </button>
+              <button type="button" className="gsn-write" onClick={() => writeTo(r.co.id, "found")} aria-label={`Write to ${r.who}`}>
                 Write
               </button>
             </li>
           ))}
         </ul>
+        {k.five && k.rows.length > 3 ? <Link t={more ? "Show fewer" : `See all ${k.rows.length}`} go={() => setMore(!more)} /> : k.five || k.n <= 3 ? null : <Link t={`See all ${k.n.toLocaleString("en-US")}`} go={() => leaveSession("/?p=warm")} />}
       </Win>
     );
   }
   const none = `Nobody in your ${p.google === "on" ? (p.file ? "Google or LinkedIn contacts" : "Google contacts") : "LinkedIn connections"} works there yet.`;
-  const more = p.files && !p.file ? <Link t="Add LinkedIn too" go={() => openSession("linkedin")} /> : p.google === "ask" && p.googleFirst ? <Link t="Add Google too" go={() => startGoogle({ from: "session" })} /> : null;
+  const add = p.files && !p.file ? <Link t="Add LinkedIn too" go={() => openSession("linkedin")} /> : p.google === "ask" && p.googleFirst ? <Link t="Add Google too" go={() => startGoogle({ from: "session" })} /> : null;
   const feet = (
     <>
       {foot}
-      {more}
+      {add}
     </>
   );
   if (p.past)
@@ -388,7 +406,8 @@ function All({ v, me, s, alerts }: { v: SessionView; me: Me; s: SessionMe; alert
   const k = v.people.known;
   const past = v.people.past;
   const l = v.lead;
-  const to = l?.note && l.name ? l : null;
+  const to = l?.note && l.name && !l.sent ? l : null;
+  const gone = v.five.find((c) => c.sent && c.name) ?? null;
   const names = k.rows.slice(0, 3).map((r) => first(r.who));
   const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
   const tile = (c: string, big: ReactNode, t: string, d?: string | null) => (
@@ -420,7 +439,7 @@ function All({ v, me, s, alerts }: { v: SessionView; me: Me; s: SessionMe; alert
           : past
             ? tile("b", <strong>{past.n}</strong>, `${past.n === 1 ? "fractional has" : "fractionals have"} worked ${pastAt(v)}`)
             : null}
-        {to ? tile("c", <Logo co={to} s={60} />, "note ready to send", to.who ? `To ${first(to.who.name)} at ${to.name}` : `To ${to.name}`) : null}
+        {to ? tile("c", <Logo co={to} s={60} />, "note ready to send", to.who ? `To ${first(to.who.name)} at ${to.name}` : `To ${to.name}`) : gone ? tile("c", <Logo co={gone} s={60} />, "note sent", gone.who ? `To ${first(gone.who.name)} at ${gone.name}` : `To ${gone.name}`) : null}
         {alerts ? tile("d", alerts === "slack" ? <BrandLogo brand="slack" size={54} named /> : <span className="gsn-at" aria-hidden="true">@</span>, "alerts on", alerts === "slack" ? "In Slack" : "By email") : null}
         {tile("e", <Coin s={60} />, `${v.credits.toLocaleString("en-US")} ${v.credits === 1 ? "credit" : "credits"}`, v.invited && !v.invited.joined ? `${v.bonus} more when ${v.invited.first ? `${v.invited.first} joins` : "they join"}` : null)}
       </ul>

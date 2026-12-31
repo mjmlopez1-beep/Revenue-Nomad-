@@ -60,7 +60,7 @@ import { useRecord } from "./recordStore";
 import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, strengthHelp, type Strength as StrengthWord } from "./signalWords";
 import { HistoryCards } from "../history/History";
-import { HiringNow, useRoleCount } from "../hiring/HiringNow";
+import { HiringNow } from "../hiring/HiringNow";
 import "./crystal.css";
 
 const Lookalikes = onDemand((loading) => dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading }), { wait: () => <Wait line="Loading lookalikes" shape="cards" what="Lookalikes" /> });
@@ -143,8 +143,6 @@ export function Ui3Crystal() {
     setKindRaw(k);
     if (atRoles) c.openPage("radar");
   };
-  const roleN0 = useRoleCount();
-  const [roleN, setRoleN] = useState<number | null>(null);
   // An Act now link (the Monday summary's, ?p=radar&actnow=1) opens on Act now, once.
   useEffect(() => {
     if (signals && takeOpenedActNow()) setKind("actnow");
@@ -321,14 +319,15 @@ export function Ui3Crystal() {
                 <Tab on={kind === "new"} n={pend ? null : newN} onClick={() => setKind("new")} tip="Companies in All where a signal happened in the last 7 days.">
                   New this week
                 </Tab>
-                <Tab on={kind === "role"} n={roleN ?? roleN0} onClick={() => setKind("role")} tip={GROUP_TIP.role}>
-                  {GROUP_WORD.role}
-                </Tab>
                 {groups.map((g) => (
                   <Tab key={g.k} on={kind === g.k} n={pend ? null : g.n} onClick={() => setKind(g.k)} tip={GROUP_TIP[g.k]}>
                     {GROUP_WORD[g.k]}
                   </Tab>
                 ))}
+                {/* Last, with no number: it is not a part of All, and its page counts its own list. */}
+                <Tab on={kind === "role"} onClick={() => setKind("role")} tip={GROUP_TIP.role}>
+                  {GROUP_WORD.role}
+                </Tab>
               </div>
               <div className="m-toolbar">
                 {kind !== "actnow" && !atRoles && (
@@ -339,7 +338,7 @@ export function Ui3Crystal() {
                 )}
               </div>
             </div>
-            {atRoles && <HiringNow embedded onAnswer={(a) => setRoleN(a.total)} />}
+            {atRoles && <HiringNow embedded />}
             {listOn && rows.length > 0 && <SignalKey groups={groups.map((g) => g.k)} />}
             {/* Which date Today, 7 days and 30 days count on, said once (QA audit DATA-7). */}
             {listOn && rows.length > 0 && view?.range && (
@@ -430,10 +429,10 @@ function ViewSwitch({ on, looking }: { on: CrystalView; looking: boolean }) {
 }
 
 /** `n` null: the count is not known yet (another range on its way), drawn as a skeleton, never the last range's number. */
-function Tab({ on, n, onClick, children, tip }: { on: boolean; n: number | null; onClick: () => void; children: ReactNode; tip?: string }) {
+function Tab({ on, n, onClick, children, tip }: { on: boolean; n?: number | null; onClick: () => void; children: ReactNode; tip?: string }) {
   return (
     <button type="button" className="m-tab" role="tab" aria-selected={on} onClick={onClick} title={tip}>
-      {children} <Count n={n} className="m-tc" />
+      {children} {n === undefined ? null : <Count n={n} className="m-tc" />}
     </button>
   );
 }

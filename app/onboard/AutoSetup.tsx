@@ -30,7 +30,7 @@ import "@/app/post/ui3/fonts";
 import "./auto.css";
 import { CHATGPT, CLAUDE } from "@/lib/externalSteps";
 import { SERVER_PROBLEM, fmtMonth, post, type Act, type View } from "../ui/shared";
-import { FUNCTIONS } from "@/lib/tableFields";
+import { FUNCTIONS, holderNameOk } from "@/lib/tableFields";
 import type { CompanyRec } from "@/lib/tableTypes";
 import { ICP_KEYS, ICP_WORDS } from "@/lib/idealClient";
 import { deriveAll, icpEmpty, namedFn } from "@/app/post/model";
@@ -60,9 +60,10 @@ import { keepAnswers, pastedOver, readAnswers } from "./ideal";
 import { pastedProfile, type PasteField } from "@/lib/icpPaste";
 import { icpFitCount } from "@/app/post/model";
 import { SlackStep } from "./SlackStep";
-import { FirstUnlock } from "./firstLazy";
+import { FirstUnlock, Questions } from "./firstLazy";
 import { Bars, ClientStep, DoStep, FirstThree, FnGrid, OtherWays, SideCos, WhoStep, sideCos } from "./Setup3";
 import { AccountMenu } from "./setupParts";
+import { NAME_ASK, YourName } from "./YourName";
 import { ClaimedSeats } from "./ClaimedSeats";
 import { FoundSeats } from "../post/FoundSeats";
 import { DriveClients } from "./DriveSteps";
@@ -99,6 +100,8 @@ interface Kept {
   /** "Three quick questions": the companies picked, and the words still in each box, so a reload keeps them. */
   quick?: (CompanyValue | null)[];
   quickText?: string[];
+  /** Which of the three is on screen (Questions.tsx). */
+  asked?: number;
   /** Answer the questions myself, or the pasted answer: every field, and which ones the answer gave. */
   ideal?: IdealValue;
   found?: PasteField[] | null;
@@ -130,6 +133,8 @@ const KEY = KEPT_KEY;
 /** The set-up screen a history entry holds, and how many set-up entries sit above the start's. */
 const AS_PHASE = "asPhase";
 const AS_DEPTH = "asDepth";
+/** Which of the three questions it holds (Questions.tsx). */
+const AS_Q = "asQ";
 const PHASES: readonly unknown[] = ["start", "ai", "ask", "connect", "manual", "quick", "check", "review", "slack", "three", "first"];
 /**
  * Back from Slack (?setupSlack=connected, denied, failed or off), or Home's step 4 (?setup=slack): set-up opens on step 4. The address is put back as it is read, and React may
@@ -202,6 +207,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [carry, setCarry] = useState(() => short && init?.phase === "quick" && !me.gdrive);
   const phase0: Phase = carry ? (init?.fn ? "review" : "start") : (init?.phase ?? "start");
   const [phase, setScreen] = useState<Phase>(phase0);
+  /** The first day's three questions, one at a time (Questions.tsx): which one. */
+  const [asked, setAsked] = useState(() => (phase0 === "quick" && me.firstday && !me.gdrive ? Math.max(0, Math.min(2, Number(init?.asked) || 0)) : 0));
   // Set-up's own screens, by name (app/post/recorder.ts): only while the server records for this member (Me.steps.rec).
   useEffect(() => {
     setRecording(!!me.steps?.rec);
@@ -224,9 +231,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     const p0 = phase0;
     window.history.replaceState({ ...st, [AS_PHASE]: "start", [AS_DEPTH]: 0 }, "");
     if (p0 !== "start" && p0 !== "first") window.history.pushState({ ...st, [AS_PHASE]: p0, [AS_DEPTH]: 1, ...(p0 === "three" ? { ob: 6 } : {}) }, "");
+    // Back on the second or third question after a reload: the ones before it are a Back away, as they were.
+    if (p0 === "quick") for (let k = 1; k <= asked; k++) window.history.pushState({ ...st, [AS_PHASE]: p0, [AS_DEPTH]: 1 + k, [AS_Q]: k }, "");
     const onPop = (e: PopStateEvent) => {
       if (rewinding.current || ended.current) return;
       const p = e.state?.[AS_PHASE];
+      setAsked(Math.max(0, Math.min(2, Number(e.state?.[AS_Q]) || 0)));
       setScreen(PHASES.includes(p) ? (p as Phase) : "start");
     };
     // Its last screen, come back to: it stays up until its own button (Root).
@@ -243,9 +253,17 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       setScreen("start");
       return;
     }
-    const { ob: _ob, ...st } = window.history.state ?? {};
+    const { ob: _ob, [AS_Q]: _q, ...st } = window.history.state ?? {};
+    if (next === "quick") setAsked(0);
     if (next !== "start") window.history.pushState({ ...st, [AS_PHASE]: next, [AS_DEPTH]: depth + 1, ...(next === "three" ? { ob: 6 } : {}) }, "");
     setScreen(next);
+  };
+  /** To another of the three questions. Back is one history entry, like every screen of set-up. */
+  const toQuestion = (k: number) => {
+    const st = window.history.state ?? {};
+    if (k > asked) window.history.pushState({ ...st, [AS_PHASE]: "quick", [AS_DEPTH]: asDepth() + 1, [AS_Q]: k }, "");
+    else if (Number(st[AS_Q]) === asked) return window.history.back();
+    setAsked(k);
   };
   /** Back from the Claude or ChatGPT steps to Build your ideal client's choice: one history entry back when there is one. */
   const backToChoice = () => {
@@ -391,12 +409,16 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const order = useMemo(() => beforeOrder(infos, pr.fn), [infos, pr.fn]);
 
   useEffect(() => {
-    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, drafts: drafts.length ? drafts : undefined });
-  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, drafts]);
+    // "Unlock company" is the server's to open: the screen they were on before it stays kept, for Finish set-up.
+    if (phase === "first") return;
+    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, asked, ideal, found, paste, title, byHand, drafts: drafts.length ? drafts : undefined });
+  }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, asked, ideal, found, paste, title, byHand, drafts]);
   useEffect(() => {
-    headRef.current?.focus({ preventScroll: true });
+    // The first day's questions put it themselves (Questions.tsx).
+    if (!(phase === "quick" && me.firstday && !me.gdrive)) headRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
-  }, [phase]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, asked]);
 
   /** The companies the roles name that the table doesn't name for them yet: found by exact name, for this page only. */
   const resolve = async (rs: RoleRow[]): Promise<CompanyRec[]> => {
@@ -439,11 +461,20 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       setErr(kept.error);
       return;
     }
-    const done = await act({ type: "profile", setupLater: true }, { quiet: true });
+    // The questions wait, never the unlock step: Merlin still opens a company with them, and the trial starts after it (RN_FIRSTDAY).
+    const first3 = !short && !!me.firstday;
+    if (first3) onHold?.();
+    const done = await act({ type: "profile", setupLater: true, ...(first3 ? { firstday: true } : {}) }, { quiet: true });
     if (!done.ok) {
       setBusy(null);
       setErr(done.message || "That didn't save. Try again.");
       return;
+    }
+    if (first3) {
+      ended.current = true;
+      await rewind();
+      setBusy(null);
+      return setScreen("first");
     }
     await rewind();
     await onDone();
@@ -754,6 +785,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const kept = pr.clients.filter((c) => clientOn(c, picks));
   /** A client's own file on the review, and what becomes of its draft: kept in Money, or dropped with the client. */
   const fileOf = (c: ClientPick) => drafts.find((d) => (d.row.companyId ? d.row.companyId === c.companyId : coKey(d.row.company) === coKey(c.company)));
+  /** Merlin brought something to this page itself: a seat on file, a page it read, an agreement or their own app's draft. Else it is all what they typed. */
+  const foundAny = !!drafts.length || !!drafted || roles.some((r) => r.page) || pr.clients.some((c) => c.kind === "found" || c.kind === "yours");
   /** What the clients still on the list have signed. */
   const offNow = drafts.filter((d) => pr.clients.some((c) => fileOf(c)?.id === d.id && !clientOn(c, picks))).map((d) => d.id);
   const signed: SignedPay | null = signedWithout(files?.signed ?? null, files?.found ?? [], offNow);
@@ -803,13 +836,36 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
    * "Looks right": the seats by the rules they already have, the lists, then the profile, which ends set-up. Then step 4,
    * Connect Slack, on the same counter (Root holds set-up on screen through onHold).
    */
+  const [nameNow, setNameNow] = useState("");
+  const [nameBad, setNameBad] = useState<string | null>(null);
+  /** The name they joined with can't go on a seat ("Vera", "Test Member 2"): asked beside "You". */
+  const needName = !holderNameOk(me.name.trim());
+  /** Clients that did not save, by their row, and the ones that did: a second try adds nothing twice. */
+  const [rowErr, setRowErr] = useState<Record<string, string>>({});
+  const seatsIn = useRef(new Set<string>());
   const confirm = async () => {
     if (busy || !pr.fn) return;
     setErr(null);
+    setRowErr({});
+    const named1 = needName ? nameNow.trim().replace(/\s+/g, " ") : me.name.trim();
+    const toView = (sel: string) => requestAnimationFrame(() => document.querySelector(sel)?.scrollIntoView({ block: "center" }));
+    if (needName && !short && pr.clients.some((c) => clientOn(c, picks))) {
+      const bad = named1 ? (holderNameOk(named1) ? null : "Use your first and last name, like Vera Tran.") : NAME_ASK;
+      setNameBad(bad);
+      if (bad) return void (toView("[data-your-name]"), document.querySelector<HTMLInputElement>("[data-your-name] input")?.focus());
+      setBusy("Setting you up");
+      const r = await act({ type: "displayName", name: named1 }, { quiet: true, silentError: true });
+      if (!r.ok) {
+        setBusy(null);
+        setNameBad(r.message || "That didn't save. Try again.");
+        return toView("[data-your-name]");
+      }
+    }
     setBusy("Setting you up");
     // "Finance hired first" was on screen when they said "Use these": it is their answer now.
     const px: AuditPicks = { ...picks, before: beforeSay ? [beforeSay] : picks.before };
-    const plan = beforeSay ? confirmPlan(infos, me, auditProposal(infos, me, input, px), px) : confirmPlan(infos, me, pr, picks);
+    const named = { ...me, name: named1 };
+    const plan = beforeSay ? confirmPlan(infos, named, auditProposal(infos, me, input, px), px) : confirmPlan(infos, named, pr, picks);
     // "Who do you sell to" lists no seats, so none found under their name is answered from there.
     const seats = short && phase === "manual" ? plan.seats.filter((a) => a.type !== "foundSeats") : plan.seats;
     const said: string[] = [];
@@ -820,10 +876,28 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
       return;
     }
+    const lostRows: Record<string, string> = {};
+    let lostAny: string | null = null;
     for (const a of seats) {
+      const k = JSON.stringify([a.type, "company" in a ? coKey(String(a.company)) : "engagementId" in a ? a.engagementId : ""]);
+      if (seatsIn.current.has(k)) continue;
       const r = await act(a as Parameters<Act>[0], { quiet: true, silentError: true });
+      if (r.ok) seatsIn.current.add(k);
+      else if (!short) {
+        // A client they named never goes missing without a word: said on its own row, and nothing after it is saved yet.
+        const why = r.message || "That didn't save. Try again.";
+        const row = pr.clients.find((c) => ("company" in a ? c.kind === "add" && coKey(c.company) === coKey(String(a.company)) : "engagementId" in a && c.seatId === a.engagementId));
+        if (row) lostRows[row.key] = why;
+        else lostAny = why;
+      }
       if (!r.ok && r.message) said.push(r.message);
       else if (a.type === "claimSeat" && /check|wait|confirm/i.test(r.message ?? "")) said.push(r.message!);
+    }
+    if (Object.keys(lostRows).length || lostAny) {
+      setBusy(null);
+      setRowErr(lostRows);
+      setErr(lostAny ?? (Object.keys(lostRows).length > 1 ? "Some clients didn't save. Fix them or take them off." : "One client didn't save. Fix it or take it off."));
+      return toView(lostAny ? "[data-finish-error]" : "[data-client-error]");
     }
     if (plan.like && !saved) {
       const r = await act(plan.like as Parameters<Act>[0], { quiet: true, silentError: true });
@@ -882,7 +956,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   /** Step 4 done (Slack connected, the email chosen) or put off: set-up's entries come off history and Home opens. */
   const finish = async (to?: string) => {
     step("setup", { step: "done" });
-    writeKept(null);
+    if (!me.setupLater) writeKept(null);
     keepPaid(null);
     await rewind();
     await onDone(to);
@@ -969,7 +1043,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     }}
   />
 ) : null;
-  const bar = (p: Phase) => (short ? <Bars n={STEP_OF[p] === 1 ? 1 : 2} /> : <SetupBar step={STEP_OF[p]} />);
+  const bar = (p: Phase) => (short ? <Bars n={STEP_OF[p] === 1 ? 1 : 2} /> : <SetupBar step={STEP_OF[p]} own={!!me.firstday} />);
   const trialLine = trialAhead ? <p className="s3-line">Starts your {plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}-day trial. No card.</p> : null;
   const ownIds = useMemo(() => new Set([...pr.clients.flatMap((c) => c.companyId ?? []), ...(me.clients ?? []).map((c) => c.id)]), [pr.clients, me.clients]);
   const side = useMemo(() => {
@@ -1145,7 +1219,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         <main className="as-start">
           <div className="as-hero">
             <div className="as-hero-t">
-              <SetupBar step={1} />
+              <SetupBar step={1} own={!!me.firstday} />
               <span className="m-eyebrow forest">Welcome, {first}</span>
               <h1 className="m-display as-h1" tabIndex={-1} ref={headRef}>
                 Let&apos;s set up your Merlin.
@@ -1230,7 +1304,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : phase === "ai" ? (
         /* C1 (owner, Dec 21, 2026): Ask Claude or ChatGPT first, Connect Claude or ChatGPT second, by hand third. */
         <main className="as-ai as-step">
-          {short ? bar("ai") : <SetupBar step={STEP_OF.ai} />}
+          {short ? bar("ai") : <SetupBar step={STEP_OF.ai} own={!!me.firstday} />}
           <span className="m-eyebrow forest">{short ? "Claude or ChatGPT" : "Build your ideal client"}</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             {short ? "How do you want to start?" : "How do you want to build it?"}
@@ -1247,7 +1321,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : phase === "ask" ? (
         /* C2: copy the prompt, paste the answer. The answer is read on this device; nothing is sent or saved. */
         <main className="as-ai as-step">
-          {short ? bar("ask") : <SetupBar step={STEP_OF.ask} />}
+          {short ? bar("ask") : <SetupBar step={STEP_OF.ask} own={!!me.firstday} />}
           <span className="m-eyebrow forest">{short ? "Claude or ChatGPT" : "Build your ideal client"}</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             Ask Claude or ChatGPT
@@ -1267,7 +1341,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : phase === "check" || phase === "manual" ? (
         /* C3 (the pasted answer, with its badges) and A1b (by hand): every field, each editable. */
         <main className="as-ai as-step as-ideal">
-          {short ? bar(phase) : <SetupBar step={STEP_OF[phase]} />}
+          {short ? bar(phase) : <SetupBar step={STEP_OF[phase]} own={!!me.firstday} />}
           <span className="m-eyebrow forest">{phase === "check" ? "Check what Merlin found" : "Tell Merlin about your work"}</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             {short ? "Check who you sell to" : phase === "check" ? "Check your ideal client" : "Who is your ideal client?"}
@@ -1297,7 +1371,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         <SlackStep me={me} act={act} back={slackBack} headRef={headRef} onDone={(to) => void finish(to)} />
       ) : phase === "connect" ? (
         <main className="as-ai as-step">
-          {short ? bar("connect") : <SetupBar step={STEP_OF.connect} />}
+          {short ? bar("connect") : <SetupBar step={STEP_OF.connect} own={!!me.firstday} />}
           <span className="m-eyebrow forest">{short ? "Claude or ChatGPT" : "Build your ideal client"}</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             {conn?.connected ? `Ask ${conn.app ? appName(conn.app) : "Claude or ChatGPT"} for your draft.` : "Let Claude or ChatGPT draft it."}
@@ -1418,9 +1492,37 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             void driveGo(found, [...typedNow, ...(last && last.name.trim().length > 1 ? [last] : [])].slice(0, DRIVE_TYPED));
           }}
         />
+      ) : phase === "quick" && me.firstday ? (
+        <Questions
+          q={asked}
+          onQ={toQuestion}
+          onBack={() => (asked ? toQuestion(asked - 1) : setPhase("start"))}
+          headRef={headRef}
+          quick={quick}
+          onQuick={(k, v) => setQuick((x) => x.map((old, j) => (j === k ? v : old)))}
+          text={quickText}
+          onText={(k, t) => setQuickText((x) => (x[k] === t ? x : x.map((old, j) => (j === k ? t : old))))}
+          known={known}
+          claimed={!!claimed}
+          above={
+            <>
+              {linkLine}
+              <FoundSeats me={me} act={act} hide={hideBox} beforeClaim={saveHide} onAdd={() => document.querySelector<HTMLInputElement>(".qs input")?.focus()} />
+              {claimed ? <ClaimedSeats seats={claimed} /> : null}
+            </>
+          }
+          fn={fnNow}
+          onFn={setFn}
+          here={here}
+          country={country}
+          onCountry={(c) => (setCountry(c), void quickGo())}
+          ready={ready}
+          busy={busy}
+          err={err}
+        />
       ) : phase === "quick" ? (
         <main className="as-quick as-step">
-          <SetupBar step={STEP_OF.quick} />
+          <SetupBar step={STEP_OF.quick} own={!!me.firstday} />
           <span className="m-eyebrow forest">Three quick questions</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             Tell Merlin about your work.
@@ -1494,10 +1596,10 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : (
         <main className="as-review" data-gd={gd || undefined}>
           <div className="as-rhead">
-            <SetupBar step={STEP_OF.review} />
-            <span className="m-eyebrow forest">Check what Merlin found</span>
+            <SetupBar step={STEP_OF.review} own={!!me.firstday} />
+            <span className="m-eyebrow forest">{foundAny ? "Check what Merlin found" : "Check your details"}</span>
             <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
-              {drafts.length ? DRIVE_UI.found(kept.length) : <>Here is what Merlin found, {first}.</>}
+              {drafts.length ? DRIVE_UI.found(kept.length) : foundAny ? <>Here is what Merlin found, {first}.</> : <>Check your details, {first}.</>}
             </h1>
             <p className="m-lede">{gd ? "Take off anything that is wrong." : "Take off anything that is wrong. Nothing is saved until you say it looks right."}</p>
             {linkLine}
@@ -1559,6 +1661,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                     ))}
                   </span>
                 ) : null}
+                {needName && kept.length ? <YourName value={nameNow} onChange={(v) => (setNameNow(v), setNameBad(null))} bad={nameBad} /> : null}
                 {!pr.fn ? <p className="as-warn">Pick the function you sell. Merlin could not read it from what is on file.</p> : null}
               </section>
 
@@ -1580,7 +1683,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                           <CoTile id={c.companyId} name={c.company} site={fileOf(c)?.row.website} s={40} />
                         ) : (
                           <span className="as-tile" aria-hidden>
-                            {c.locked ? <Ic n="lock" /> : c.company.replace(/^(A|An) /, "").slice(0, 2)}
+                            {c.locked ? <Ic n="lock" /> : c.company.replace(/^(A|An) /, "").slice(0, 1).toUpperCase()}
                           </span>
                         )}
                         <span className="as-client-t">
@@ -1591,6 +1694,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                             {c.checking ? <span className="m-chip gold sm as-wait">Being checked</span> : null}
                             {on && c.mayWait ? <span className="m-chip gold sm as-wait">Waits for a check</span> : null}
                           </span>
+                          {on && rowErr[c.key] ? (
+                            <span className="as-warn" role="alert" data-client-error>
+                              {rowErr[c.key]}
+                            </span>
+                          ) : null}
                           {c.locked ? (
                             <>
                               {c.facts ? <span className="m-small">{c.facts}</span> : null}
@@ -1769,11 +1877,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 </p>
               ))}
               <div className="as-fineprint">
-                {gd && trialAhead ? (
+                {trialAhead && me.firstday ? (
+                  <p className="m-small">Your {plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}-day trial starts after your first unlock.</p>
+                ) : gd && trialAhead ? (
                   <p className="m-small">Starts your {plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}-day trial. No card.</p>
                 ) : trialAhead ? (
                   <p className="m-small">
-                    {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts {me.firstday ? "when you finish set-up" : "when you confirm"}, no card. {TRIAL_RULE}
+                    {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts when you confirm, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
                 {gd ? null : <p className="m-small">{me.firstday ? null : `Next: Connect Slack, step ${STEP_OF.slack} of ${PATH_OF}. `}Change any of this later in Settings.</p>}

@@ -149,7 +149,7 @@ async function walk(br: any, BASE: string, w: number) {
       await p.getByText("Halcyon Freight").first().click();
       await p.locator("button:visible", { hasText: /^United States$/ }).first().click();
       await p.getByRole("button", { name: /Show me my matches/ }).click();
-      check(T("set-up names the client the member typed"), await sees(p, "body", /Here is what Merlin found.*Halcyon Freight/));
+      check(T("set-up names the client the member typed"), await sees(p, "body", /Check your details.*Halcyon Freight/));
       await p.getByRole("button", { name: /Looks right/ }).first().click();
       await p.getByRole("button", { name: /Get alerts by email/ }).waitFor();
       await shot(p, "1-setup-done", false);
