@@ -59,12 +59,13 @@ export function workChange(sig: Sig, fn: string, nowMs = Date.now()): HelpWhy | 
   }
 }
 
+const kindsIn = (x: string) => (x ? x.split(" ") : []) as HelpKind[];
 /** `taken`: a full-time leader is in place, or a fractional holds the seat, so the help is beside them, never the seat itself. */
 export function helpOf(sig: Sig, fn: string, know: FnKnow, taken: boolean, nowMs = Date.now()): Help | null {
   const why = workChange(sig, fn, nowMs);
   const news = sig.kind === "news" && why ? sig.w?.news?.help[fn] : undefined;
   // Nobody has read who leads it: no value.
-  if (news && why) return taken || know.s === "full-time" ? { kinds: news.led, why } : know.s === "none" ? { kinds: news.open, why } : null;
+  if (news && why) return taken || know.s === "full-time" ? { kinds: kindsIn(news.led), why } : know.s === "none" ? { kinds: kindsIn(news.open), why } : null;
   if (why === "joined" || why === "systems") return { kinds: ["project"], why };
   if (why) return taken ? { kinds: ["project", "advisory"], why } : null;
   if (taken || know.s !== "none") return null;

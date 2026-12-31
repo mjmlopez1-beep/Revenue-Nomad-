@@ -1,7 +1,7 @@
 /**
  * Companies' own news pages (lib/news, RN_NEWS). Nothing leaves the machine; every company, person and release is made up.
  *
- *  1. 56 made-up releases in eight page layouts, half of them traps: a customer's news, a rival's, a deal signed and not closed,
+ *  1. 52 made-up releases in eight page layouts, half of them traps: a customer's news, a rival's, a deal signed and not closed,
  *     an old day, no day, an event only sponsored, "launches" a blog post, a report, a partner's product, layoffs it helps avoid;
  *  2. the reader on a server of its own on 127.0.0.1: the news page found, robots.txt kept to, its own site only, four releases at
  *     most, none read twice;

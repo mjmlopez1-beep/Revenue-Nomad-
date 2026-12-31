@@ -46,7 +46,6 @@ import { coKey } from "../notify/known";
 import { SIZE_BANDS, stableHash, type Gap } from "./predict";
 import { NEWS_MONTHS, newsSaid, newsWork } from "../news/proof";
 import { NEWS_DAYS, newsOn, type NewsKind } from "../news/types";
-import type { HelpKind } from "../helpKind";
 import type { SigFacts, WaveKind } from "./types";
 import type { SignalLeads } from "./signals";
 import { DEPT_SAY, sellerCount, sellersWords } from "../enrich/sellers";
@@ -110,8 +109,8 @@ export interface WaveInfo {
   buyer?: string;
   /** By function ("*": any function). */
   per: Record<string, WaveFn>;
-  /** kind news: the event, and by function the kinds of help it points to, with a leader in place and with nobody. */
-  news?: { k: NewsKind; help: Record<string, { led: readonly HelpKind[]; open: readonly HelpKind[] }> };
+  /** kind news: the event, and by function the kinds of help it points to, with a leader in place and with nobody, each a list with spaces between (a kept pass goes no deeper). */
+  news?: { k: NewsKind; help: Record<string, { led: string; open: string }> };
 }
 
 /** One finding, before signals.ts makes it an event (in the run's window) and a standing state (while its threshold holds). */
@@ -735,7 +734,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
           w: {
             what: said, say: { news: e.k === "site" && e.place ? "market" : e.k }, alt: "", short: said[0].toUpperCase() + said.slice(1), src: `From their news page, read ${dayWords(e.read)}`, on: noon(e.on),
             per: Object.fromEntries(work.map((x) => [x.fn, W(NEWS_P, NEWS_MONTHS[e.k], x.why)])),
-            news: { k: e.k, help: Object.fromEntries(work.map((x) => [x.fn, { led: x.led, open: x.open }])) },
+            news: { k: e.k, help: Object.fromEntries(work.map((x) => [x.fn, { led: x.led.join(" "), open: x.open.join(" ") }])) },
           },
         });
       }
