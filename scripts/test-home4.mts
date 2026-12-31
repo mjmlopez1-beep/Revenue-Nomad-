@@ -169,6 +169,39 @@ try {
     check("the trial's card can be put away", (await T.perform(tok4("ended", "free"), { type: "settings", lookOffer: { id: "trial", on: true } } as never)).message !== "" && (await me(tok4("ended", "free"))).asks.off.includes("trial") && !!(await me(tok4("ended", "free"))).plan.afterTrial);
   }
 
+    // Day 1 and day 2 name one person at one company, in one note, until it goes out or is put away.
+    const fid = id4("first", "pro");
+    const pin = async () => (await T.loadState() as Any).profiles[fid].firstday.to;
+    const lead = (await firstdayHome(ft))!.lead!;
+    check("the first note's person is kept", (await pin())?.name === lead.who?.name && !!lead.note, [await pin(), lead.who]);
+    await T.perform(ft, { type: "pipeline.add", companyIds: [lead.id] } as never);
+    await used("used");
+    const day2 = async (zone: string) => (await D.homeDay(ft, zone, now, null, "look"))! as Any;
+    const two = await day2("UTC");
+    check("the next day: the same company, person and note", two.targets[0].co.id === lead.id && two.note?.to === lead.who?.name && two.note.body === lead.note!.body && two.note.subject === lead.note!.subject && lead.who?.name === "Renee Oduya", [lead.who, two.note]);
+    check("a target added since doesn't take its place", ((await T.perform(ft, { type: "pipeline.add", companyIds: [two.picks.find((x: Any) => !x.co.locked && x.co.id !== lead.id).co.id] } as never)), (await day2("Europe/Paris")).targets[0].co.id === lead.id));
+    await T.perform(ft, { type: "pipeline.hideRow", key: `wait:${two.targets[0].entry}` } as never);
+    const three = await day2("Europe/London");
+    check("Not now on it: gone, and the next target leads", three.targets.find((x: Any) => x.co.id === lead.id)?.later === true && three.note?.to !== lead.who?.name, three.note);
+    await T.tableInternals.mutate((d: Any) => ((off) => { for (const k of Object.keys(off)) off[k] = new Date(now - 200 * 86_400_000).toISOString(); })(d.pipeline[fid].off));
+    await T.perform(ft, { type: "pipeline.hideRow", key: "x:1" } as never);
+    check("still gone after 200 days", (await day2("Europe/Madrid")).targets.find((x: Any) => x.co.id === lead.id)?.later === true);
+    await T.tableInternals.mutate((d: Any) => void (d.profiles[fid].session ??= { at: d.profiles[fid].firstday.at }));
+    await used("back"), await used("away");
+    check("Not now on the first card: the person is let go, and the guided note with it", !(await pin()) && ((await T.loadState() as Any).profiles[fid].session.never ?? []).includes("note"));
+    // Not now on a company: for good, and Undo brings it back.
+    const pick = three.picks.find((x: Any) => !x.co.locked)!.co.id;
+    const until = async () => Object.values((await T.loadState() as Any).moves[fid].snoozed)[0] as string | undefined;
+    await T.perform(ft, { type: "move", id: pick, op: "snooze", gone: true } as never);
+    check("Not now on a company: it doesn't come back by itself", Date.parse((await until())!) > now + 50 * 365 * 86_400_000, await until());
+    await T.perform(ft, { type: "move", id: pick, op: "undo" } as never);
+    check("and Undo brings it back", !(await until()));
+    // The steps: one length, and the number left never grows.
+    const count = async (live: Any) => ((m: Any) => P.stepsLeft(J.journeySteps(m, new Set(), live), m.asks.off))(await me(ft));
+    const a = await count({ targets: 1, mail: true });
+    await T.perform(ft, { type: "journeyMark", what: "mail" } as never);
+    const b = await count({ targets: 0, mail: null });
+    check("day 2: the same path, and never more steps left", b.of === a.of && b.left <= a.left, [a.left, a.of, b.left, b.of]);
   const pw = PORT ? findPlaywright() : null;
   if (!pw) console.log("\nThe page is not opened here: HOME4_PORT is not set, or no browser");
   else {
@@ -275,7 +308,7 @@ try {
             await page.reload({ waitUntil: "domcontentloaded" });
             await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
             await page.waitForTimeout(1500);
-            check(`${at}: the example map put away, and its step not counted, after a reload too`, (await page.locator("[data-home4-map]").count()) === 0 && (await page.locator("[data-home4-trail]").innerText()) !== was, was);
+            check(`${at}: the example map put away, and its step not counted, after a reload too`, (await page.locator("[data-home4-map]").count()) === 0 && ((t: string) => (/You've done \d+ of 11/.test(was) ? t === was : t !== was && !/You've done/.test(t)))(await page.locator("[data-home4-trail]").innerText()), was);
           }
           if (s.startsWith("ended") || (s === "late" && p === "free")) {
             const o = await page.evaluate(() => {

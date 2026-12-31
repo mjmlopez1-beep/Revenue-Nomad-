@@ -679,6 +679,8 @@ interface Profile {
     exploreCo?: string;
     /** Day 1's step 6: the note drafted. */
     draft?: string;
+    /** The new Home (RN_HOME4): the email step done once. */
+    mail?: string;
     /** Day 1's snapshot, once, when it started: the Day 1 done card's "before". */
     start?: import("./day1").Day1Snap & { at: string };
     /** Day 3's pod card: Not now, and when its email went (once). */
@@ -5781,7 +5783,7 @@ function milestoneOf(s: State, memberId: string, nowMs: number): Me["milestone"]
   const due = milestoneDue(s.pipeline?.[memberId]?.entries, s.profiles[memberId]?.milestones, nowMs);
   return due ? { kind: due.kind, company: pubId(due.companyId), at: due.at } : null;
 }
-function startedOf(s: State, memberId: string, email?: string | null): NonNullable<Me["started"]> {
+function startedOf(s: State, memberId: string, email?: string | null, home4 = false): NonNullable<Me["started"]> {
   const note =
     (s.pipeline?.[memberId]?.entries ?? []).some((e) => !!e.dates?.sent) || (s.seatInvites ?? []).some((x) => x.by === memberId) || (s.conversations ?? []).some((c) => c.a === memberId);
   const net = s.network?.[memberId];
@@ -5811,7 +5813,7 @@ function startedOf(s: State, memberId: string, email?: string | null): NonNullab
   const since = s.profiles[memberId]?.setup3;
   const shared = !!since && peek(s.ledger).some((l) => l.memberId === memberId && l.at > since && countsAsAdded(l));
   return {
-    note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}), ...(explored ? { explored } : {}), ...(sent ? { sent } : {}), ...(slack ? { slack } : {}),
+    note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}), ...(explored ? { explored } : {}), ...(sent ? { sent } : {}), ...(marks?.mail && home4 ? { mail: true } : {}), ...(slack ? { slack } : {}),
     ...(shared ? { shared } : {}), ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
   };
 }
@@ -11050,7 +11052,7 @@ async function fullView(
       ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)),
       ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)),
       ...planCounts(s, g, idx, me.id, nowMs),
-      started: startedOf(s, me.id, me.email),
+      started: startedOf(s, me.id, me.email, home4For(seed, s, me)),
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
       ...podsMe(s, me.id),
       steps: stepsFor(s, me.id, nowMs, stepsOn()),
@@ -15996,6 +15998,10 @@ export async function perform(
           j.invite ??= now;
           // Who it was for, when it was for someone the search found (their record id): their row reads Invited.
           const who = typeof a.who === "string" && /^r:[\w-]{1,80}$/.test(a.who) ? a.who.slice(2) : null;
+          if (a.what === "mail") {
+            if (home4For(seed, s, me)) j.mail ??= now;
+            return { message: "" };
+          }
           if (who && !(j.invited ??= []).includes(who)) j.invited = [...j.invited, who].slice(-200);
           return { message: "" };
         }
@@ -16262,7 +16268,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked, contactsUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...podsMe(s, me.id), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email, home4For(seed, s, me)), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...podsMe(s, me.id), ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }, { graph: true, ownGraph: GRAPH_WRITERS.has(String(a?.type)), by: () => doing }).catch((e) => {

@@ -116,13 +116,13 @@ export function cardsHead(ps: readonly Pick<DayPick, "fits">[], more: boolean): 
   const n = ps.length;
   return `${n} ${more ? "more " : ""}${n === 1 ? "company" : "companies"} ${ps.every((p) => p.fits) ? (n === 1 ? "that fits you" : "that fit you") : "to go after"}`;
 }
-export function stepsHead(done: number, of: number): string {
-  const left = of - done;
+/** `of` is the whole path from the first day on: it never changes, and the number left never grows. */
+export function stepsHead(done: number, of: number, left = of - done): string {
   return left <= 3 ? `Only ${left} ${left === 1 ? "step" : "steps"} left.` : done ? `You've done ${done} of ${of} steps.` : "Your path to your first client.";
 }
 
-/** The path without the steps they put away: it counts only what is left. `next` is null once every step is done or put away. */
-export function stepsLeft(j: Pick<Journey, "steps" | "next">, off: readonly string[]): Journey {
+/** The path without the steps they put away. `of` stays the whole path, `left` is what is still open. `next` is null once every step is done or put away. */
+export function stepsLeft(j: Pick<Journey, "steps" | "next">, off: readonly string[]): Journey & { left: number } {
   const steps = j.steps.filter((s) => s.done || !off.includes(askOf(s.key))).map((s, k) => ({ ...s, n: k + 1 }));
   const open = steps.filter((s) => !s.done);
   return { steps, done: steps.length - open.length, of: steps.length, next: open.find((s) => s.key === j.next?.key) ?? open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras: [] };

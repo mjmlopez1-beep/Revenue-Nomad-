@@ -455,6 +455,8 @@ export interface Me {
     emailsFound?: number;
     /** Day 1's step 3 (lib/day1.ts): they opened a company they have a warm way into (journeyMark "explore"). */
     explored?: boolean;
+    /** The new Home (RN_HOME4): the email step was done once (journeyMark "mail"). */
+    mail?: boolean;
     /** Day 1's step 7: a note out to a company in their pipeline (a deal at Sent: Send from Gmail, or I sent it). */
     sent?: boolean;
     /** Step 4 (Connect Slack): companies that fit them post to Slack, or come by email in its place. */
@@ -1876,6 +1878,8 @@ export type Action =
   | { type: "journeyMark"; what: "podNo" }
   /** Day 1's step 6: the note to the decision maker drafted (the sheet opened with it). */
   | { type: "journeyMark"; what: "draft" }
+  /** The new Home (RN_HOME4): the email step was done once. It stays done when their next company has no email on file. */
+  | { type: "journeyMark"; what: "mail" }
   | { type: "journeyMark"; what: "slackEmail" }
   /**
    * Your three moves today (lib/moves.ts): the member did the move at this company (it leaves the

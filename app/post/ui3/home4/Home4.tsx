@@ -605,10 +605,14 @@ function Trail({ day }: { day: HomeDay }) {
   const notNow = useNotNow();
   const j = stepsLeft(c.start.journey, off);
   const guided = !!s && !s.done && !!s.next;
-  // Later puts a stop away: it isn't counted.
-  const stops = guided ? s.stops.filter((x) => x.s !== "later") : [];
-  const [of, done] = guided ? [stops.length, stops.filter((x) => x.s === "done").length] : [j.of, j.done];
-  const left = guided || j.next ? of - done : 0;
+  // The email step counts what is known of one company, and the next may have no email on file: once done, it stays done.
+  const mailed = c.me.started && !c.me.started.mail && c.start.journey.steps.some((x) => x.key === "unlock" && x.done);
+  useEffect(() => {
+    if (mailed) void c.act({ type: "journeyMark", what: "mail" }, { quiet: true, silentError: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mailed]);
+  // One count from the first day on, the guided session's stops in it.
+  const { of, done, left } = j;
   const go = () => (guided ? openStop(s!.next) : setOpen(true));
   const own = inPlay(day.pipeline) >= OWN_DEALS;
   const sheet = open ? (
@@ -622,7 +626,7 @@ function Trail({ day }: { day: HomeDay }) {
   if (left && !own)
     return (
       <>
-        <Way h={stepsHead(done, of)} go={guided ? STOP_GETS[s!.next!] : "See the steps"} onGo={go} stones={climb(of, done)} data={guided ? "session" : `${done}/${of}`} />
+        <Way h={stepsHead(done, of, left)} go={guided ? STOP_GETS[s!.next!] : "See the steps"} onGo={go} stones={climb(of, done)} data={guided ? "session" : `${done}/${of}`} />
         {guided ? null : sheet}
       </>
     );
