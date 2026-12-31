@@ -18,7 +18,7 @@ import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
 import { asPrinted } from "./printed";
 import { forCaller } from "./forCaller";
-import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
+import { casesFor, loadSeed, loadState, memberByToken, pulseCaseFor, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
 import { toStandard } from "../industryMap";
 import { PRICES } from "../billing/rules";
@@ -502,7 +502,7 @@ export async function listEvidence(token: string | null, o: { reveal?: boolean; 
   const me = meOf(seed, s, token);
   const mine = mineIn(s, me.id);
   const tags = { categories: fitTags().categories.map((c) => c.name), tags: allTags() };
-  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseOn() ? { kit: { rn: rnState(s, me.id), ...(pulseWinsOn() && T.closeNow(s, me.id, nowMs) ? { wins: winsViewIn(seed, s, me.id), ...(pulseOn() ? { pulse: pulseViewIn(seed, s, me.id) } : {}) } : {}) } } : {}) };
+  const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id), ...(pulseCaseFor(s, me.id) ? { kit: { rn: rnState(s, me.id), ...(pulseWinsOn() && T.closeNow(s, me.id, nowMs) ? { wins: winsViewIn(seed, s, me.id), ...(pulseOn() ? { pulse: pulseViewIn(seed, s, me.id) } : {}) } : {}) } } : {}) };
   if (!T.closeNow(s, me.id, nowMs)) return { canUse: false, plan: CLOSE_EVIDENCE, upgrade: upgradeUrl(base(o.origin), "evidence"), kept: mine.length, cases: [], ...common, tags: { categories: tags.categories, tags: [] }, ai: { on: false, agreed: common.ai.agreed } };
   const earns = earnsIn(seed, s, me, nowMs);
   const cases = [...mine].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).map((c) => ({ ...caseView(c, !!o.reveal), ...(earns.has(c.id) ? { earns: earns.get(c.id)! } : {}) }));
@@ -765,12 +765,12 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     const me0 = memberByToken(seed0, token, s0);
     if (me0) seats = seatRecordsIn(seed0, s0, me0.id);
   }
-  const settle = (work: EvidenceCase) => {
-    if (o.page && casesOn()) work.page = { ...work.page, ...o.page };
+  const settle = (work: EvidenceCase, two: boolean) => {
+    if (o.page && two) work.page = { ...work.page, ...o.page };
     const seat = o.agent === undefined ? undefined : seatFor(work, seats);
     if (seat) applySeatRecord(work, seat);
-    if (casesOn() && work.quote) work.quote = asReviewed(work, work.quote) ?? { text: work.rn!.review!.text, by: work.rn!.review!.by, title: work.rn!.review!.title, where: "" };
-    if (o.page && casesOn()) compose(work);
+    if (two && work.quote) work.quote = asReviewed(work, work.quote) ?? { text: work.rn!.review!.text, by: work.rn!.review!.by, title: work.rn!.review!.title, where: "" };
+    if (o.page && two) compose(work);
   };
   await readyToName();
   return T.mutate((s, seed) => {
@@ -785,7 +785,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
       c = blank(newId(), now(nowMs));
       const work = structuredClone(c);
       applyPatch(work, patch, now(nowMs));
-      settle(work);
+      settle(work, casesFor(s, me.id));
       markWho(work, o.agent, o.keepCheck);
       mine.push(work);
       nameTyped(seed, s, me.id, null, work, nowMs);
@@ -794,7 +794,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     // Changed on a copy: a refusal leaves the stored case as it was.
     const work = structuredClone(c);
     applyPatch(work, patch, now(nowMs));
-    settle(work);
+    settle(work, casesFor(s, me.id));
     markWho(work, o.agent, o.keepCheck);
     nameTyped(seed, s, me.id, c, work, nowMs);
     if (!work.quote) delete c.quote;
@@ -808,10 +808,11 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     Object.assign(c, work);
     if (c.clientName !== name) dropPub(s, me.id, c.id);
     else if (was && !c.clientNamed) hidePub(s, me.id, c.id);
-    // Hidden here, or another client: the old one's color and logo go, and a two-page link's address that named them ends (lib/cases/store.ts nameClient).
+    // Hidden here, or another client: the old one's color and logo go, and every link sent before stops naming them (lib/cases/store.ts nameClient).
+    // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
     if (casesOn() && was && (!c.clientNamed || c.clientName !== name)) {
       if (c.page) (delete c.page.brand, delete c.page.asked);
-      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id && l.paper) hideOne(s, l, name, true, nowMs);
+      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id) hideOne(s, l, name, true, nowMs);
       hideInDrafts(s.proposals, me.id, c.id, { clientName: name, clientSite: c.clientSite, clientLabel: c.clientLabel });
     }
     return caseView(c, o.agent === undefined);

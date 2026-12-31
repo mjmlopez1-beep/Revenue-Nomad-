@@ -135,6 +135,8 @@ function world(dir: string, without: boolean, plan: Plan) {
       ledger: [],
       // What the listing said about its company.
       values: without ? {} : { "c_lar.employees": { value: "501-1000", by: "scan", at: iso(3), status: "live" }, "c_lar.about": { value: "Quillmark is what Larkfield Energy sells to 40 utilities in Texas.", by: "scan", at: iso(3), status: "live" } },
+      // Joined with the version that says what Merlin does with a case study, so the steps for one are among the tools.
+      grow: { agreed: { m1: { v: "1.12", at: iso(2), how: "join" } } },
       unlocks: {}, verifications: {}, seen: { m9: iso(1) }, billing: { members: plan === "Pro" ? { m1: { trialStartedAt: iso(40), trialEndsAt: iso(19), proUntil: new Date(NOW + 20 * DAY).toISOString(), interval: "month", paidSince: iso(19), subscriptionId: "sub_made_up" } } : { m1: { trialStartedAt: iso(2), trialEndsAt: new Date(NOW + 19 * DAY).toISOString() } } },
       profiles: { m1: { function: "Sales", icp: { industries: ["SaaS", "Health Care"], employees: [], revenue: [], countries: [] } }, m2: { function: "Marketing" } },
       follows: { m1: ["c_ald", "c_bir", "c_lar", "c_nor"] },
@@ -210,7 +212,7 @@ async function child(dir: string, seed: string, out: string) {
   const pace = () => void (++asked % 50 === 0 && (later += 61_000));
   const listed: string[] = [];
   const connect = async (openai: boolean) => {
-    const server = S.makeServer({ member: (await t.memberById("m1"))!, origin: "https://merlin.example", app: openai ? "ChatGPT" : "Claude", openai });
+    const server = S.makeServer({ member: (await t.memberById("m1"))!, origin: "https://merlin.example", app: openai ? "ChatGPT" : "Claude", openai, cases: t.casesFor(await t.loadState(), "m1") });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(b);
     const client = new Client({ name: "qa", version: "1" });
