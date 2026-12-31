@@ -139,9 +139,16 @@ export function openFresh(): void {
     toTop();
   }, 0);
 }
+/**
+ * The shell writes a new tab, filter or search word into the address a moment after the tap. An entry that goes on before
+ * then would leave the old address under it, and Back would read the old list from that address. So the shell writes it first.
+ */
+let writeAddress: () => void = () => {};
+export const addressWriter = (f: () => void) => ((writeAddress = f), () => void (writeAddress === f && (writeAddress = () => {})));
 /** A view inside the page on screen gets an entry of its own. Call it, then set the view. */
 export function openHere(): void {
   try {
+    writeAddress();
     const { tpSheet: _, ...on } = stateOf();
     window.history.pushState(on, "", window.location.href);
   } catch {
