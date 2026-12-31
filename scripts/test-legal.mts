@@ -182,7 +182,7 @@ async function main() {
   {
     // 1.18 (owner, Dec 31, 2026): two parts, word for word: the history of companies among the public sources, the count among the steps. Both again under "Changes to this policy" and on /data. Nothing else.
     const older = [t17, t16, t15, t14, t13, t12, t11, t10, mt, ot];
-    const HISTORY = "Merlin keeps a history of what companies publish about themselves for up to 24 months: open jobs, leadership roles, products, prices, website software and company news. In this history, leaders are listed by title only.";
+    const HISTORY = "Merlin keeps a history of what companies publish about themselves for up to 24 months: open jobs, leadership roles, products, prices, website software and company news. Leaders are listed by title only.";
     const body = (x: string) => x.slice(x.lastIndexOf("Who we are"), x.lastIndexOf("Changes to this policy"));
     const COUNTED = "When you act on a suggestion, Merlin counts what kind it was and whether it led to a reply, a meeting or a client. It never records which company. That count has no name on it, so it stays if you turn recording off or close your account.";
     const at = (x: string) => body(pt).indexOf(x);
