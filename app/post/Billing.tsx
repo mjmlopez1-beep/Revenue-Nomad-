@@ -1413,7 +1413,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
                     Pause for a month
                   </button>
                 )}
-                <button type="button" className="btn btn-ghost" onClick={() => setConfirm(true)}>
+                <button type="button" className={`btn${plan.renewing ? "" : " btn-ghost"}`} onClick={() => setConfirm(true)}>
                   Cancel {paidOf(plan)}
                 </button>
               </div>
