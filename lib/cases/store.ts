@@ -36,6 +36,7 @@ import { blankOf, type Blank } from "./blank";
 import { compose, gapsOf } from "./compose";
 import { hideInDrafts } from "./hide";
 import { sameClient } from "./same";
+import { keepWas } from "../evidence/scrub";
 import { nameTyped, readyToName } from "./named";
 import { dropPub, hidePub } from "../proof/core";
 import { casePagesOn } from "../proof/flag";
@@ -181,7 +182,7 @@ export function rowOf(s: State, memberId: string, c: EvidenceCase, locked: boole
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
     c: {
-      clientNamed: c.clientNamed, clientName: c.clientName, clientSite: c.clientSite, clientLabel: c.clientLabel, title: c.title, role: c.role, fn: c.fn, start: c.start, end: c.end,
+      clientNamed: c.clientNamed, clientName: c.clientName, clientSite: c.clientSite, ...(c.clientWas ? { clientWas: c.clientWas.map((x) => ({ ...x })) } : {}), clientLabel: c.clientLabel, title: c.title, role: c.role, fn: c.fn, start: c.start, end: c.end,
       industry: c.industry, revenue: c.revenue, size: c.size, answers: { ...c.answers }, outcomes: c.outcomes.map((o) => ({ ...o })), took: c.took, ...(c.quote ? { quote: { ...c.quote } } : {}), page: structuredClone(page),
     },
     gaps: oneLine ? [] : gapsOf(c),
@@ -357,7 +358,11 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
     gate(s, me.id, id, nowMs, o.origin);
     if (id) {
       const was = mineOf(s, me.id).find((x) => x.id === id);
-      const c = change(s, me.id, id, (x) => put(seed, s, me, x, p, nowMs));
+      const c = change(s, me.id, id, (x) => {
+        const old = { ...x };
+        put(seed, s, me, x, p, nowMs);
+        keepWas(old, x);
+      });
       if (was) clientChanged(s, me.id, was, c, nowMs);
       if (was && was.clientName !== c.clientName) dropPub(s, me.id, id);
       nameTyped(seed, s, me.id, was, c, nowMs);

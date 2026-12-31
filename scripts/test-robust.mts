@@ -857,7 +857,9 @@ console.log("\nThe API's routes");
     // Case share (lib/caseShare): api/c, the public case page's reading beacon, a valid live share token is the only key, a random reader cookie, never the IP;
     // api/case-share, the member's cookie for their own links only.
     // api/c/photo/[token] (RN_PULSE_CASE): the sender's own headshot, only while that page's link is on; the same 404 for everything else.
-    "api/c", "api/c/photo/[token]", "api/case-share",
+    // api/c/talk (RN_CASES, RN_CASE_TALK): the Talk form on a private link, signed out on purpose. The live link and its page's own stamp are the only key; 404 while off.
+    // Limits (lib/proof/types.ts PROOF_LIMITS): 8,000 bytes a message, 6 an hour from one address, a fourth waits with the others, and the public pages' own caps on a member's list.
+    "api/c", "api/c/photo/[token]", "api/c/talk", "api/case-share",
     // The two-page case studies (lib/cases, RN_CASES): the member's cookie for their own only; 404 while off.
     "api/cases", "api/cases/pdf",
     // Check a copy (/check, lib/seal.ts): public on purpose; the PDF is hashed in memory and kept nowhere, and the answer names only who signed and when.

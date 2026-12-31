@@ -33,6 +33,16 @@ export function clientSpellings(name?: string, site?: string): string[] {
   for (const w of n.replace(/^the\s+/i, "").replace(LEGAL, "").split(/[\s,&/+-]+/)) if (w.length >= 4 && /^[A-Z0-9]/.test(w) && !GENERIC.has(w.toLowerCase())) out.add(w);
   return [...out].filter((x) => x.length >= 3).sort((a, b) => b.length - a.length);
 }
+type Client = { clientName?: string; clientSite?: string; clientWas?: { name?: string; site?: string }[] };
+/** Every spelling a case's client must not show by while it is hidden: as it is called now, and every name and website it had before. */
+export const spellingsOf = (c: Client): string[] => [...new Set([{ name: c.clientName, site: c.clientSite }, ...(c.clientWas ?? [])].flatMap((x) => clientSpellings(x.name, x.site)))].sort((a, b) => b.length - a.length);
+/** After any change to a case's client: the name and website it had are kept with it, so hiding it later finds them in the member's own words. */
+export function keepWas(was: Client, c: Client): void {
+  const key = (x: { name?: string; site?: string }) => JSON.stringify([x.name ?? "", x.site ?? ""]);
+  const old = { ...(was.clientName ? { name: was.clientName } : {}), ...(was.clientSite ? { site: was.clientSite } : {}) };
+  if ((!old.name && !old.site) || (was.clientName === c.clientName && was.clientSite === c.clientSite)) return;
+  if (!(c.clientWas ?? []).some((x) => key(x) === key(old))) c.clientWas = [...(c.clientWas ?? []), old];
+}
 /** A text with every spelling of the client replaced by "the client". `as`: "a client", on a page about somebody else. */
 export function scrubClient(text: string, spellings: string[], as: "the client" | "a client" = "the client"): string {
   let t = String(text ?? "");

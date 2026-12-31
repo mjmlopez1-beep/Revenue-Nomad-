@@ -3,17 +3,17 @@
  * member's draft (lib/cases/store.ts, lib/evidence/store.ts) and in a proposal already sent, each time it opens
  * (lib/evidence/printed.ts docAsPrinted; the document as it was sent, and its hash, stay). Pure.
  */
-import { clientSpellings, everyText, scrubClient } from "../evidence/scrub";
+import { everyText, scrubClient, spellingsOf } from "../evidence/scrub";
 import type { EvidenceCase } from "../evidence/types";
 import type { P3Proof } from "../proposals/p3/types";
 import { paletteColors } from "./color";
 import { shortLabel, type PaperBlockData } from "./paper";
 
-type Hidden = Pick<EvidenceCase, "clientName" | "clientSite" | "clientLabel">;
+type Hidden = Pick<EvidenceCase, "clientName" | "clientSite" | "clientLabel" | "clientWas">;
 export type ProofIn = Pick<P3Proof, "title" | "client" | "story" | "outs" | "paper">;
 
 /** These words without the client, for a client who is hidden now. */
-export const wordsHidden = (c: Hidden) => ((sp) => (x: string) => scrubClient(x, sp))(clientSpellings(c.clientName, c.clientSite));
+export const wordsHidden = (c: Hidden) => ((sp) => (x: string) => scrubClient(x, sp))(spellingsOf(c));
 const same = (a: string, b: string | undefined) => !!b?.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
 /** Whether this Proof line is about that client by name. */
 export const proofNames = (p: ProofIn, c: Hidden) => same(p.client, c.clientName) || same(p.paper?.client ?? "", c.clientName);

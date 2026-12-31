@@ -29,7 +29,7 @@ import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "../proposals/aiUs
 import type { Cell } from "../tableTypes";
 import { isPlain } from "../mcp/apps";
 import { unclearedOn } from "../scan/clearedOnFile";
-import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, clientSpellings, cleanAnswer, draftTitle, numbersOk, parseOutcomes, scrubClient, whoOf, writeWithAi } from "./draft";
+import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, cleanAnswer, draftTitle, numbersOk, parseOutcomes, scrubClient, whoOf, writeWithAi } from "./draft";
 import { FOUNDER_REASON, FOUNDER_WHY, caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { needEnv } from "../need";
 import { closestCase, type ClosestProof, type ProofCase } from "./closest";
@@ -43,6 +43,7 @@ import { casesOn } from "../cases/flag";
 import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
+import { keepWas, spellingsOf } from "./scrub";
 import { clientChanged } from "../caseShare/store";
 import { dropPub, hidePub } from "../proof/core";
 import { rnLinkOn } from "../rnlink/client";
@@ -53,6 +54,7 @@ import {
   HAS_BLANKS,
   IN_REVIEW,
   agentWord,
+  askedIn,
   blanksIn,
   caseWords,
   type CaseQuote,
@@ -174,7 +176,6 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
 
 /* ---------- what leaves the server ---------- */
 
-const spellingsOf = (c: EvidenceCase) => clientSpellings(c.clientName, c.clientSite);
 /** A case's words as they may go out: as they are when the client is named, else scrubbed of its name and website. */
 export const safeText = (c: EvidenceCase, t: string) => (c.clientNamed ? t : scrubClient(t, spellingsOf(c)));
 
@@ -215,6 +216,8 @@ export function asReviewed<Q extends { text: string; by: string; title: string }
 export const bigOf = (c: Pick<EvidenceCase, "rn" | "answers">) => (c.rn?.big ?? []).filter((b) => c.answers.numbers.includes(b.from));
 /** Usable in proposals, matching and the card: ready, and checked by the member when their agent saved it. */
 export const usable = (c: EvidenceCase) => caseReady(c) && !c.review;
+/** The same for a page already sent: a blank left in it since asks something of the member, and closes nothing for the reader. */
+export const staysSent = (c: EvidenceCase) => c.status === "ready" && caseHasContent(c) && !c.review;
 
 function rnView(c: EvidenceCase): NonNullable<CaseView["rn"]> {
   const r = reviewOf(c);
@@ -283,7 +286,7 @@ export function proofItem(seed: Seed, s: State, c0: EvidenceCase, match?: CaseMa
     client: whoOf(c),
     named: c.clientNamed && !!c.clientName,
     // A blank someone never filled is not read out to a client: the case is joined from its own answers instead.
-    text: safeText(c, blanksIn(c.text).length ? caseText(c) : c.text),
+    text: safeText(c, askedIn(c.text).length ? caseText(c) : c.text),
     outcomes: c.outcomes.map((o) => ({ ...o, k: safeText(c, o.k) })),
     workType: [...c.workType],
     ...(quoteOut(c) ? { quote: quoteOut(c) } : {}),
@@ -802,12 +805,13 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (!work.checks) delete c.checks;
     if (!work.wins) delete c.wins;
     if (!work.page) delete c.page;
+    keepWas(c, work);
     const was = { ...c };
     Object.assign(c, work);
     if (c.clientName !== was.clientName) dropPub(s, me.id, c.id);
     else if (was.clientNamed && !c.clientNamed) hidePub(s, me.id, c.id);
     // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
-    if (casesOn()) clientChanged(s, me.id, was, c, nowMs);
+    if (casesOn()) clientChanged(s, me.id, was, c, nowMs, true);
     return caseView(c, o.agent === undefined);
   });
 }

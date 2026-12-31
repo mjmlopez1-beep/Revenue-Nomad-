@@ -18,7 +18,7 @@ import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
 import { caseDates, winParts, type WinParts } from "../wins/caseOf";
 import { printer, type Printer } from "../evidence/printed";
-import { bigOf, caseIn, quoteOut, reviewOf, safeText, usable } from "../evidence/store";
+import { bigOf, caseIn, quoteOut, reviewOf, safeText, staysSent, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
 import { withUnit, type EvidenceCase } from "../evidence/types";
@@ -155,15 +155,21 @@ export function hideOne(s: State, l: ShareLink, client: string | undefined, wasN
 }
 
 /**
+ * `nameAlone`: only a name was given, and the website and record on the case are still the first client's, so they say nothing.
  * A named client was hidden, or has another name (lib/evidence/store.ts saveCase too). The same company spelled right: what was sent keeps working,
  * and a proposal in progress takes the spelling. Hidden, or another company: an address that named the old one ends, a proposal in progress loses
  * their name, and the color and logo go. A link from before the two-page look is hidden only when the client is: that one stays hidden.
  */
-export function clientChanged(s: State, memberId: string, was: EvidenceCase, c: EvidenceCase, nowMs: number): void {
+export function clientChanged(s: State, memberId: string, was: EvidenceCase, c: EvidenceCase, nowMs: number, nameAlone = false): void {
   if (!was.clientNamed || !was.clientName || (c.clientNamed && was.clientName === c.clientName)) return;
-  if (c.clientNamed && sameClient(was, c)) return renameInDrafts(s.proposals, memberId, c.id, was.clientName, c.clientName!);
+  if (c.clientNamed && sameClient(was, nameAlone ? { clientName: c.clientName } : c)) return renameInDrafts(s.proposals, memberId, c.id, was.clientName, c.clientName!);
   if (c.page) (delete c.page.brand, delete c.page.asked);
-  for (const l of s.caseShare?.[memberId] ?? []) if (l.caseId === c.id && (l.paper || !c.clientNamed)) hideOne(s, l, was.clientName, true, nowMs);
+  for (const l of s.caseShare?.[memberId] ?? []) {
+    if (l.caseId !== c.id) continue;
+    if (l.paper || !c.clientNamed) hideOne(s, l, was.clientName, true, nowMs);
+    // It stays as it was, but its address said the first client's name.
+    else if (l.short && !l.hideClient) (l.short = freeShort(s)), (l.movedAt = iso(nowMs));
+  }
   hideInDrafts(s.proposals, memberId, c.id, was);
 }
 
@@ -287,7 +293,7 @@ export function movesIn(s: State, memberId: string, nowMs = Date.now()): ShareMo
     const replied = (id: string | undefined) => !!id && !!s.pipeline?.[memberId]?.entries.some((e) => e.id === id && e.stage === "replied");
     if (asked && s.proof?.by[memberId]?.leads?.some((x) => x.linkId === l.id && ((lookHomeOn() && !x.done) || replied(x.entry)))) continue;
     const c = caseIn(s, memberId, l.caseId);
-    if (!c || !usable(c)) continue;
+    if (!c || !staysSent(c)) continue;
     out.push({ linkId: l.id, caseId: l.caseId, name: l.to.name, company: l.to.company ?? null, email: l.to.email ?? null, opens: v.opens, secs: v.secs, lastAt: v.lastAt, newReaders: v.newReaders, caseTitle: titleOut(c, l.hideClient), ...(asked ? { asked: true as const } : {}) });
   }
   return out.sort((a, b) => b.lastAt.localeCompare(a.lastAt)).slice(0, MOVES_SHOWN);
@@ -355,13 +361,13 @@ function byToken(s: State, token: string): Found | null {
   return null;
 }
 export const ownerOf = (seed: Seed, s: State, id: string): Member | null => seed.members.find((m) => m.id === id) ?? s.members.find((m) => m.id === id) ?? null;
-/** The link is live: on, the owner's account open and on Pro, the case still in their bank and ready. */
+/** The link is live: on, the owner's account open and on Pro, the case still in their bank and ready. A blank left in it since never closes it. */
 function liveCase(seed: Seed, s: State, f: Found | null, nowMs: number): EvidenceCase | null {
   if (!f || !f.link.on) return null;
   if (s.closures?.[f.memberId] || !ownerOf(seed, s, f.memberId)) return null;
   if (!shareOpen(s, f.memberId, nowMs)) return null;
   const c = caseIn(s, f.memberId, f.link.caseId);
-  return c && usable(c) ? c : null;
+  return c && staysSent(c) ? c : null;
 }
 
 export async function casePage(token: unknown, nowMs = Date.now()): Promise<CasePage> {

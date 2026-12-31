@@ -18,7 +18,7 @@ import { ownerOf } from "../caseShare/store";
 import { bookingOf, freeCase, FREE_ONE, meOn, mineOf, planOf } from "../cases/store";
 import { paperOf, wordsFor, type PaperDoc, type PaperIn } from "../cases/paper";
 import { asPrinted, printer } from "../evidence/printed";
-import { clientSpellings, scrubClient } from "../evidence/scrub";
+import { scrubClient, spellingsOf } from "../evidence/scrub";
 import { caseParts, usable } from "../evidence/store";
 import { EvidenceProblem, NOT_YOURS, type EvidenceCase } from "../evidence/types";
 import { publicBase } from "../links";
@@ -125,7 +125,7 @@ function hiddenHere(s: State, m: Member, about?: EvidenceCase): string[] {
   const off = [...mineOf(s, m.id).filter((c) => !c.clientNamed), ...pages.filter((p) => !namedOn(s, m.id, p.snap, p.hide)).map((p) => p.snap)].filter((c) => c.clientName && !same(c.clientName, about?.clientName) && !shown.some((x) => same(x, c.clientName)));
   if (!off.length) return [];
   const kept = [...shown, about?.clientName ?? "", meOn(s, m).name, b?.company?.name ?? "", b?.company?.site ?? ""].map((x) => x.toLowerCase());
-  return [...new Set(off.flatMap((c) => clientSpellings(c.clientName, c.clientSite)))].filter((x) => !kept.some((k) => k.includes(x.toLowerCase()))).sort((a, z) => z.length - a.length);
+  return [...new Set(off.flatMap(spellingsOf))].filter((x) => !kept.some((k) => k.includes(x.toLowerCase()))).sort((a, z) => z.length - a.length);
 }
 const withoutHidden = (s: State, m: Member, about?: EvidenceCase) => ((sp) => (x: string) => (sp.length ? scrubClient(x, sp, "a client") : x))(hiddenHere(s, m, about));
 
@@ -378,7 +378,7 @@ export async function publish(token: string | null, idRaw: unknown, hide: unknow
     const had = b.pages.find((x) => x.caseId === c.id);
     if (had?.held) throw new EvidenceProblem(HELD, 403);
     const snap = structuredClone(c);
-    const name = () => caseSlug({ client: named ? c.clientName! : null, measure: measureOf(c), hide: { name: c.clientName, site: c.clientSite }, others: hiddenHere(s, me, c) }, freeIn(b, had));
+    const name = () => caseSlug({ client: named ? c.clientName! : null, measure: measureOf(c), hide: { name: c.clientName, site: c.clientSite }, others: [...hiddenHere(s, me, c), ...(named ? [] : spellingsOf(c))] }, freeIn(b, had));
     if (had) {
       if (had.named && !named) {
         b.spent.push(spent(had.slug));

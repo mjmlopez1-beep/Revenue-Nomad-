@@ -6,7 +6,7 @@
  * A quarter, a month, a year or a week is never a before or an after. Nothing is worked out or added. Pure, no imports with an
  * outside package: safe in the browser.
  */
-import { blanksIn, withUnit } from "../evidence/types";
+import { askedIn, withUnit } from "../evidence/types";
 import { changeOf, joinAnd, upperStart } from "./words";
 
 const tidy = (x: unknown) => String(x ?? "").replace(/\s+/g, " ").trim().replace(/[.;,]+$/, "").trim();
@@ -128,10 +128,15 @@ export function resultOf(o: { k: string; before: string; after: string; unit?: s
       const v = amountIn(k);
       return v ? (v.last ? { k: v.k, before: "", after: "", change: v.v, when } : { k: v.k, before: "", after: v.v, when }) : null;
     }
-    // One side is a number and the other a date.
-    if (b.only) return a.v ? { k: label(k), before: "", after: a.v, when: [`from ${b.when}`, a.when].filter(Boolean).join(", ") } : null;
-    if (!b.v) return null;
-    [b, a] = [{ v: "", when: "", only: false }, { ...b, when: [b.when, `to ${a.when}`].filter(Boolean).join(" ") }];
+    // One side is a number and the other a date: "Revenue up", 2024, 45% is up 45%. Without a word for which way, the number is
+    // only a number, and nothing says what it came to (oneDated).
+    const v = b.only ? a.v : b.v;
+    if (!v) return null;
+    const x = changeOf(`${k} ${v}`);
+    const [d, own] = b.only ? [`since ${b.when}`, a.when] : [`by ${a.when}`, b.when];
+    if (x) return { ...x, before: "", after: "", when: own || d };
+    if (b.only) return { k: label(k), before: "", after: v, when: [`from ${b.when}`, a.when].filter(Boolean).join(", ") };
+    return { k: label(k), before: "", after: v, when: [b.when, `to ${a.when}`].filter(Boolean).join(" ") };
   }
   if (!a.v && !b.v) return null;
   const only = !a.v;
@@ -148,16 +153,24 @@ export function resultsIn(numbers: string): Result[] {
   }
   return out;
 }
+/** A number saved beside one date, with no word for what it did: it leads no page, and no sentence says what it came to. */
+export const oneDated = (n: Pick<Result, "before" | "change" | "when">): boolean => !n.before && !n.change && !!n.when && /^from\s|(?:^|\s)to\s/i.test(n.when) && !isSpan(n.when) && !SPANNED.test(n.when);
 /** "2022 closed won went from $8.28M in late June to $11.93M by Nov 28, 2022": every word of a result, in order. */
 export function resultSentence(n: Result): string {
   const end = (v: string, w?: string) => [v, w].filter(Boolean).join(" ");
   if (n.change) return `${n.k} ${end(n.change, n.when && (REST.test(n.when) && !isSpan(n.when) ? n.when : `from ${n.when}`))}`;
   if (n.before) return `${n.k} went from ${end(n.before, n.was)} to ${end(n.after, n.when)}`;
+  if (oneDated(n)) return `${n.k}: ${n.after}, ${n.when}`;
   return `${n.k} came to ${end(n.after, n.when && isSpan(n.when) ? `from ${n.when}` : n.when)}`;
 }
+const SPANNED = new RegExp(`^${SPAN}$`, "i");
 const isSpan = (x: string) => new RegExp(`^${ONE}\\s+to\\s+${ONE}$`, "i").test(x);
 /** The same, for a result only one reader words: "Win rate went from 22% to 31%." Never "went from Q1 to Q3". */
 export function wentWords(o: { k: string; before: string; after: string; unit?: string }): string {
+  if (isWhen(o.before) !== isWhen(o.after)) {
+    const r = resultOf(o);
+    if (r) return resultSentence(r);
+  }
   const [b, a] = [withUnit(o.before, o.unit), withUnit(o.after, o.unit)];
   return isWhen(o.before) ? `${o.k} from ${b} to ${a}` : `${o.k} went from ${b} to ${a}`;
 }
@@ -235,7 +248,7 @@ export function doneLine(did: string): string {
   }
   const bare = (x: string) => upperStart(tidy(x).replace(/^(?:i|we)(?:'ve|’ve| have)?\s+/i, ""));
   for (const x of sentences(String(did ?? "").replace(/\s+/g, " ")).map(bare).slice(0, 3)) {
-    if (blanksIn(x).length || x.split(" ").length < 2) continue;
+    if (askedIn(x).length || x.split(" ").length < 2) continue;
     if (x.length <= HEAD_MAX) return x;
     // The part before its own comma, semicolon or colon says a whole thing too.
     const cut = x.split(/[;:,]\s/)[0];

@@ -11,6 +11,10 @@
  *  6. The member's own visit is noted and not counted; a private window is a reader.
  *  7. The form behind Talk to them: kept as a lead, tied to its link and their deal, told once.
  *  8. The admin-only count of what ran before its day.
+ *  9. Words in square brackets are the member's unless Merlin asked for them, and a blank never closes a link already sent.
+ * 10. A hidden client: every name the case ever had is out of its words, on every page and link. Shown, nothing is rewritten.
+ * 11. Two names are one client only by the same website or the same company record.
+ * 12. A number beside one date is never called what it came to.
  * Nothing saved is rewritten by reading it. Every name here is made up.
  */
 import fs from "node:fs";
@@ -146,6 +150,93 @@ async function inProcess() {
   delete process.env.RN_CASE_TALK;
   check("the switch off: no form, and nothing is taken", !(await CS.casePage(token)).form && (await send({ note: "again" })).is === "gone");
   process.env.RN_CASE_TALK = "1";
+
+  say("\n9. Square brackets in a quote");
+  const quoted = "They [the sales team] doubled the number of deals we close.";
+  const sent = await CS.createLink(V, { caseId: id("quiet"), name: "Renee Oduya" }, {}, NOW);
+  const opens = async (url: string) => CS.casePage(url.split("/c/")[1], NOW);
+  check("a link sent, and open", (await opens(sent.url)).status === "ok");
+  const put = async (words: string) => T.tableInternals.mutate((s) => void (s.evidence![VERA].find((c) => c.id === id("quiet"))!.quote = { text: words, by: "Marcus Bell", title: "CEO", where: "Austin, TX" }));
+  await put(quoted);
+  check("words the member put in brackets are no blank: ready, and the link stays open", (await row("quiet")).at === "ready" && !(await row("quiet")).blank && (await opens(sent.url)).status === "ok", await row("quiet"));
+  check("  and a new link can be made", !(await refused(CS.createLink(V, { caseId: id("quiet"), name: "Marcus Bell" }, {}, NOW))));
+  await put("The team [add how many deals] deals ahead.");
+  check("Merlin's own blank: no new link", (await row("quiet")).blank?.text === "[add how many deals]" && !!(await refused(CS.createLink(V, { caseId: id("quiet"), name: "Priya Shah" }, {}, NOW))));
+  check("  and the link already sent stays open, and still counts its reader", (await opens(sent.url)).status === "ok" && (await CS.recordBeacon({ token: sent.url.split("/c/")[1], events: [{ t: "open" }], cookie: null, memberToken: null, ua: WEB }, NOW)).status === 200);
+  check("  and Home still says it was opened", CS.movesIn(await T.loadState(), VERA, NOW + 1000).some((m) => m.linkId === sent.id));
+  await put(quoted);
+  const E9 = await import("../lib/evidence/store");
+  await T.tableInternals.mutate((s) => void Object.assign(s.evidence![VERA].find((c) => c.id === id("quiet"))!, { text: `The founder said: ${quoted} The rest is in my own words here.`, textBy: "member" }));
+  const [seed9, s9] = [await T.loadSeed(), await T.loadState()];
+  check("  a proposal keeps the member's own words, brackets and all", text(E9.proofItem(seed9, s9, s9.evidence![VERA].find((c) => c.id === id("quiet"))!).text).includes("[the sales team]"));
+
+  say("\n10. A hidden client, by every name it had");
+  const E = await import("../lib/evidence/store");
+  const told = "Birchwel had no forecast. Every deal waited for the founder of Birchwel.";
+  const made = async (via: "new" | "old") => {
+    const c = await S.saveStudy(V, { client: { name: "Birchwel", site: "birchwell.example" }, role: "Fractional VP Sales", fn: "Sales", start: "2025-01", end: "2025-09", sit: told, built: "Wrote the sales process for Birchwel. Hired two reps and coached them.", nums: [{ k: "Birchwel win rate", before: "18%", after: "31%", src: { kind: "crm" } }], quote: { text: "Birchwel would not have made it without this work.", by: "Dana Reyes", title: "COO" }, still: ["The Birchwel forecast"] } as never, {}, NOW);
+    await T.tableInternals.mutate((s) => void (s.evidence![VERA].find((x) => x.id === c.id)!.page!.asked = true));
+    await S.readyStudy(V, c.id, {}, NOW);
+    const l = await CS.createLink(V, { caseId: c.id, name: "Marcus Bell" }, {}, NOW);
+    if (via === "new") await S.saveStudy(V, { id: c.id, client: { name: "Birchwell", site: "birchwell.example" } } as never, {}, NOW);
+    else await E.saveCase(V, { id: c.id, clientName: "Birchwell" }, {}, NOW);
+    return { id: c.id, l };
+  };
+  for (const via of ["new", "old"] as const) {
+    const { id: cid, l } = await made(via);
+    const now = async () => (await CS.listLinks(V, cid, {}, NOW)).links.find((x) => x.id === l.id)!;
+    const token32 = (await T.loadState()).caseShare![VERA].find((x) => x.id === l.id)!.token;
+    const shown = await opens((await now()).url);
+    check(`corrected ${via === "new" ? "here" : "in the older form"}: while the client shows, the member's own words stay as written`, shown.status === "ok" && shown.paper?.client === "Birchwell" && text(shown.paper).includes("Birchwel had no forecast"), shown.paper);
+    if (via === "new") await S.nameClient(V, cid, false, {}, NOW);
+    else await E.saveCase(V, { id: cid, clientNamed: false }, {}, NOW);
+    for (const [where, url] of [["its address now", (await now()).url], ["its first address", `/c/${token32}`]] as const) {
+      const p = await opens(url);
+      check(`  hidden, ${where}: no name it ever had, in any of its words`, p.status === "ok" && !/birchwel/i.test(text(p)) && !/birchwel/i.test(url), p.paper);
+    }
+    const [sd, st] = [await T.loadSeed(), await T.loadState()];
+    const at = st.evidence![VERA].find((c) => c.id === cid)!;
+    check("  nor in a proposal, the connector or the outreach list", !/birchwel/i.test(text([E.proofItem(sd, st, at), E.safeText(at, told), S.blockFor(sd, st, VERA, cid)])), E.proofItem(sd, st, at));
+    check("  what the member wrote is kept as it is", at.answers.problem === told);
+    const { docAsPrinted } = await import("../lib/evidence/printed");
+    const gone = docAsPrinted(sd, st, VERA, { blocks: [{ kind: "proof", title: "Proof", text: "Birchwel: win rate went from 18% to 31%.\nBirchwel had no forecast." }, { kind: "", title: "Why me", text: "I did this at Birchwel." }] } as never, { name: "Larkfield Energy" });
+    check("  a proposal sent under the first spelling loses it too", !/birchwel/i.test(text(gone)), gone);
+  }
+
+  say("\n11. One client, or two");
+  const { sameClient } = await import("../lib/cases/same");
+  const two = (a: object, b: object) => sameClient(a as never, b as never);
+  check("close names alone are two companies", !two({ clientName: "Notion" }, { clientName: "Motion" }) && !two({ clientName: "Acme Health" }, { clientName: "Acme Wealth" }) && !two({ clientName: "Birchwel" }, { clientName: "Birchwell" }));
+  check("  the same website or the same record makes them one", two({ clientName: "Birchwel", clientSite: "birchwell.example" }, { clientName: "Birchwell", clientSite: "www.birchwell.example" }) && two({ clientName: "Birchwel", companyId: "c_1" }, { clientName: "Birchwell", companyId: "c_1" }));
+  check("  another website or record keeps them two", !two({ clientName: "Acme", clientSite: "acme.example" }, { clientName: "Acme", clientSite: "acme-health.example" }) && !two({ clientName: "Acme", companyId: "c_1" }, { clientName: "Acme", companyId: "c_2" }));
+  check("  a page on a site anyone can have one on is no website of theirs", !two({ clientName: "Acme Health", clientSite: "linkedin.com" }, { clientName: "Acme Wealth", clientSite: "linkedin.com" }));
+  const other = async (site: string | undefined, go: (cid: string) => Promise<unknown>) => {
+    const c = await S.saveStudy(V, { client: { name: "Acme Health", ...(site ? { site } : {}) }, role: "Fractional VP Sales", fn: "Sales", start: "2025-01", end: "2025-09", sit: "The founder closed every deal.", built: "Wrote the sales process and hired two reps.", now: "The team closes without the founder" } as never, {}, NOW);
+    await T.tableInternals.mutate((s) => void (s.evidence![VERA].find((x) => x.id === c.id)!.page!.asked = true));
+    await S.readyStudy(V, c.id, {}, NOW);
+    const l = await CS.createLink(V, { caseId: c.id, name: "Marcus Bell" }, {}, NOW);
+    await go(c.id);
+    return { was: await opens(l.url), url: l.url };
+  };
+  const typed = await other(undefined, (cid) => S.saveStudy(V, { id: cid, client: { name: "Acme Wealth" } } as never, {}, NOW));
+  const older = await other("acmehealth.example", (cid) => E.saveCase(V, { id: cid, clientName: "Acme Wealth" }, {}, NOW));
+  const { clientChanged } = CS;
+  const legacy = { caseShare: { m: [{ caseId: "c", short: "abcdefghjkmn", token: "t", to: { name: "Marcus Bell" }, hideClient: false }] }, proposals: [] };
+  clientChanged(legacy as never, "m", { id: "c", clientNamed: true, clientName: "Notion" } as never, { id: "c", clientNamed: true, clientName: "Motion" } as never, NOW);
+  check("  a link from before the two pages: a new address, and it still names its client", legacy.caseShare.m[0].short !== "abcdefghjkmn" && !legacy.caseShare.m[0].hideClient, legacy.caseShare.m[0]);
+  check("an address that says Acme Health never opens Acme Wealth's case study", typed.was.status === "off" && older.was.status === "off", [typed, older]);
+
+  say("\n12. A number beside one date");
+  const one1 = (k: string, before: string, after: string) => F({ ...OLD_CASES[5], title: "", outcomes: [{ k, before, after }], answers: { ...OLD_CASES[5].answers, numbers: "" } } as never, { me, named: true } as never);
+  const up = one1("Revenue up", "2024", "45%");
+  check("Revenue up, 2024, 45% is up 45%", up.nums[0]?.change === "up 45%" && /revenue up 45%/i.test(up.head) && !/came to|from 2024 to|to 45%/.test(text(up)), [up.head, up.nums]);
+  const back = one1("Revenue up", "45%", "2024");
+  check("  the same the other way round", back.nums[0]?.change === "up 45%" && !/came to/.test(text(back)), [back.head, back.nums]);
+  const bare = one1("Revenue", "2024", "45%");
+  check("  with no word for which way: no headline is made of it", !/came to|45%/.test(bare.head) && !/came to/.test(text(bare)), [bare.head, bare.nums]);
+  const { resultSentence, resultOf, wentWords } = await import("../lib/cases/read");
+  const lines = [["Revenue up", "2024", "45%"], ["Revenue", "2024", "45%"], ["Revenue up", "45%", "2024"]].flatMap(([k, before, after]) => [resultSentence(resultOf({ k, before, after })!), wentWords({ k, before, after }), D.outcomeSentence({ k, before, after } as never)]);
+  check("  nor said so in any sentence", lines.every((x) => !/came to|went from|from 2024 to|to 45%|from from|45% to 2024/.test(x)), lines);
 
   say("\n8. The admin's count");
   const { earlyCases } = await import("../lib/cases/early");

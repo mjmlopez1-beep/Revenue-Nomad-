@@ -2,6 +2,7 @@
  * Changes to State.proof that other parts of Merlin make: a client hidden, a case study taken away, an account closed. Kept apart
  * from ./store.ts so lib/table.ts and lib/cases can use it without loading a page's drawing code. Call these inside mutate.
  */
+import { spellingsOf } from "../evidence/scrub";
 import { caseSlug, spent } from "./address";
 import type { CasePub, ProofBook, ProofState } from "./types";
 
@@ -25,7 +26,7 @@ export function hidePub(s: S, memberId: string, caseId: string): void {
   if (!b || !p?.named) return;
   giveUp(b, p.slug);
   p.named = false;
-  p.slug = caseSlug({ client: null, measure: measureOf(p.snap), hide: { name: p.snap.clientName, site: p.snap.clientSite } }, freeIn(b, p));
+  p.slug = caseSlug({ client: null, measure: measureOf(p.snap), hide: { name: p.snap.clientName, site: p.snap.clientSite }, others: spellingsOf(p.snap) }, freeIn(b, p));
 }
 /** The case study is gone, or is about another client now: its page is gone and its address is never used again. */
 export function dropPub(s: S, memberId: string, caseId: string): void {

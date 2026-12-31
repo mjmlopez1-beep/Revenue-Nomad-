@@ -1,9 +1,10 @@
 /**
  * A blank left to fill on a case study ("[add your own part]"), and the part of the page it sits in, so the member is taken
  * straight to it. While there is one the case is not ready: no link, PDF, proposal, draft or public page has it (../evidence/quality.ts
- * caseReady). Only what a page prints is asked, so a case is never held up by a line nobody sees. Pure.
+ * caseReady). A link already sent stays open (../caseShare/store.ts liveCase). Only what a page prints is asked, so a case is never held up by a
+ * line nobody sees, and only a blank Merlin asks for: a quote may have the member's own words in brackets. Pure.
  */
-import { blanksIn } from "../evidence/types";
+import { askedIn } from "../evidence/types";
 import type { CaseStudy } from "./types";
 
 export type BlankPart = "client" | "does" | "role" | "head" | "sit" | "built" | "now" | "quote" | "chart" | "owned" | "steps" | "quote2" | "still" | "result" | `num${number}`;
@@ -46,7 +47,7 @@ export function blankOf(c: HasWords): Blank | null {
     ["client", [c.clientLabel]],
   ];
   for (const [part, words] of parts) {
-    const [text] = blanksIn(...words);
+    const [text] = askedIn(...words);
     if (text) return { part, text };
   }
   return null;

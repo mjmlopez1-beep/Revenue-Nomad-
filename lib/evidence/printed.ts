@@ -17,7 +17,6 @@ import type { FrozenDoc } from "../proposals/types";
 import type { EvidenceCase } from "./types";
 import { casesOn } from "../cases/flag";
 import { proofHidden, wordsHidden } from "../cases/hide";
-import { sameClient } from "../cases/same";
 import type { PaperBlockData } from "../cases/paper";
 import type { CaseStudy } from "../cases/types";
 
@@ -130,9 +129,8 @@ function clientsOff(s: State, memberId: string, doc: FrozenDoc, to: Client): Fro
   const all = s.evidence?.[memberId] ?? [];
   // Another case study of theirs still names the same client: that yes stands.
   const hidden = all.filter((c) => !c.clientNamed && c.clientName && !is(c.clientName, to.name) && !(to.companyId && c.companyId === to.companyId) && !all.some((x) => x.clientNamed && is(x.clientName, c.clientName)));
-  // As it was spelled when the proposal went, too (../cases/same.ts).
-  const spelled = named(doc).filter((x) => !is(x.name, to.name));
-  const off = hidden.flatMap((c) => [c, ...spelled.filter((x) => !is(x.name, c.clientName) && sameClient({ clientName: c.clientName }, { clientName: x.name })).map((x) => ({ ...c, clientName: x.name }))]);
+  // By every name it had, so a proposal sent before the member put one right loses that one too.
+  const off = hidden.flatMap((c) => [c.clientName!, ...(c.clientWas ?? []).map((x) => x.name ?? "")].filter((n, i, all) => n && !is(n, to.name) && all.indexOf(n) === i).map((clientName) => ({ ...c, clientName })));
   return off.reduce((d, c) => {
     const t = wordsHidden(c);
     return {

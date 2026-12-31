@@ -8,15 +8,15 @@
  * Hidden: every word goes through `t` (the client's name and website scrubbed), what the client does gives way to its industry
  * and size, the logo and the client's color are gone, and nobody is named. Pure: no outside package.
  */
-import { clientSpellings, everyText, scrubClient } from "../evidence/scrub";
+import { everyText, scrubClient, spellingsOf } from "../evidence/scrub";
 import { monthWords, withUnit, type EvidenceCase } from "../evidence/types";
 import { nameMayShow } from "../california";
 import { colorsFrom, paletteColors, type PaperColors } from "./color";
-import { doneLine, pairsOf, resultOf, resultsIn, roleOf, type Built } from "./read";
+import { doneLine, oneDated, pairsOf, resultOf, resultsIn, roleOf, type Built } from "./read";
 import type { CaseSource, CaseStudy, Look, PageQuote } from "./types";
 import { builtOf, byName, changeWords, joinAnd, lowerStart, situationOf, upperStart } from "./words";
 
-export type PaperIn = Pick<EvidenceCase, "clientNamed" | "clientName" | "clientSite" | "clientLabel" | "title" | "role" | "start" | "end" | "industry" | "revenue" | "size" | "answers" | "outcomes" | "took" | "quote"> & { page?: CaseStudy };
+export type PaperIn = Pick<EvidenceCase, "clientNamed" | "clientName" | "clientSite" | "clientWas" | "clientLabel" | "title" | "role" | "start" | "end" | "industry" | "revenue" | "size" | "answers" | "outcomes" | "took" | "quote"> & { page?: CaseStudy };
 
 /** Who made it, as the page shows them. */
 export interface PaperMe {
@@ -160,7 +160,7 @@ export function timeHead(k: string, after: string): string {
 
 /** The headline from the case's own facts, when the member wrote none. */
 export function headOf(o: { client: string; nums: PaperNum[]; now: string; role: string; /** What was done, in the member's own words: it leads when nothing was counted. */ done?: string; keep?: string[]; /** The client's name is not on the page: the number says it alone. */ hidden?: boolean }): string {
-  const n = o.nums[0];
+  const n = o.nums.find((x) => !oneDated(x));
   const mid = (x: string) => lowerStart(x, o.keep);
   if (n) {
     // "Quarterly sales value up 33.5%", with "Q1 to Q3 2026" under the number.
@@ -219,9 +219,9 @@ export interface PaperAsk {
 }
 
 /** Whether the client shows by name here, and the one way any word of a case reaches a page: without a hidden client, and without whoever's name may not be printed. */
-export function wordsFor(c: Pick<PaperIn, "clientNamed" | "clientName" | "clientSite">, o: Pick<PaperAsk, "named" | "say">): { named: boolean; t: (x: string | undefined) => string } {
+export function wordsFor(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "clientSite" | "clientWas">, o: Pick<PaperAsk, "named" | "say">): { named: boolean; t: (x: string | undefined) => string } {
   const named = (o.named ?? c.clientNamed) && !!c.clientName;
-  const spell = named ? [] : clientSpellings(c.clientName, c.clientSite);
+  const spell = named ? [] : spellingsOf(c);
   const say = o.say ?? ((x: string) => x);
   return { named, t: (x) => say(named ? (x ?? "") : scrubClient(x ?? "", spell)).trim() };
 }
