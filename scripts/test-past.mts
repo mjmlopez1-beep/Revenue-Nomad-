@@ -242,16 +242,26 @@ const one = (c: Any, t: string): Any => line(c, t)[0] ?? {};
     investors: { firms: { f: { id: "f", companies: [{ companyId: "c_birch", name: "Birchwell", firstSeen: ago(9), acquired: dago(40), deal: "platform", source: { kind: "portfolio", url: "https://firm.example/p" } }, { companyId: "c_press", name: "Coppervale", firstSeen: ago(9), acquired: dago(41), source: { kind: "press", url: "https://firm.example/news/firm-buys-coppervale-says-pat-quillmade" } }] } } },
   } as Any;
   const ev = L.eventLooks(st, ago(0)) as Any[];
-  eq("news and deals on file go in with their own day and page", ev.map((x) => [x.id, x.events.map((e: Any) => [e.t, e.p, e.u])]), [
+  eq("a company's own news goes in with its day and page, and nothing an investor's page says of it", ev.map((x) => [x.id, x.events.map((e: Any) => [e.t, e.p, e.u])]), [
     ["c_alder", [["joined buyer", dago(30), "https://alder.example/news"], ["market Europe", dago(60), "https://alder.example/news"]]],
-    ["c_birch", [["owner platform", dago(40), "https://firm.example/p"]]],
-    // A release's address is its headline: only the site is kept.
-    ["c_press", [["owner", dago(41), "https://firm.example/"]]],
   ]);
   check("the other company of a deal is not named", !JSON.stringify(ev).includes("Vossbrook"));
   const e = F.noPast();
   F.noteLook(e, ev[0]);
   eq("told once, however often it is read", F.noteLook(e, { ...ev[0], day: ago(-1) }).size, 0);
+}
+
+/* ---------- the day it may start: Privacy 1.18, in force for members who joined before it ---------- */
+{
+  const H = await import("../lib/past/types");
+  const { POLICY, atLeast, inForceFor, startsAt } = await import("../lib/policy/core");
+  const on = { RN_HISTORY: "1" };
+  const out = atLeast(POLICY.version, "1.18");
+  eq("no history before Privacy 1.18 is out", H.historyOn(on, Date.parse("2026-12-31T23:00:00Z")), false);
+  eq("  nor while 1.18 is out and has not started for members who joined before it", H.historyOn(on, Date.parse("2027-01-04T11:59:59Z")), false);
+  eq("  it starts by itself at noon UTC that day, and never while 1.18 is not in the code", [startsAt("2027-01-04"), Date.parse("2027-06-01")].map((x) => H.historyOn(on, x)), [startsAt("2027-01-04"), Date.parse("2027-06-01")].map((x) => out && inForceFor("1.18", undefined, x)));
+  if (POLICY.version === "1.18") eq("  to the second", [startsAt(POLICY.starts) - 1000, startsAt(POLICY.starts)].map((x) => H.historyOn(on, x)), [false, true]);
+  eq("  and never without RN_HISTORY=1", H.historyOn({}, Date.parse("2027-06-01")), false);
 }
 
 /* ---------- 4. the store ---------- */
@@ -261,6 +271,10 @@ const files = () => (existsSync(path.join(dir, "history")) ? readdirSync(path.jo
   await S.noteLooks([job("c_alder", 700, ["VP Sales"])]);
   eq("off, nothing is kept", files(), []);
   process.env.RN_HISTORY = "1";
+  await S.noteLooks([job("c_alder", 700, ["VP Sales"])]);
+  if (!(await import("../lib/past/types")).historyOn()) eq("on, and before its day: nothing is kept", files(), []);
+  // The rest is as after that day.
+  process.env.RN_SCAN_TEST = "1";
   const state = readFileSync(path.join(dir, "intel.json"), "utf8");
   await S.noteLooks([job("c_alder", 700, ["VP Sales", "Controller"]), job("c_birch", 700, ["Head of Marketing"])]);
   await S.noteLooks([job("c_alder", 650, ["VP Sales"])]);

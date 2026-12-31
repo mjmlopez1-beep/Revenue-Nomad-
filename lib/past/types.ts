@@ -5,15 +5,24 @@
  *
  *   job     an open job on the company's own board            seat    a leader's seat on its team page
  *   menu    an item of its homepage's menu                     soft    software its homepage loads (a job ad's is kept with the job)
- *   price   the plans and public prices of its pricing page    event   dated news, a raise, a deal
+ *   price   the plans and public prices of its pricing page    event   its own dated news, and a raise it filed
  *
- * Only pages Merlin opens anyway are read, and no page is asked for because of this. Pure: the switch, the shapes, the limits.
+ * Only pages Merlin opens anyway are read, and no page is asked for because of this. What an investor's page says of a company is not
+ * in it: Privacy 1.18 speaks of what companies publish about themselves. Pure: the switch, the shapes, the limits.
  */
+import { inForceFor } from "../policy/core";
+
 export type PastKind = "job" | "seat" | "menu" | "soft" | "price" | "event";
 export const PAST_KINDS: readonly PastKind[] = ["job", "seat", "menu", "soft", "price", "event"];
 
 type Env = Record<string, string | undefined>;
-export const historyOn = (env: Env = process.env): boolean => env.RN_HISTORY === "1";
+/** The Privacy version that says Merlin keeps it. */
+export const HISTORY_SINCE = "1.18";
+/**
+ * On: asked for, and that version is in force for everyone, those who joined before it too, from noon UTC on its own start day. Companies
+ * are no one member's, so nobody's yes starts it sooner. Until then nothing is kept and nothing kept is used. RN_SCAN_TEST=1: tests.
+ */
+export const historyOn = (env: Env = process.env, nowMs = Date.now()): boolean => env.RN_HISTORY === "1" && (env.RN_SCAN_TEST === "1" || inForceFor(HISTORY_SINCE, undefined, nowMs));
 
 /** Words of a job that say the work is not an ordinary full-time one. */
 export type JobWord = "fractional" | "interim" | "part-time" | "contract" | "advisor";
