@@ -13,7 +13,9 @@ export function ShortCell({ open }: { open: () => void }) {
   if (!n.gap)
     return (
       <div>
-        <small>Gap to goal</small>
+        <small>
+        Gap to goal <i>next 12 months</i>
+      </small>
         <b>
           <button type="button" className="bi-lk" onClick={open}>
             Set your goal
@@ -23,10 +25,12 @@ export function ShortCell({ open }: { open: () => void }) {
     );
   return (
     <div className={n.gap.cents ? "bad" : undefined}>
-      <small>Gap to goal</small>
+      <small>
+        Gap to goal <i>next 12 months</i>
+      </small>
       <b>
         {usd(n.gap.cents)}
-        <i>{n.gap.months === 0 ? "next 12 months" : n.gap.months === 1 ? "1 month short" : `${n.gap.months} months short`}</i>
+        {n.gap.months > 0 && <i>{n.gap.months === 1 ? "1 month short" : `${n.gap.months} months short`}</i>}
       </b>
       <div className="bi-bar" aria-hidden="true">
         <i style={{ width: `${n.goal ? Math.min(100, (n.gap.cents / n.goal) * 100) : 0}%`, background: "#b8432f" }} />
