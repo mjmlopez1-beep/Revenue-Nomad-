@@ -76,7 +76,7 @@ export function Home4() {
   const me = c.me;
   const hp = c.legacy.homeProps;
   const pipe = usePipeline(true).view;
-  const { day: whole, failed } = useDay(true, hp.sinceAt);
+  const { day: whole, failed } = useDay(false);
   const news = useHomeNews();
   const lead = useLead(news);
   const day = useMemo(() => whole && withoutLead(whole, lead.deal), [whole, lead.deal]);

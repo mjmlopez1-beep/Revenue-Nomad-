@@ -144,7 +144,8 @@ export function Ui3Home() {
   const target = hasTarget(c.start.journey) || !!pipe?.entries.length;
   const off = !!useAsks()?.off.includes("setup");
   // Your first reply (RN_FIRST_REPLY) is a Home of its own while it runs.
-  const plan = !!useDay(false).day?.reply;
+  // The new Home's day is asked for here, while its code is still on its way (Home4.tsx only reads it).
+  const plan = !!useDay(!!me.home4, c.legacy.homeProps.sinceAt).day?.reply;
   const [noFirst, setNoFirst] = useState(false);
   const onNone = useCallback(() => setNoFirst(true), []);
   // The guided first session (RN_SESSION, post/session): its next stop leads Home until it is done.
