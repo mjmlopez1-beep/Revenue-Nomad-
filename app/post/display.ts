@@ -135,7 +135,7 @@ export const unlockFreeWords = (me: Partial<Pick<Me, "proOpens">>, c?: MaybeEmpt
  * (Dec 22, 2026: in the button it ran to the edges on a phone).
  */
 export const TRIAL_OPEN = "See who decides";
-export const trialLeftWords = (left: number) => `${left} left today`;
+export const trialLeftWords = (left: number) => `${left} ${left === 1 ? "company" : "companies"} left today`;
 
 /** A short open button where space is tight (Every way in's side panel): "Open free" in the trial, its allowance said apart (planStateWords). */
 export const OPEN_FREE_SHORT = "Open free";

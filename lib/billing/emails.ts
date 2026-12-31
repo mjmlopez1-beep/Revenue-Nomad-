@@ -98,7 +98,7 @@ export function valueLines(v: ValueCounts): string[] {
   // Companies opened free first, by name of what they are; never "unlocks used" for opens that spent nothing (audit M37).
   if (v.companiesFree) out.push(`${plural(v.companiesFree, "company", "companies")} opened free`);
   else if (v.unlocks) out.push(`${plural(v.unlocks, "company or fact", "companies and facts")} opened`);
-  if (v.conversations) out.push(`${plural(v.conversations, "conversation")} opened`);
+  if (v.conversations) out.push(`${plural(v.conversations, "conversation")} started`);
   if (v.invites) out.push(`${plural(v.invites, "intro")} sent`);
   return out;
 }
@@ -173,7 +173,7 @@ export function trialReceiptEmail(o: { first: string; days: number; counts: Valu
   const lines = valueLines(o.counts);
   const subject = `Your ${TRIAL_NAME} ends in ${o.days} days`;
   const link = oneLine(o.link);
-  const lead = lines.length ? "Here's what your trial gave you so far:" : `Your trial is still yours for a few days. ${storyOf(o)}`;
+  const lead = lines.length ? "What you got from your trial so far:" : `Your trial is still yours for a few days. ${storyOf(o)}`;
   // The loss in plain terms: what they used, and what locks when it ends.
   const sum = trialSummary(o.counts, o.days);
   const loss = [sum.used, sum.locks].filter(Boolean).join(" ");

@@ -26,7 +26,7 @@
  */
 import type { JobFunction, RawJob } from "../types";
 import type { ScanCollectResult, ScanRole, ScanScreenedOut, ScanSourceResult } from "../scanTypes";
-import { ENGAGEMENT_TYPES, FUNCTIONS, cut, functionOf, openFunction } from "../tableFields";
+import { ENGAGEMENT_TYPES, FUNCTIONS, GTM_FUNCTIONS, clinicalLead, cut, functionOf, openFunction } from "../tableFields";
 import { scoreJob, workSignal, type ScoredTags, type WorkSignal } from "../crawler/score";
 import * as remotive from "../crawler/sources/remotive";
 import * as remoteok from "../crawler/sources/remoteok";
@@ -225,11 +225,14 @@ export function roleFunction(title: string, tags: Pick<ScoredTags, "functions">,
   if (fromTitle) return fromTitle;
   const other = openFunction(title);
   if (other !== "Other") return other;
+  const clinical = clinicalLead(title);
   if (hint) {
     const h = hint.trim();
     const fromHint = known(FUNCTIONS.find((f) => f.toLowerCase() === h.toLowerCase())) ?? known(HINT_FUNCTION[h.toLowerCase()]) ?? known(functionOf(h));
-    if (fromHint && fromHint !== "Other") return fromHint;
+    if (fromHint && fromHint !== "Other" && !(clinical && GTM_FUNCTIONS.includes(fromHint))) return fromHint;
   }
+  // "CMO" in a posting's text is its Chief Medical Officer, not marketing.
+  if (clinical) return other;
   const specific = tags.functions.find((t) => t !== "GTM Leadership") ?? tags.functions[0];
   return (specific ? known(TAG_FUNCTION[specific]) : null) ?? other;
 }

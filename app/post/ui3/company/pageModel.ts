@@ -79,7 +79,7 @@ export interface TopCard {
   head: string;
   act: TopAct;
   button: string;
-  /** Not now: closes a target ("close"), or moves the next step a few days on ("later"). Null: nothing to put off. */
+  /** Not now: closes a target ("close"), or "Later", which moves the next step to the next day ("later"). Null: nothing to put off. */
   notNow: "close" | "later" | null;
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -90,10 +90,10 @@ const CLIENT_AT: ReadonlySet<Stage | "none"> = new Set(["none", "won", "lost", "
 export const saysClient = (key: Stage | "none", client: Pick<ClientMark, "current"> | null | undefined): boolean => key === "won" || (!!client?.current && CLIENT_AT.has(key));
 
 /** The top card for a company, from its record and its deal. `today`: the member's own day. */
-export function topOf(x: { name: string | null; locked: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; /** Their client now (Me.clients). */ client?: Pick<ClientMark, "current" | "words" | "money"> | null; today?: string; daysSince: (iso: string) => number }): TopCard {
+export function topOf(x: { name: string | null; locked: boolean; /** Its button says Unlock, as on the new Home. */ unlock?: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; /** Their client now (Me.clients). */ client?: Pick<ClientMark, "current" | "words" | "money"> | null; today?: string; daysSince: (iso: string) => number }): TopCard {
   const who = x.name ?? "This company";
   const { status, wayIn, nextStep } = x.record;
-  if (x.locked) return { tab: "Locked", head: x.name ? (x.empty ? `Open ${x.name} to add what you know.` : `Open ${x.name} to see who decides.`) : "Open this company to see its name.", act: "unlock", button: "", notNow: null };
+  if (x.locked) return { tab: "Locked", head: x.name ? (x.empty ? `Open ${x.name} to add what you know.` : `Open ${x.name} to see who decides.`) : `${x.unlock ? "Unlock" : "Open"} this company to see its name.`, act: "unlock", button: "", notNow: null };
   const deal = x.deal;
   // Their client now, on Money or by a seat: never a target to add, or a deal to open again. A deal that is open is the next piece of work there.
   if (x.client?.current && saysClient(status.key, x.client)) {
@@ -285,10 +285,10 @@ export function peopleRows(x: PeopleIn): PageRow[] {
   return out;
 }
 /** "4 people to know at Northwind Labs." */
-export const peopleHead = (n: number, name: string | null, hidden: boolean): string => {
+export const peopleHead = (n: number, name: string | null): string => {
   const at = name ?? "this company";
   if (!n) return `Nobody is on file at ${at} yet.`;
-  return hidden ? `${n} ${n === 1 ? "person opens" : "people open"} with the company.` : `${n} ${n === 1 ? "person" : "people"} to know at ${at}.`;
+  return `${n} ${n === 1 ? "person" : "people"} to know at ${at}.`;
 };
 
 /* ---------- facts ---------- */

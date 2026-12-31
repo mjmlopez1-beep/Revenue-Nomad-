@@ -298,7 +298,7 @@ async function pages() {
           const [x, y] = [e.getBoundingClientRect(), l.getBoundingClientRect()];
           return { words: e.textContent!.trim(), left: l.textContent!.trim(), under: y.top >= x.bottom, room: e.scrollWidth <= e.clientWidth && x.height < 60 };
         });
-        check(`TRIAL at ${w}: See who decides, with what is left of today under it`, b.words === "See who decides" && /^\d+ left today$/.test(b.left) && b.under && b.room, b);
+        check(`TRIAL at ${w}: See who decides, with what is left of today under it`, b.words === "See who decides" && /^\d+ compan(y|ies) left today$/.test(b.left) && b.under && b.room, b);
         check(`TRIAL at ${w}: Why now names the company its heading names`, await p.evaluate(() => /Northwind Labs/.test(document.querySelector("#co-why-h")?.textContent ?? "") && /Northwind Labs/.test(document.querySelector("h1.cop-name")?.textContent ?? "")));
       }
       if (SHOTS) await shot(p, `company-${who.toLowerCase()}`, w);

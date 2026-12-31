@@ -12,6 +12,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CLOSE_SAY, addWords, shortOf, totalsOf, type toAdd } from "@/lib/moneyAim";
 import type { MoneyPage, RowView } from "@/lib/moneyTypes";
+import { opens } from "@/lib/moneyWords";
 import { usd } from "../chart";
 
 type Tone = "signed" | "stay" | "sign" | "after" | "once";
@@ -82,7 +83,7 @@ function linesOf(page: MoneyPage): { client: Line[]; deal: Line[]; sum: (k: "cli
   const won = new Set(page.source.deals.filter((d) => d.won).map((d) => d.id));
   const out: Record<"client" | "deal", { line: Line; total: number[] }[]> = { client: [], deal: [] };
   for (const r of [...page.rows].sort((a, b) => pays(b) - pays(a))) {
-    const name = r.face.short;
+    const name = opens(r.face.short);
     const put = (k: "client" | "deal", key: string, label: string, blocks: Block[]) => {
       if (!blocks.length) return;
       const total = page.months.map((_, i) => blocks.reduce((n, b) => n + (b.tone !== "once" && b.a <= i && i < b.z ? b.cents : 0), 0));

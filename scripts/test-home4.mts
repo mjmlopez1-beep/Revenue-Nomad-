@@ -5,7 +5,7 @@
  *   npm run build && HOME4_PORT=4862 npx tsx scripts/test-home4.mts      and then the page, in Chromium at 1440 and 390
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOK, WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
@@ -91,9 +91,9 @@ try {
   }
 
   console.log("\n3. The words");
-  check("how people say it", P.sayWay("Marcus Bell decides there.") === "Marcus is the decision maker." && P.sayWay("You know the CRO directly.") === "You know the CRO directly." && P.followWords({ kind: "late", act: "note", title: "Marcus Bell", why: "Late by 6 days", co: null } as Any).p === "6 days late.");
+  check("how people say it", P.sayWay("Marcus Bell decides there.") === "Marcus is the decision maker." && P.sayWay("You know the CRO directly.") === "You know the CRO directly." && P.followWords({ kind: "late", act: "note", title: "Marcus Bell", why: "6 days overdue", co: null } as Any).p === "6 days overdue.");
   const back = (why: string) => P.followWords({ kind: "replied", act: "deal", title: "Marcus Bell replied", why, co: null } as Any).p;
-  check("someone wrote back: Replied, and when", back("Replied 3 days ago") === "Replied 3 days ago" && back("Replied today") === "Replied today", back("Replied today"));
+  check("someone wrote back: the headline says so, and the line says when", back("Replied 3 days ago") === "3 days ago" && back("Replied yesterday") === "Yesterday" && back("Replied today") === "Today", back("Replied today"));
   const row = (level: string, direct = true) => ({ level, direct, via: "x" }) as Any;
   const own = { google: true, linkedin: true, csv: false };
   const map = (rows: Any[], locked = 0, o = own) => P.mapWords({ rows, locked, total: rows.length + locked, own: o });
@@ -103,10 +103,27 @@ try {
   check("someone who works somewhere else is never at the company", !/ at /.test(map([row("cold", false)]).h) && /introduce you to/.test(map([row("warm", false)]).h));
   check("nothing connected: an example, and Google", map([], 0, { google: false, linkedin: false, csv: false }).kind === "example" && map([], 0, { google: false, linkedin: false, csv: false }).button === "Connect Google");
   check("Google is in: LinkedIn is what is left", map([], 0, { google: true, linkedin: false, csv: false }).button === "Add LinkedIn");
+  check("steps put away: the headline says the count the mountain draws", P.stepsHead(7, 11, 1) === "You've done 7 of 11 steps.");
   check("the steps left", P.stepsHead(8, 11) === "Only 3 steps left." && P.stepsHead(10, 11) === "Only 1 step left." && P.stepsHead(5, 11) === "You've done 5 of 11 steps.");
   const pick = (x: Any) => ({ co: { id: "c", name: null, locked: true }, head: "", fits: true, facts: "SaaS · 51–200 people · Colorado", ...x }) as Any;
   check("a locked card says what it is, then why, and never twice", P.kindOf(pick({})) === "SaaS company" && P.reasonOf(pick({ head: "This company matches your ideal client on size." })) === "51–200 people · Colorado");
+  const said = (head: string) => P.reasonOf(pick({ co: { id: "c", name: "Kestrel Bio" }, head: `Kestrel Bio ${head}` }));
+  check("a reason reads on its own, and one fact is said one way", said("is similar to your client Northwind Labs.") === "Similar to your client Northwind Labs" && said("is hiring for Sales now.") === "Hiring for Sales" && said("is hiring for Sales.") === "Hiring for Sales", [said("is similar to your client Northwind Labs."), said("is hiring for Sales now.")]);
+  {
+    const { STEP_ASK } = await import("../app/post/stepAsks");
+    const heads = Object.values(STEP_ASK).map((a) => a.head);
+    check("who can introduce them is the map's line alone, and no two steps say the same", !heads.some((h) => /introduce you/.test(h)) && STEP_ASK.network.head === "Connect your network" && new Set(heads).size === heads.length, heads);
+  }
   check("the name stands above the reason, not in it", P.reasonOf(pick({ co: { id: "c", name: "Kestrel Bio" }, head: "Kestrel Bio is hiring a fractional CRO." })) === "Hiring a fractional CRO");
+  {
+    // The lines the owner's review replaced: none is left on a page, in an email or in an answer.
+    const files = ["app", "lib"].flatMap((d) => (readdirSync(path.join(ROOT, d), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => path.join(ROOT, d, f)));
+    const GONE = /Add who you find|New companies come in tomorrow|Then you get new companies|finds companies from your function|Finding who you know|become your warm ways in|See your best way into a company|acquired a stake|was open in your trial|(Here is|Here's) what your trial gave|conversations? opened"|a month in play[^"]*`|\} in play\.`|"Intro asked"|for an intro at |`An intro(duction)? at |about your intro at |is off Home\.|is off your lists?\.["`]|the day they visit\."|one more way to be found\."|Merlin line\."|days"\} late`|Late by \$|They've had a fractional \$|New owners usually bring in operators\$/;
+    const left = files.flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l) && GONE.test(l)).map((l) => `${path.relative(ROOT, f)}: ${l.trim().slice(0, 120)}`));
+    check("the old lines are gone everywhere", files.length > 500 && !left.length, left);
+    check("someone at a locked company is named alone", /\$\{r\.to\.name\}\$\{r\.name \? ` at \$\{r\.name\}` : ""\}/.test(readFileSync(path.join(ROOT, "lib/dayList.ts"), "utf8")));
+  }
+  check("one is one company", P.cardsHead([pick({})], true) === "1 more company that fits you" && P.cardsHead([pick({ fits: undefined })], true) === "1 more company to go after");
   check("5 that fit, and 5 that don't all", P.cardsHead([pick({}), pick({})], true) === "2 more companies that fit you" && P.cardsHead([pick({}), pick({ fits: undefined })], false) === "2 companies to go after");
 
   console.log("\n3b. Done or put away stays that way (owner, Dec 31, 2026)");
@@ -116,7 +133,7 @@ try {
     const act = (a: Any) => T.perform(tok, a as never);
     const steps = (m: Any) => J.journeySteps(m, new Set(), { targets: 0 }).steps;
     let m = await me(tok);
-    check("a deal that was lost doesn't bring back Add your first target", steps(m).find((x: Any) => x.key === "pipeline")!.done);
+    check("a deal that was lost doesn't bring back Add your first company to Pipeline", steps(m).find((x: Any) => x.key === "pipeline")!.done);
     const J2 = (off: string[]) => P.stepsLeft({ steps: steps(m), next: null }, off);
     check("every step left was put away: the path gives way to the pipeline", J2(m.asks.off).next === null && !!steps(m).find((x: Any) => !x.done), J2(m.asks.off));
     const four = J2([]).of - J2([]).done;
@@ -174,6 +191,21 @@ try {
     const pin = async () => (await T.loadState() as Any).profiles[fid].firstday.to;
     const lead = (await firstdayHome(ft))!.lead!;
     check("the first note's person is kept", (await pin())?.name === lead.who?.name && !!lead.note, [await pin(), lead.who]);
+    // Not now on the first day's card puts the company away, not the card alone: it led again on Pro, and stood in the row below on Free.
+    for (const plan of ["pro", "free"] as const) {
+      const [tok, id] = [tok4("first", plan), id4("first", plan)];
+      const co = (await firstdayHome(tok))!.lead!.id;
+      const seen = async (zone: string) => (await D.homeDay(tok, zone, now, null, "look"))!.picks.some((x: Any) => x.co.id === co);
+      const zones = plan === "pro" ? ["Europe/Rome", "Europe/Oslo", "Europe/Vienna"] : ["Europe/Berlin", "Europe/Prague", "Europe/Warsaw"];
+      const before = await seen(zones[0]);
+      await T.perform(tok, { type: "firstday", op: "away", id: co } as never);
+      const away = await seen(zones[1]);
+      const kept = Object.values((await T.loadState() as Any).moves?.[id]?.snoozed ?? {}) as string[];
+      await T.perform(tok, { type: "firstday", op: "back", id: co } as never);
+      check(`${plan}: Not now on the first day's card puts its company away for good, and Undo brings it back`, before && !away && kept.length === 1 && Date.parse(kept[0]) > now + 50 * 365 * 86_400_000 && (await seen(zones[2])) && (await me(tok)).firstday === "home", [before, away, kept]);
+    }
+    await T.perform(ft, { type: "firstday", op: "away", id: "nobody" } as never), await used("back"), await firstdayHome(ft);
+    check("a company that isn't on file puts away the card alone", !Object.keys((await T.loadState() as Any).moves?.[fid]?.snoozed ?? {}).length);
     await T.perform(ft, { type: "pipeline.add", companyIds: [lead.id] } as never);
     await used("used");
     const day2 = async (zone: string) => (await D.homeDay(ft, zone, now, null, "look"))! as Any;
@@ -293,7 +325,7 @@ try {
           check(`${at}: every tap is large enough, and the map's words don't meet`, !x.small.length && !x.over, { small: x.small, over: x.over });
           if (width === 1440 && s === "note" && p === "pro") first4 = [...reads4];
           if (/^note$/.test(s)) {
-            const paper = (await page.locator("[data-home4-paper] > p").allInnerTexts()).map((t: string) => t.trim()).join("\n\n");
+            const paper = (await page.locator("[data-home4-paper] p").allInnerTexts()).map((t: string) => t.trim()).join("\n\n");
             await page.locator("[data-home4-read]").click();
             const box = page.getByRole("dialog").locator("textarea").first();
             await box.waitFor();
@@ -303,7 +335,7 @@ try {
           }
           if (s === "week4") {
             const t = await page.locator("[data-home4-trail]").innerText();
-            check(`${at}: their own pipeline is on the mountain, the steps one small link`, (await page.locator("[data-home4-trail]").getAttribute("data-home4-trail")) === "pipeline" && /in play/.test(t) && /^2 steps left$/m.test(t) && !/Only/.test(t), t);
+            check(`${at}: their own pipeline is on the mountain, the steps one small link`, (await page.locator("[data-home4-trail]").getAttribute("data-home4-trail")) === "pipeline" && /in your pipeline/.test(t) && /^2 steps left$/m.test(t) && !/Only/.test(t), t);
             if (width === 390) {
               await page.locator("[data-home4-left]").click();
               const before = await page.locator("[data-step-notnow]").count();
@@ -316,6 +348,32 @@ try {
               await page.locator("[data-home4-trail=pipeline]").waitFor({ timeout: 25_000 });
               check(`${at}: each step put away in the steps, and still away after a reload`, before === 2 && (await page.locator("[data-home4-left]").count()) === 0, before);
             }
+          }
+          {
+            const net = await page.evaluate(() => {
+              const e = document.querySelector<HTMLElement>(".h4-t.map .h4-net");
+              if (!e) return null;
+              const r = document.createRange();
+              r.selectNodeContents(e);
+              const b = r.getBoundingClientRect(), box = e.closest(".h4-t")!.getBoundingClientRect();
+              return { say: e.innerText, lines: Math.round(b.height / parseFloat(getComputedStyle(e).lineHeight)), room: box.bottom - b.bottom, on: [...document.querySelectorAll(".h4-me, .h4-n, .h4-eg, .h4-w, .h4-mnot")].filter((x) => ((n) => n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom)(x.getBoundingClientRect())).length };
+            });
+            if (net) check(`${at}: the link under the map is one line with room under it, over nothing`, net.lines === 1 && net.room >= 14 && !net.on && !/\.$/.test(net.say), net);
+            const tops = await page.evaluate(() => [...document.querySelectorAll(".h4-c")].map((c) => ((x) => ({ y: Math.round(x.top), logo: Math.round((c.querySelector(".m-logo, .h4-shut")?.getBoundingClientRect().top ?? 0) - x.top), name: Math.round((c.querySelector(".h4-c-t > b")?.getBoundingClientRect().top ?? 0) - x.top) }))(c.getBoundingClientRect())));
+            if (width === 1440) check(`${at}: logos and names stand in one line across the cards`, tops.every((t) => t.logo === tops[0].logo && t.name === tops[0].name), tops);
+            const order = await page.evaluate(() => ["[data-home4-more]", "[data-home4-plan=ended]", ".h4-hero"].map((q) => document.querySelector(q)?.getBoundingClientRect().top ?? null));
+            if (order[0] !== null && order[1] !== null && order[2] !== null && order[2] < order[1]) check(`${at}: the rest of today stands right under the first card`, order[0] < order[1], order);
+          }
+          {
+            // Every word on the note's paper shows whole: the last line ends above the card's edge.
+            const cut = await page.evaluate(() => {
+              const d = document.querySelector<HTMLElement>("[data-home4-paper] > div");
+              if (!d) return null;
+              const art = d.closest(".h4-art")!.getBoundingClientRect(), box = d.getBoundingClientRect();
+              const y = [...d.children].flatMap((p) => { const lh = parseFloat(getComputedStyle(p).lineHeight), t = (p as HTMLElement).offsetTop - d.offsetTop; return Array.from({ length: Math.round((p as HTMLElement).offsetHeight / lh) }, (_, k) => [t + k * lh, t + (k + 1) * lh]); });
+              return { half: y.filter(([a, b]) => a < d.clientHeight - 1 && b > d.clientHeight + 1).length, over: Math.round(box.bottom - art.bottom), lines: y.filter(([, b]) => b <= d.clientHeight + 1).length };
+            });
+            if (cut) check(`${at}: the note ends on a whole line`, cut.half === 0 && cut.over <= 0 && cut.lines >= 2, cut);
           }
           if (s === "alone" || s === "ended") {
             const hits = await page.evaluate(() => {
@@ -334,15 +392,16 @@ try {
             await page.locator(".h4[data-home4]").waitFor({ timeout: 25_000 });
             await page.waitForTimeout(1500);
             check(`${at}: the example map put away, and its step not counted, after a reload too`, (await page.locator("[data-home4-map]").count()) === 0 && (await page.locator("[data-home4-trail] h2").innerText()) === P.stepsHead(...((m) => [Number(m[1]), 11, 10 - Number(m[1])] as const)(/You've done (\d+) of 11/.exec(was)!)), was);
+            check(`${at}: with no map, the fractionals to connect with stand in the steps card`, (await page.locator("[data-home4-net]").count()) === (await page.locator("[data-home4-trail] [data-home4-net]").count()) && (await page.locator("[data-home4-net]").count()) === 1);
           }
           if (s.startsWith("ended") || (s === "late" && p === "free")) {
             const o = await page.evaluate(() => {
               const top = (q: string) => document.querySelector(q)?.getBoundingClientRect().top ?? -1;
               const h4 = document.querySelector<HTMLElement>(".h4")!;
-              return { plan: top("[data-home4-plan=ended]"), hero: top(".h4-hero"), cards: top("[data-home4-cards]"), grey: h4.querySelectorAll(".td-trial, .hm-trial").length, pro: [...h4.querySelectorAll("button, a")].filter((e) => /\bPro\b/.test((e as HTMLElement).innerText)).length, was: (h4.innerText.match(/open in your trial\.?$/gim) ?? []).length };
+              return { plan: top("[data-home4-plan=ended]"), hero: top(".h4-hero"), cards: top("[data-home4-cards]"), grey: h4.querySelectorAll(".td-trial, .hm-trial").length, pro: [...h4.querySelectorAll("button, a")].filter((e) => /\bPro\b/.test((e as HTMLElement).innerText)).length, was: (h4.innerText.match(/during your trial\.?$/gim) ?? []).length };
             });
-            const first = s !== "late" ? o.plan >= 0 && o.plan < o.hero : o.hero >= 0 && o.hero < o.plan && o.plan < o.cards;
-            check(`${at}: the trial's card is ${s !== "late" ? "first" : "right under what can't wait"}, one ask for Pro, no second box`, first && o.pro === 1 && !o.grey, o);
+            const first = o.hero >= 0 && o.hero < o.cards && o.cards < o.plan;
+            check(`${at}: the trial's card stands under the companies, one ask for Pro, no second box`, first && o.pro === 1 && !o.grey, o);
             if (s === "ended") check(`${at}: the 2 companies the trial opened say it once each`, o.was === 2, o);
             if (s !== "late") {
               const chips = (await page.evaluate(() => { const see = (e: Any) => ((c) => [c.backgroundColor, c.color, c.borderTopStyle])(getComputedStyle(e)); return { b: see(document.querySelector(".h4-plan :is(.m-btn-primary,.m-btn-secondary)") ?? [...document.querySelectorAll(".h4 button")].find((e) => /Pro$/.test((e as HTMLElement).innerText.trim()))), all: [...document.querySelectorAll(".h4-plan .at-facts .add")].map((e) => ({ s: see(e), h: e.getBoundingClientRect().height })) }; })) as Any;
@@ -363,10 +422,30 @@ try {
             await page.locator("[data-home4-more]").click();
             check(`${at}: the rest of today is one tap away`, (await page.getByRole("dialog").locator(".dl-rows > li, .dl-cards > li").count()) === 2);
           }
+          if (s === "alone" && p === "free" && width === 1440) {
+            // A locked company's button is the same on every page: Unlock free, or Unlock with the coin and the price.
+            await page.goto(`${base}/?p=radar`, { waitUntil: "domcontentloaded" });
+            await page.locator(".op-acts").first().waitFor();
+            await page.waitForTimeout(1500);
+            const said = (await page.locator(".op-acts > .m-btn-primary").allInnerTexts()).map((t: string) => t.replace(/\s+/g, " ").trim());
+            check(`${at}: Crystal Ball says Unlock, as Home does`, said[0] === "Unlock free" && said.includes("Unlock 3") && !said.some((t: string) => /^Open/.test(t)), said);
+            await page.locator(".op [data-card-open]").nth(1).click();
+            await page.locator(".cop-top-t").waitFor();
+            const top = (await page.locator(".cop-top-t").innerText()).replace(/\s+/g, " ").trim();
+            check(`${at}: and so does the company's page`, /Unlock this company to see its name\. Unlock 3$/.test(top), top);
+          }
           if (s === "target" && width === 1440) {
             const [n0, h0] = [await page.locator("[data-home4-cards]").getAttribute("data-home4-cards"), x.lead];
             await page.locator("[data-home4-trail] .h4-all").click();
             check(`${at}: the steps open from the mountain`, /Your steps/.test(await page.getByRole("dialog").innerText()), [n0, h0]);
+            // The panel stands outside the page, so it brings the page's own look with it.
+            const panel = await page.evaluate(() => {
+              const d = document.querySelector<HTMLElement>("[role=dialog]")!, rows = [...d.querySelectorAll<HTMLElement>(".jr-step")];
+              return { rows: rows.length, mark: Math.max(...[...d.querySelectorAll(".jr-mark")].map((e) => e.getBoundingClientRect().height)), tall: Math.max(...rows.map((e) => e.getBoundingClientRect().height)), ink: ((e) => e && getComputedStyle(e).backgroundColor)(d.querySelector(".jr-step.now")), pale: rows.filter((e) => /rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)/.test(getComputedStyle(e).backgroundColor)).length, twice: (d.innerText.match(/Your (path|next steps)/g) ?? []).length };
+            });
+            check(`${at}: the steps are colored rows with small marks, under one title`, panel.rows > 3 && panel.mark < 60 && panel.tall < 260 && !panel.pale && panel.ink !== undefined && (panel.ink === null || panel.ink === "rgb(36, 80, 58)") && !panel.twice, panel);
+            const say = await page.getByRole("dialog").innerText();
+            check(`${at}: the next step says one line, and how LinkedIn sends the file is one tap away`, !/easiest warm ways|emails the file/.test(say), say);
             await page.keyboard.press("Escape");
             if (p === "pro") {
               await page.locator("[data-home4-cards] [data-pick-add]").first().click();

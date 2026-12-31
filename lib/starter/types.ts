@@ -40,8 +40,9 @@
  *    a UTC day and NIGHT_MONTH_MAX a month at most. Every rule above holds.
  *  - Logs and the admin's status carry counts only: never a name, an email or a domain.
  *
- * No imports here, so lib/table.ts can read it.
+ * Imports the field list alone, so lib/table.ts can read it.
  */
+import { GTM_FUNCTIONS, clinicalLead } from "../tableFields";
 
 /** Who wrote a starter email (FieldValue.by). Not a member: nobody earns for it, and it is never Merlin's records either. */
 export const STARTER_BY = "starter";
@@ -298,7 +299,7 @@ const FN_HEADS: Record<string, RegExp> = {
 /** The title reads as the company's top leader: CEO, founder, president, owner. */
 export const isTopTitle = (title: string | null | undefined) => TOP.test(String(title ?? ""));
 /** The title reads as the head of this function. */
-export const isHeadOf = (fn: string, title: string | null | undefined) => !!FN_HEADS[fn] && FN_HEADS[fn].test(String(title ?? ""));
+export const isHeadOf = (fn: string, title: string | null | undefined) => !!FN_HEADS[fn] && FN_HEADS[fn].test(String(title ?? "")) && !(GTM_FUNCTIONS.includes(fn) && clinicalLead(title));
 
 /**
  * Who to ask for at one company: the top leader first, then the head of each function the company

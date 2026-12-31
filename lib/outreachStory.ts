@@ -23,11 +23,14 @@
  */
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
+import { GTM_FUNCTIONS, clinicalLead } from "./tableFields";
 import { readDraft, readOf, type ReadDraft } from "./read/theRead";
 import { isNews, openOnFile, openRoleNow } from "./openNow";
 import { forWhom, isRecruiterTitle, type ForWhom } from "./oppKind";
 import { seatCount } from "./evidence/seatCount";
 import { closestCases } from "./evidence/closest";
+import { workOn } from "./evidence/onRecord";
+import type { CompanyWork } from "./evidence/match";
 
 /* ---------- inputs ---------- */
 
@@ -79,6 +82,8 @@ export interface CaseProof {
   workType?: string[] | null;
   /** The case's title, hidden-client-safe. */
   title?: string | null;
+  /** "Same" needs two facts that match (RN_NEED, lib/evidence/match.ts). Here because the proof goes with every reader, in the page too. */
+  strict?: true;
 }
 
 /** One of the member's own past or current seats, with the client's facts (never its name). */
@@ -120,6 +125,8 @@ export interface StoryCompany {
    * member's matching proof in one line and ends with a small ask.
    */
   read?: ReadDraft | null;
+  /** What its seats say, for the closest proof (lib/evidence/onRecord.ts). */
+  work?: () => CompanyWork;
 }
 
 /** The warm path that leads a note. "introMade": the intro was actually made; "mutual": both know them; "known": the recipient is the member's own contact. */
@@ -348,7 +355,7 @@ export function titleFit(title: string | null | undefined, fn: string | null | u
   const t = flat(title);
   if (!t) return 2;
   const f = fnOk(fn);
-  if (f && RUNS[f]?.test(t)) return 0;
+  if (f && RUNS[f]?.test(t) && !(GTM_FUNCTIONS.includes(f) && clinicalLead(t))) return 0;
   return TOP.test(t) ? 1 : 2;
 }
 
@@ -440,6 +447,7 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
     region: c.region ?? cellV(c.cells.hq),
     triggers: out,
     shape: sh ? { fn: fnOk(cellV(sh.cells.function)), hours: hoursWords(cellV(sh.cells.hours)), field: `seat:${sh.id}` } : null,
+    work: () => workOn(c, nowMs),
     // The read (lib/read/theRead.ts), when the caller asks for it with the member's proof: the note then follows it.
     ...(withRead && fn ? (() => {
       const r = readOf({ c, name: c.hidden ? null : flat(c.name) || null, fn, me: { proof: withRead.proof ?? null }, row: row ?? null, now: nowMs });
@@ -467,7 +475,7 @@ export type PickedProof =
   | { kind: "case"; c: CaseProof; sameIndustry: boolean; sameSize: boolean; id: string }
   | { kind: "seats"; n: number; /** How many companies those seats were at. */ at: number; fn: string | null; industry: string | null; size: string | null; id: string };
 
-export function rankProof(co: Pick<StoryCompany, "industry" | "size" | "revenue"> & { motion?: string | null }, p: MemberProof | null | undefined, fn: string | null): PickedProof[] {
+export function rankProof(co: Pick<StoryCompany, "industry" | "size" | "revenue" | "work"> & { motion?: string | null }, p: MemberProof | null | undefined, fn: string | null): PickedProof[] {
   const out: { p: PickedProof; score: number }[] = [];
   // The closest proof first (lib/evidence/closest.ts, the one rule the read, the company page and the connector use): a
   // ready case with a result that reads Same or Close to this company, closest first. Then the seats like it.
@@ -738,7 +746,7 @@ export function storyNote(i: StoryIn): StoryResult {
   const ask: StoryLine = { part: "ask", text: ask0.text, cites: ask0.cites };
   const co = i.company.name ?? "your team";
   const roleSubject = t && t.kind === "role" && !stage ? (t.whom ? `The ${roleNoun(t)} you list` : `Your ${roleNoun(t)}`) : null;
-  const subject = i.mode === "intro" ? `An introduction at ${co}?` : roleSubject ?? (fn ? `${fn} at ${co}` : `A thought for ${co}`);
+  const subject = i.mode === "intro" ? `An introduction to ${co}?` : roleSubject ?? (fn ? `${fn} at ${co}` : `A thought for ${co}`);
   const build = (angle: Story["angle"], lines: StoryLine[]): Story => {
     // Keep it under 110 words: the bridge goes first, never the trigger, the proof or the ask.
     let ls = lines;

@@ -357,7 +357,7 @@ export function dealLines(v: InboxView, pipe: PipelineView | null): InboxView {
     const at = d.name ?? "a company in your pipeline";
     const who = x.kind === "answer" ? d.intro?.by ?? null : d.other || (x.kind === "reply" && !d.dates.replied) ? null : d.to.name;
     const line =
-      x.kind === "answer" ? `${who ?? "The person you asked"} answered your intro ask at ${at}` : x.kind === "meeting" ? `A meeting${who ? ` with ${who}` : ""} at ${at} is on your calendar` : `${who ?? "They"} wrote back ${who ? "from" : "at"} ${at}`;
+      x.kind === "answer" ? `${who ?? "The person you asked"} answered your ask for an intro to ${at}` : x.kind === "meeting" ? `A meeting${who ? ` with ${who}` : ""} at ${at} is on your calendar` : `${who ?? "They"} wrote back ${who ? "from" : "at"} ${at}`;
     const talk = x.kind === "answer" ? d.intro?.conversation : undefined;
     return [{ ...x, line, act: talk ? "Read the answer" : "Open the deal", ...(talk ? { conversation: talk } : {}) }];
   });

@@ -625,6 +625,11 @@ async function main() {
   check("the snoozed company is replaced too, and isn't counted", same(m2.moves.map((m) => m.id), [P.harb, P.tall, P.salt]) && m2.today.moves!.month === 1, m2.moves.map((m) => nameOf(m.id)));
   const at = async (ms: number) => (await movesFor(MOR, { nowMs: Date.now() + ms }))!.moves.map((m) => m.id);
   check("6 days on it is still snoozed, 8 days on it is back", !(await at(6 * DAY)).includes(P.lark) && (await at(8 * DAY)).includes(P.lark));
+  await act(MOR, { type: "move", id: P.lark, op: "undo" });
+  r = await act(MOR, { type: "move", id: P.lark, op: "snooze", gone: true } as never);
+  check("Not now is for good, on every Home", r.message === "Removed from Home." && !(await at(8 * DAY)).includes(P.lark) && !(await at(400 * DAY)).includes(P.lark), r.message);
+  r = await act(MOR, { type: "move", id: P.lark, op: "snooze" });
+  check("a snooze never shortens a Not now", r.message === "Removed from Home." && !(await at(400 * DAY)).includes(P.lark), r.message);
   // Her trial is over by then, and Free gets one move (owner, Dec 16, 2026), so the move log itself says what is hidden.
   const hiddenAt = async (ms: number) => (await T.moveState(MOR, Date.now() + ms))!.hidden;
   check("a done company stays away for 30 days", (await hiddenAt(29 * DAY)).has(P.corv) && !(await hiddenAt(31 * DAY)).has(P.corv));
@@ -717,7 +722,7 @@ async function main() {
   // old catch-up wording ("It's been since April, which is too long", "No pitch", "20 minutes") is replaced; clauses whose
   // facts are missing (where each was then, recent work) are dropped, so this one reads in four sentences, not five.
   check("someone you know: the relationship, the why now, her own function", /^RevOps at Larkfield Robotics\nHi Dana,\n\nIt's been a while since we last (met|emailed|were in touch)\. I'm a fractional Head of RevOps, and at /.test(text("someone you know")) && !/brought in|back in/.test(text("someone you know")) && /a fractional Head of RevOps/.test(text("someone you know")) && /\n\nMorgan$/.test(text("someone you know")), text("someone you know"));
-  check("asking for an intro asks for one", /introduc/i.test(text("asking for an intro")) && /^An introduction at Corvid Health\?\nHi Priya,/.test(text("asking for an intro")), text("asking for an intro"));
+  check("asking for an intro asks for one", /introduc/i.test(text("asking for an intro")) && /^An introduction to Corvid Health\?\nHi Priya,/.test(text("asking for an intro")), text("asking for an intro"));
   check("the seat holder: the seat she can see, and no word on what it paid", /^Hello from a fellow fractional\nHi Hana,\n\nI'm Tess, a fractional Head of RevOps, and I saw you hold the fractional Sales seat at Saltmarsh Energy\. How is it going with them\?/.test(text("the seat holder on Merlin")) && !/introduc|connect on Merlin|who decides/i.test(text("the seat holder on Merlin")), text("the seat holder on Merlin"));
   const claim = `${BASE}${(tCopp.way as { invite: { path: string } }).invite.path}`;
   check("an invite to connect ends in the seat's claim link, in every voice", ["plain", ...Object.keys(VOICES)].every((vn) => text("an invite to connect", vn).includes(claim) && /Claim it with this link/.test(text("an invite to connect", vn))), text("an invite to connect"));
@@ -1007,7 +1012,7 @@ async function main() {
   };
   const askF = { ...knowFacts, kind: "introAsk" as const, intro };
   const asks = [null, ...Object.values(VOICES)].map((v) => M.draftNote(askF, v));
-  check("the specific ask names who and where, why now, and asks for that introduction, in every voice", asks.every((d) => d.subject === "An intro at Acorn Ridge Logistics?" && /Dana Ruiz/.test(d.body) && /introduce me to Dana Ruiz\?/.test(d.body) && !/You see a lot of teams/.test(d.body)) && /Acorn Ridge Logistics hired a fractional CMO 1 month ago and has no Sales leader yet/.test(asks[0].body) && /Fernway Health is on my list too\. You hold the fractional RevOps seat at Fernway Health\./.test(asks[0].body), asks[0].body);
+  check("the specific ask names who and where, why now, and asks for that introduction, in every voice", asks.every((d) => d.subject === "An intro to Acorn Ridge Logistics?" && /Dana Ruiz/.test(d.body) && /introduce me to Dana Ruiz\?/.test(d.body) && !/You see a lot of teams/.test(d.body)) && /Acorn Ridge Logistics hired a fractional CMO 1 month ago and has no Sales leader yet/.test(asks[0].body) && /Fernway Health is on my list too\. You hold the fractional RevOps seat at Fernway Health\./.test(asks[0].body), asks[0].body);
   check("no em dash, no locked count in the words, contractions off where the voice says so", asks.every((d) => !/—/.test(d.body) && !/locked/.test(d.body)) && (["casual", "neutral", "formal"] as const).every((formality) => !CONTRACTION.test(M.draftNote(askF, { ...V.NEUTRAL_VOICE, formality, contractions: false }).body)));
   check("with no lines it is the general ask, as before", /You see a lot of teams/.test(M.draftNote({ ...askF, intro: { lines: [], locked: 2 } }, null).body));
 

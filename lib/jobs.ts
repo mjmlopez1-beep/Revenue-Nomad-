@@ -163,6 +163,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
       .catch((e) => console.error("headcount check failed", e instanceof Error ? e.name : "error"));
   // The second reader of how a company sells (lib/sells2, RN_SELLS2=1): goes on with a run or a test an admin started. Nothing starts by itself.
   if (process.env.RN_SELLS2 || process.env.RN_SELLS2_TEST) await part("sells2", async () => (await import("./sells2/run")).sells2Tick(nowMs));
+  // Companies' own news pages (lib/news, RN_NEWS), once a day before Crystal Ball. With a worker on, the worker reads them. Off, it only drops an old dry run's list.
+  if (!process.env.RN_NEWS || jobHere("about")) await part("news", async () => (await import("./news/run")).newsTick(nowMs));
   // A starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record.
   if (process.env.RN_STARTER === "1") await part("starter emails", async () => (await import("./starter/run")).maybeStarter());
   // The nightly email search (RN_STARTER_NIGHTLY=<credits>), once that day's read of leadership pages has ended.

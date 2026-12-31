@@ -93,7 +93,7 @@ try {
   await T.perform(TOK.CALM, { type: "pipeline.hideRow", key: H.waitKey(e) } as Any);
   const later = await dayOf("CALM");
   check("Not now: the target stays on Pipeline and stops leading", later.targets.length === 1 && later.targets[0].later === true && P.leadOf(later).is === "none", later.targets);
-  check(`for ${H.WAIT_DAYS} days`, H.waitOff({ [H.waitKey(e)]: new Date(now).toISOString() }, e, now + (H.WAIT_DAYS - 1) * DAY) && !H.waitOff({ [H.waitKey(e)]: new Date(now).toISOString() }, e, now + H.WAIT_DAYS * DAY));
+  check("for good", H.waitOff({ [H.waitKey(e)]: "2020-01-01T00:00:00.000Z" }, e) && !H.waitOff({}, e));
   await T.perform(TOK.CALM, { type: "pipeline.hideRow", key: H.waitKey(e), undo: true } as Any);
   check("Undo brings it back", P.leadOf(await dayOf("CALM")).is === "target");
 

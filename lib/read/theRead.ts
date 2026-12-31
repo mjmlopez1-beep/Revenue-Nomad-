@@ -22,6 +22,8 @@ import type { CompanyRec } from "../tableTypes";
 import type { RadarRow } from "../radar/types";
 import type { MemberProof, PickedProof } from "../outreachStory";
 import { closestCase, resultWords } from "../evidence/closest";
+import { workOn } from "../evidence/onRecord";
+import type { CompanyWork } from "../evidence/match";
 import type { OppWay } from "../opportunity";
 import type { RouteView } from "../paths/types";
 import { canIntroduce, catchUpRoute, helloRoute, metFirst, peerAct, thereNow } from "../paths/ties";
@@ -339,7 +341,7 @@ function warmTo(way: OppWay | null | undefined, name: string | null): string | n
  * company (lib/evidence/closest.ts, the one rule the outreach note, the company page and the connector share), else
  * their seats closest to the need: its function first (the kit's own order), then industry and size.
  */
-export function angleOf(proof: MemberProof | null | undefined, kit: Pick<MatrixOut["words"], "fns" | "tags">, co: { industry: string | null; size: string | null; revenue?: string | null; motion?: string | null }): PickedProof | null {
+export function angleOf(proof: MemberProof | null | undefined, kit: Pick<MatrixOut["words"], "fns" | "tags">, co: { industry: string | null; size: string | null; revenue?: string | null; motion?: string | null; work?: () => CompanyWork }): PickedProof | null {
   const cases = proof?.cases ?? [];
   const top = closestCase(cases, co);
   if (top) {
@@ -513,7 +515,7 @@ export function readOf(x: ReadIn): Read | null {
   const whoLine: ReadLine = { label: "Who to approach", text: `${wl.text}${sayWarm ? `. ${approach.warm}` : ""}.`, source: wl.source, confidence: wl.confidence };
 
   /* Your angle: the member's closest case or seat to the need. */
-  const proof = angleOf(x.me.proof, st.words, { industry: cellV(x.c.cells.industry as { s: string; v?: string }), size: cellV(x.c.cells.employees as { s: string; v?: string }), revenue: cellV(x.c.cells.revenue as { s: string; v?: string }), motion: cellV(x.c.cells.motion as { s: string; v?: string }) });
+  const proof = angleOf(x.me.proof, st.words, { industry: cellV(x.c.cells.industry as { s: string; v?: string }), size: cellV(x.c.cells.employees as { s: string; v?: string }), revenue: cellV(x.c.cells.revenue as { s: string; v?: string }), motion: cellV(x.c.cells.motion as { s: string; v?: string }), work: () => workOn(x.c, x.now) });
   const angle: ReadLine = proof
     ? { label: "Your angle", text: `${angleWords(proof)}.`, source: proof.kind === "case" ? "From your Evidence Bank" : "From your seats", confidence: "Confirmed" }
     : { label: "Your angle", text: "No case or seat of yours matches this need yet.", source: "Add a past seat or a case", confidence: "Not known" };

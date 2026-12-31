@@ -66,6 +66,8 @@ export const brief = (s: string): string => (s.length <= FITS ? s : `${s.slice(0
 
 /** A company the member has not opened. In a sentence it is "this company". */
 export const LOCKED = "Locked company";
+/** A short name that opens a line or stands alone: "This company". */
+export const opens = (short: string): string => short.replace(/^this company\b/, "This company");
 /** The most of a name one sentence carries. */
 const FITS = 40;
 /** "Norwood Dental, LLC" is "Norwood Dental" in a sentence, and a very long name stops at a word. The whole name is on the page beside its logo. */

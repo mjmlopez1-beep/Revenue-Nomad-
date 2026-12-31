@@ -465,7 +465,7 @@ const patchless = (a: Action) =>
  *                  address (QUERY names no place) { today: TodayView }, else { view, first }: the member's view with the
  *                  companies of the list's first 50 rows only (and the one ?c= opens), exactly as the full view has them,
  *                  and `first`, the counts the table's first screen shows on the whole table. 401 signed out.
- * GET ?targets=1&tab=opps|all|saved|watching&tile=all|hiring|ideal&q=TEXT&qf=KEY&from=N[&n=50]   Companies
+ * GET ?targets=1&tab=opps|all|friendly|hiring|saved|watching&tile=all|hiring|ideal&q=TEXT&qf=KEY&from=N[&n=50][&f=FILTERS][&repeat=1&fn=&kind=&months=]   Companies
  *                  (lib/targetsPage.ts): the rows from N on (50, at most 200), worked out on every company, their companies
  *                  packed, and every count on the whole list. 401 signed out.
  * GET ?first=1&place=QUERY&from=N   the list's rows from N on (50) instead of its first page, the same counts.
@@ -786,7 +786,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // company, the rows' companies packed as the full view packs them. It builds the member's table, so it waits in the view queue.
   if (req.nextUrl.searchParams.get("targets") !== null) {
     const q = req.nextUrl.searchParams;
-    const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf") });
+    const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf"), repeat: q.get("repeat"), fn: q.get("fn"), kind: q.get("kind"), months: q.get("months"), f: q.get("f") });
     const t0 = performance.now();
     let started = t0;
     const from = Number(q.get("from") ?? 0);

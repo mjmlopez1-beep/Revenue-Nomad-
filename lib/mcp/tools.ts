@@ -84,6 +84,7 @@ import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] count
 import { movesFor } from "../movesView";
 import { readOf, readWire } from "../read/theRead";
 import { closestCase, resultWords } from "../evidence/closest";
+import { workOn } from "../evidence/onRecord";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
 import { roleLevel } from "../seniority";
@@ -592,7 +593,7 @@ export function readOut(i: CoInfo, mv: MemberView, row?: RadarRow | null, fn?: s
  * anyone else. Absent with no fitting case.
  */
 export function closestProofOut(i: CoInfo, proof: Me["proof"] | null): ToolOut {
-  const top = closestCase(proof?.cases, { industry: shown(i.c.cells.industry), size: shown(i.c.cells.employees), revenue: shown(i.c.cells.revenue), motion: shown(i.c.cells.motion) });
+  const top = closestCase(proof?.cases, { industry: shown(i.c.cells.industry), size: shown(i.c.cells.employees), revenue: shown(i.c.cells.revenue), motion: shown(i.c.cells.motion), work: () => workOn(i.c) });
   if (!top) return {};
   return {
     closest_proof: {
@@ -924,6 +925,12 @@ interface OpenRoles {
   days: number | null;
 }
 /** The open roles that match, fractional first, then newest. In steps: every seat on Merlin is read for it. */
+/** A company the ask's filters leave in: the facts alone, as list_open_roles reads them. */
+export function inAsk(i: CoInfo, a: Pick<RoleArgs, "industry" | "employees" | "revenue" | "hq">): boolean {
+  const { criteria, problems } = cleanCriteria({ industry: a.industry, employees: a.employees, revenue: a.revenue, hq: a.hq });
+  if (problems.length) throw new ToolProblem(problems.join(". "));
+  return alertMatches({ id: "", name: "", createdAt: "", ...criteria }, { function: null, industry: shown(i.c.cells.industry), employees: shown(i.c.cells.employees), revenue: shown(i.c.cells.revenue), hq: shown(i.c.cells.hq), pastHires: i.c.friendly.fractional, country: i.c.country ?? null, region: i.c.region ?? null });
+}
 export const openRoles = (mv: MemberView, a: RoleArgs): Promise<OpenRoles> => inSteps(roleSteps(mv, a), "mcp.roles");
 function* roleSteps(mv: MemberView, a: RoleArgs): Steps<OpenRoles> {
   const fn = a.function ? listValue("function", FUNCTIONS, a.function) : undefined;

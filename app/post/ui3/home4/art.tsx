@@ -1,7 +1,7 @@
 "use client";
 
 /** What the new Home is drawn with (RN_HOME4), on the guided session's own shapes: its night, its sparks and pines, its faces. */
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { DayCo, DayNote } from "@/lib/dayTypes";
 import type { Me } from "@/lib/tableTypes";
 import { Face, MyFace, pine, spark } from "../../session/art";
@@ -26,8 +26,38 @@ export function Sky({ party = false }: { party?: boolean }) {
   );
 }
 
+/** The paper runs off the picture's edge: the words stop at the last line that shows whole. */
+function useWholeLines(text: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const art = el?.closest<HTMLElement>(".h4-art");
+    if (!el || !art) return;
+    const fit = () => {
+      el.style.maxHeight = "none";
+      const paper = el.parentElement!;
+      // The paper is tilted: its lower corner hangs below its middle.
+      const room = Math.min(art.clientHeight - paper.offsetTop, paper.offsetHeight) - el.offsetTop - 16;
+      let end = 0;
+      for (const p of el.children as unknown as Iterable<HTMLElement>) {
+        const line = parseFloat(getComputedStyle(p).lineHeight);
+        const top = p.offsetTop - el.offsetTop;
+        const n = Math.min(Math.round(p.offsetHeight / line), Math.floor((room - top) / line));
+        if (n > 0) end = top + n * line;
+      }
+      el.style.maxHeight = `${end}px`;
+    };
+    fit();
+    const seen = new ResizeObserver(fit);
+    seen.observe(art);
+    return () => seen.disconnect();
+  }, [text]);
+  return ref;
+}
+
 /** The note itself, on paper. */
 export function Paper({ note, role }: { note: Pick<DayNote, "to" | "body">; role: string | null }) {
+  const body = useWholeLines(note.body);
   return (
     <div className="h4-paper" data-home4-paper>
       <header>
@@ -37,9 +67,11 @@ export function Paper({ note, role }: { note: Pick<DayNote, "to" | "body">; role
           {role ? <small>{role}</small> : null}
         </span>
       </header>
-      {note.body.split(/\n{2,}/).map((p, i) => (
-        <p key={i}>{p}</p>
-      ))}
+      <div ref={body}>
+        {note.body.split(/\n{2,}/).map((p, i) => (
+          <p key={i}>{p}</p>
+        ))}
+      </div>
     </div>
   );
 }

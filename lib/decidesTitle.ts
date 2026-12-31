@@ -15,7 +15,7 @@
  * COO decides for every function. Above 200 people, or with no size on file, for RevOps and Operations only. Every caller
  * gives the size on file (sizeOnFile); without one the second rule holds.
  */
-import { functionOf } from "./tableFields";
+import { GTM_FUNCTIONS, clinicalLead, functionOf } from "./tableFields";
 import { isSmall } from "./paths/evidence";
 import { namesOtherCompany } from "./titleCompany";
 
@@ -103,7 +103,7 @@ export function deciderRank(title: string | null | undefined, fn: string | null 
   if (!heads) return 0;
   const t = wholeOf((title ?? "").replace(/\b(fractional|interim)\b/gi, ""), fn);
   if (NOT_DECIDER.test(title ?? "")) return 40;
-  const k = heads.findIndex((r) => r.test(t));
+  const k = GTM_FUNCTIONS.includes(fn!) && clinicalLead(t) ? -1 : heads.findIndex((r) => r.test(t));
   // At a small company the CEO hires and manages the fractional directly: first, then the head of the function.
   if (k >= 0 && !isTopTitle(t)) return small ? k + 1 : k;
   // The CEO first at a small company; at a larger one, never (whoever decides there instead); mid-size or size not on file, after the heads.

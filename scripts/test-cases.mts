@@ -781,6 +781,7 @@ async function served() {
       check("  and hidden with one tap", !/Pinecrest/.test(await paper()) && (await fp.locator("[data-ready] .pp-doc").allTextContents()).every((t: string) => !/Pinecrest/.test(t)) && /29%/.test(await fp.locator("[data-ready]").innerText()));
       if (shots) await fp.screenshot({ path: path.join(shots, `22-free-made-${width}.png`), fullPage: true });
       if (!phone) await fills(fp, "ready", async (look) => (await fp.locator(`[data-look="${look}"]`).click(), await fp.locator(`.cst-page .pp-${look}`).waitFor({ timeout: 10_000 })));
+      await fp.locator("[data-approve]").click();
       await fp.locator("[data-use]").click();
       await fp.locator("[data-useit]").waitFor();
       if (shots) await fp.screenshot({ path: path.join(shots, `23-free-use-${width}.png`), fullPage: phone });

@@ -237,12 +237,12 @@ async function main() {
   /* ---------- 5. no warm path ---------- */
   console.log("\nNo warm path");
   const st = CI.noPathSteps(none, null);
-  check("no leader on file: step 1 is Add the leader you find", st.leader === null && /Add who you find/.test(read("app/post/ui3/company/Top.tsx")));
+  check("no leader on file: step 1 is Add the leader you find", st.leader === null && /Add a contact/.test(read("app/post/ui3/company/Top.tsx")));
   check("step 2: their website and their public company page (its people), from what is on file", st.site?.href === "https://quietmill.example/" && st.page?.href === "https://www.linkedin.com/company/quiet-millqa/people/", st);
   check("step 3: a direct note, to nobody named (no name invented)", st.draftTo === null && /to=\{null\}/.test(people) && /kind: "buyer",\s*company: i\.c\.name,\s*to: null/.test(people));
   const st2 = CI.noPathSteps(tx, txLine);
   check("with a leader on file: step 1 names them, step 3 drafts to them", st2.leader?.name === "Cara Chiefqa" && st2.draftTo?.name === "Cara Chiefqa");
-  check("no path on file: the top card's one step finds who decides (the record's \"find\"), with Add who you find beside it; no drawing, no three steps (owner, Dec 22, 2026)", /rec\.wayIn\.kind === "find"/.test(read("app/post/ui3/company/Top.tsx")) && !/NoPath|data-step=/.test(company + list));
+  check("no path on file: the top card's one step finds who decides (the record's \"find\"), with Add a contact beside it; no drawing, no three steps (owner, Dec 22, 2026)", /rec\.wayIn\.kind === "find"/.test(read("app/post/ui3/company/Top.tsx")) && !/NoPath|data-step=/.test(company + list));
 
   /* ---------- 6. the words ---------- */
   console.log("\nThe words");

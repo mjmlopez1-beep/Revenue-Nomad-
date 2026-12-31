@@ -2381,6 +2381,8 @@ function openedOn(r: Row): string {
 }
 /** The day to show on an open role ("Open since Nov 6"): posted when the board says, else first seen. */
 export const openSince = (e: EngagementRec): string | null => e.posted ?? e.opened ?? null;
+/** The day a list shows for an open role: posted, else first seen, else (one a member told Merlin of) when its facts are from. */
+export const roleDay = (e: EngagementRec): string | null => openSince(e) ?? (e.updatedAt ? e.updatedAt.slice(0, 10) : null);
 
 /** Hiring now, split by the member's function: theirs, then the rest. */
 export function splitByFn(rows: Row[], fn: string | null): { mine: Row[]; others: Row[] } {

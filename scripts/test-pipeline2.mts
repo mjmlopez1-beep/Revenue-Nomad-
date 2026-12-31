@@ -89,14 +89,14 @@ async function main() {
   check("dealMonthly: an open deal counts its value", P.dealMonthly(a.entry) === 9000 && P.dealMonthly(b.entry) === 0);
   const w = { ...a.entry, stage: "won" as const, won: { pricing: "hourly" as const, rate: 175, hours: 15, start: null, months: null, merlin: true, at: iso(0) } };
   check("dealMonthly: a Won deal with terms counts its terms, not the value typed", P.dealMonthly(w) === Math.round((175 * 15 * 52) / 12));
-  check("Home's funnel words for open value", P.openValueWords({ openMonthly: 16500 }) === "$16,500 a month in play" && P.openValueWords({ openMonthly: 0 }) === null);
+  check("Home's funnel words for open value", P.openValueWords({ openMonthly: 16500 }) === "$16,500 a month in your pipeline" && P.openValueWords({ openMonthly: 0 }) === null);
 
   /* ================= the board's words ================= */
   console.log("\nthe board");
   check("columns are Merlin's own stages, Lost folded last", JSON.stringify(M.COLS) === JSON.stringify(["reach", "sent", "replied", "meeting", "proposal", "won", "closed"]) && M.COL_WORDS.reach === P.STAGE_WORDS.reach && M.COL_WORDS.sent === "Sent");
   check("Lost, Not now and Went quiet fold into the Lost column; a drop there is Lost", (["lost", "notnow", "quiet"] as const).every((s) => M.colOf(s) === "closed") && M.colOf("meeting") === "meeting" && M.dropStage("closed") === "lost");
   check("every stage the member can move to is a column's drop", P.MOVE_STAGES.every((s) => s === "notnow" || M.COLS.some((k) => M.dropStage(k) === s)));
-  check("due today, late and ahead in words", M.dueWords("2026-11-23", "2026-11-23").text === "Due today" && M.dueWords("2026-11-20", "2026-11-23").text === "Due Fri Nov 20, 3 days late" && M.dueWords("2026-11-25", "2026-11-23").text === "Due Wed Nov 25" && !M.dueWords("2026-11-25", "2026-11-23").hot);
+  check("due today, late and ahead in words", M.dueWords("2026-11-23", "2026-11-23").text === "Due today" && M.dueWords("2026-11-20", "2026-11-23").text === "Due Fri Nov 20, 3 days overdue" && M.dueWords("2026-11-25", "2026-11-23").text === "Due Wed Nov 25" && !M.dueWords("2026-11-25", "2026-11-23").hot);
 
   const rec = (o: Partial<import("../lib/pipeline").PipelineRec>): import("../lib/pipeline").PipelineRec => ({
     id: "r",
