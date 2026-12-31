@@ -68,7 +68,7 @@ async function main() {
   const J = await import("../app/post/journey");
   const PL = await import("../app/onboard/profileLink");
   // One counter (owner, Dec 21, 2026, mockup C1): choosing how to build is step 2 of 11 on the shared bar, and no inner stepper.
-  check("set-up's step count never goes back: choosing how to build is step 2 on the shared bar, with no inner stepper", /<SetupBar step=\{STEP_OF\.ai\} \/>/.test(code("app/onboard/AutoSetup.tsx")) && /\bai: 2\b/.test(code("app/onboard/AutoSetup.tsx")) && !/Step 1 of 3/.test(code("app/onboard/AutoSetup.tsx")));
+  check("set-up's step count never goes back: choosing how to build is step 2 on the shared bar, with no inner stepper", /<SetupBar step=\{STEP_OF\.ai\} own=\{!!me\.firstday\} \/>/.test(code("app/onboard/AutoSetup.tsx")) && /\bai: 2\b/.test(code("app/onboard/AutoSetup.tsx")) && !/Step 1 of 3/.test(code("app/onboard/AutoSetup.tsx")));
   {
     // Stress test (Dec 21, 2026): "A first look" rows opened on the same facts and cut the evidence off behind them.
     const v = (x: string) => ({ s: "value", v: x });
@@ -182,7 +182,7 @@ async function main() {
       check("8. a draft of the step-by-step path (step 2 and on) is that path's, never read here", AU.startFromDraft({ ...d, step: 2 }) === null && AU.startFromDraft(null) === null);
       check("8. set-up opens on the three questions with them when this browser kept nothing", /const kept = readKept\(me\.id\);\s*(?:\/\/[^\n]*\s*)?if \(kept\) return kept\.phase === "three" && !me\.setup3 \? \{ \.\.\.kept, phase: "slack" \} : kept;[\s\S]{0,200}startFromDraft\(me\.draft\)/.test(a) && /phase: "quick", roles: \[\], link: "", fn: d\.fn, country: d\.country/.test(a) && /quick: \[0, 1, 2\]\.map\(\(k\) => typedCompany\(d\.companies\[k\] \?\? ""\)\)/.test(a));
       check("8. words in a box count as a company given, so the button to go on is never dead with a company typed", /const anyCo = !!claimed \|\| quick\.some\(Boolean\) \|\| quickText\.some\(\(t\) => t\.trim\(\)\.length > 1\);/.test(a) && /const fnNow = fn \?\? seatFn;/.test(a) && /disabled=\{!fnNow \|\| !anyCo \|\| !!busy \|\| !ready\}/.test(a));
-      check("8. Not now posts the draft before it puts set-up off", /const draft = startDraft\(\{ fn, country, companies:[^\n]+\n\s*const kept = draft \? await post\(\{ action: \{ type: "onboardDraft", draft \} \}\) : null;\s*if \(kept\?\.error\) \{[^}]+return;\s*\}\s*const done = await act\(\{ type: "profile", setupLater: true \}/.test(a));
+      check("8. Not now posts the draft before it puts set-up off", /const draft = startDraft\(\{ fn, country, companies:[^\n]+\n\s*const kept = draft \? await post\(\{ action: \{ type: "onboardDraft", draft \} \}\) : null;\s*if \(kept\?\.error\) \{[^}]+return;\s*\}\s*(?:\/\/[^\n]*\n\s*|const first3 = [^\n]+\n\s*|if \(first3\) onHold[^\n]+\n\s*)*const done = await act\(\{ type: "profile", setupLater: true, /.test(a));
     }
   }
   const auto = code("app/onboard/AutoSetup.tsx");

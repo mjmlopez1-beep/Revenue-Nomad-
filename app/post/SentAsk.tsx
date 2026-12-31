@@ -6,8 +6,9 @@
  * back to the note with nothing recorded. Every note sheet asks it the same way. Only when the sheet is closed with the
  * question open does the bar at the bottom ask it, and never over another sheet (globals.css .toast-behind).
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { useToast } from "../ui/shared";
+import { useAppMaybe } from "./shell/pages";
 import { Avatar } from "../ui/Avatar";
 import { askSent } from "./pipelineStore";
 import "./sentask.css";
@@ -16,23 +17,33 @@ export const SENT_YES = "Yes, I sent it";
 export const SENT_NOT_YET = "Not yet";
 export const sentHead = (first: string | null | undefined) => (first ? `Did you send the note to ${first}?` : "Did you send the note?");
 
+/** The first Home around a note it opened (ui3/firstday/FirstHome.tsx): told that the note was copied. */
+export const NoteCopied = createContext<(() => void) | null>(null);
+
 /**
  * The question's state for one sheet. `yes`: what the sheet's own Mark as sent does. `onClose`: closes the sheet. `page`: opened
  * from Home's plan, which keeps the question itself (planNote.tsx), so no bar asks it a second time.
  */
 export function useSentAsk(yes: () => unknown, onClose: () => void, page: { notYet: () => void } | null = null) {
   const toast = useToast();
+  const copied = useContext(NoteCopied);
+  // In the first days Home keeps the note's card, "Your note is ready": the question is asked once, in the sheet.
+  const me = useAppMaybe()?.me;
+  const home = !!me?.firstday || (!!me?.session && !me.session.done);
   /** What just happened ("Note copied"), while the question is open. */
   const [said, setSaid] = useState<string | null>(null);
   return {
     open: said !== null,
     said: said ?? "",
-    ask: (before = "") => setSaid(before.replace(/\.$/, "")),
+    ask: (before = "") => {
+      if (/copied/i.test(before)) copied?.();
+      setSaid(before.replace(/\.$/, ""));
+    },
     notYet: () => (setSaid(null), page?.notYet()),
     yes: () => (setSaid(null), void yes()),
     /** Closed without an answer: the bar asks instead. */
     close: () => {
-      if (said !== null && !page) askSent(toast, yes);
+      if (said !== null && !page && !home) askSent(toast, yes);
       onClose();
     },
   };

@@ -1,7 +1,7 @@
 /**
  * The emails of growing through members (lib/grow.ts), in the look every Merlin email shares:
  *
- *   inviteEmail   Flow 1: "Dana wants to be able to send you work", sent as "Dana Whitlock via Merlin"
+ *   inviteEmail   Flow 1: "Dana invited you to Merlin", sent as "Dana Whitlock via Merlin"
  *                 after the member read it and tapped Send. One button, "Find your way in".
  *   remindEmail   its one reminder, on day 5 when they haven't joined.
  *   connectEmail  Connect: "<Member> would like to refer you business", the member's own note
@@ -65,7 +65,7 @@ export function connectEmail(o: { inviter: string; note: string; reason: string 
   return { subject, text, html, fromName: `${oneLine(o.inviter).slice(0, 60)} via Merlin` };
 }
 
-/** Flow 1: the invite as a favor. The inviter's face, "Dana wants to be able to send you work", why these two, the button. `link`: /i/<id>, open for 7 days. */
+/** Flow 1: the invite as a favor. The inviter's face, "Dana invited you to Merlin", why these two, the button. `link`: /i/<id>, open for 7 days. */
 export function inviteEmail(o: FavorIn & { link: string; stopUrl: string }) {
   const w = favorWords(o);
   const link = oneLine(o.link);

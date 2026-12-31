@@ -13,6 +13,8 @@
  *
  * Pure: no I/O, no clock and relative imports only.
  */
+import { theirSite } from "./clientNames";
+import { OWN_SITE } from "./siteNeeded";
 import { hostOf, suggestCompanies } from "./companyDirectory";
 import { shiftInput, startsApart } from "./dealMore";
 import { dealMonths, earnedOf, endsShort, fullFrom, isDay, monthHours, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep, type MoneyTerm } from "./money";
@@ -401,7 +403,9 @@ export function whoIs(v: { name?: unknown; site?: unknown; company?: unknown }, 
   // `asWritten`: an address no paper gave a name for stays the address.
   const name = alone ? (suggestCompanies(alone, 1)[0]?.name ?? (asWritten ? alone : nameOfSite(alone))) : typed || (site ? (suggestCompanies(site, 1)[0]?.name ?? nameOfSite(site)) : "");
   if (!sameName(name)) return null;
-  return { name, ...(site ? { site } : {}), ...(typeof v.company === "string" && v.company ? { company: v.company.slice(0, 80) } : {}) };
+  // gmail.com, or linkedin.com alone, is nobody's website: two clients who typed it are not one.
+  const own = theirSite(name, site);
+  return { name, ...(own ? { site: own } : {}), ...(typeof v.company === "string" && v.company ? { company: v.company.slice(0, 80) } : {}) };
 }
 /* ---------- one client's agreements ---------- */
 
@@ -763,6 +767,7 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
       if (!c) return no(NO.client);
       const v = whoIs({ name: op.name ?? c.name, site: op.site });
       if (!v || (op.name !== undefined && !nameIn(op.name)) || (op.site && !hostOf(typedText(op.site, 300)))) return no(NO.name, "name");
+      if (op.site && !v.site) return no(OWN_SITE, "name");
       if (v.name.length > MONEY_LIMITS.name) return no(NO.nameLong, "name");
       const other = findClient(source.clients.filter((x) => x !== c), v);
       if (other) return no(NO.other(other.name), "name");

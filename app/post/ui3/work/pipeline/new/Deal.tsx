@@ -176,7 +176,7 @@ function People({ r }: { r: PipelineRec }) {
       {!faces.length && (
         <div className="pn-sec">
           <span>
-            <b>Who decides at {nameOf(r)}?</b>
+            <b>Who makes the call at {nameOf(r)}?</b>
           </span>
           {add}
         </div>

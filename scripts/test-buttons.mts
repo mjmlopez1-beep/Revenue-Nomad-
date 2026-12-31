@@ -262,7 +262,7 @@ if (BROWSER) {
         const { ctx, page } = await open("m_pro", "/?p=companies");
         await page.getByText("Acmewidget Robotics", { exact: true }).filter({ visible: true }).first().click();
         await settle(page, 2500);
-        const add = btn(page, /^Add to targets$/).first();
+        const add = btn(page, /^Add to pipeline$/).first();
         if (await add.count()) {
           await add.click();
           await settle(page);

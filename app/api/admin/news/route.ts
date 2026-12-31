@@ -1,7 +1,7 @@
 /**
  * What the reader of companies' own news pages found (lib/news, RN_NEWS), admins only.
  *
- * GET           the last run's counts, and the dry run's list: website, headline, day, what happened, or why it was dropped
+ * GET           the last run's counts, and the dry run's list: website, what happened, its day and its page, or why it was dropped; never a headline
  * GET ?file=1   the same list as a file
  *
  * The list is deleted 14 days after the dry run began. It reads only: a run starts by itself with the switch.

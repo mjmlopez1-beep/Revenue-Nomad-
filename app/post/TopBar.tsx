@@ -117,7 +117,7 @@ export function CreditsPill({
         onClick={onClick}
         aria-haspopup="dialog"
         aria-expanded={false}
-        aria-label={`${creditsLabel(me.credits)}${owed > 0 ? `, and you owe ${owed}` : ""}${me.meter ? (noneSpent(me.meter) ? `, none spent ${meterPeriodWords(me.meter)}` : `, ${me.meter.leftPct}% of this month's left`) : ""}. Show where they came from.`}
+        aria-label={`${creditsLabel(me.credits)}${owed > 0 ? `, and you owe ${owed}` : ""}${me.meter && noneSpent(me.meter) ? `, none spent ${meterPeriodWords(me.meter)}` : ""}. Show where they came from.`}
         title={
           owed > 0
             ? owedText(owed)

@@ -23,7 +23,7 @@ import { californian, recordCalifornian } from "../california";
 const memo = new WeakMap<State, { month: number; w: World }>();
 /**
  * Parts of the state the world never reads (it reads the graph, facts on file, members and their profiles): a member's own
- * deals and moves above all, which change on every tap on Home (Add to targets, Undo, Not now, a note sent). A commit that
+ * deals and moves above all, which change on every tap on Home (Add to pipeline, Undo, Not now, a note sent). A commit that
  * touched only these keeps the world, instead of working every seat and leader out again for the next read.
  * scripts/test-home-loop.mts reads what it reads and fails when one of these is.
  */

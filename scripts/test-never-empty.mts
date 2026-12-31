@@ -89,9 +89,9 @@ for (const { w, d } of all)
     let kind = "";
     if ((m = /^hired a fractional (.+) leader in (\w+)( \d{4})?\.$/.exec(say))) {
       kind = "signs";
-      const at = held.filter((e) => e.function === m![1]).map((e) => new Date(`${e.start}-15`));
+      const at = held.filter((e) => e.function.toLowerCase() === m![1].toLowerCase()).map((e) => new Date(`${e.start}-15`));
       ok = at.some((x) => x.toLocaleString("en-US", { month: "long", timeZone: "UTC" }) === m![2]);
-    } else if ((m = /^has hired a fractional(?: (.+))? leader\.$/.exec(say))) (kind = "hired"), (ok = held.some((e) => !m![1] || e.function === m![1]));
+    } else if ((m = /^has hired a fractional(?: (.+))? leader\.$/.exec(say))) (kind = "hired"), (ok = held.some((e) => !m![1] || e.function.toLowerCase() === m![1].toLowerCase()));
     else if ((m = /^has hired (\w+) fractional leaders\.$/.exec(say))) (kind = "hired"), (ok = held.length >= ["", "", "two", "three", "four", "five"].indexOf(m[1]) && m[1] !== "");
     else if (/^is similar to your client .+\.$/.test(say)) (kind = "like"), (ok = say.includes(co.get(pub(w.own))!.fields.name));
     else if (/^fits your ideal client\.$/.test(say)) {
@@ -104,7 +104,7 @@ for (const { w, d } of all)
       ok = !p.fits && (!m[1].includes("industry") || i.industries.some((x) => x === c.fields.industry || x === "SaaS")) && (!m[1].includes("size") || i.employees.includes(c.fields.employees)) && (!m[1].includes("revenue") || i.revenue.includes(c.fields.revenue));
     } else if (/^You haven't added .+ yet\.$/.test(p.head)) (kind = "bare"), (ok = !held.length);
     if (/on file/.test(`${p.head} ${p.why ?? ""}`)) ok = false;
-    if ((m = /^They've had a fractional (.+?) leader (?:before|too)\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function === m![1]);
+    if ((m = /^They've hired a fractional (.+?) leader (?:before|too)\.$/.exec(p.why ?? ""))) ok = ok && held.some((e) => e.function.toLowerCase() === m![1].toLowerCase());
     if (/stands out/.test(p.head)) ok = false;
     if ([p.head, p.why ?? ""].some((x) => x.split(/\s+/).length > 12)) ok = false;
     kinds[kind] = (kinds[kind] ?? 0) + 1;

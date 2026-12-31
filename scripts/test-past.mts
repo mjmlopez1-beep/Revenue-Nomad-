@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 let passed = 0;
@@ -452,6 +452,34 @@ const files = () => (existsSync(path.join(dir, "history")) ? readdirSync(path.jo
   check("no lists while the history is younger than a week", (await Lists.freezeWeek(NOW)) === null && (await Lists.weeks()).length === 0, await Lists.weeks());
   for (const w0 of await Lists.weeks()) rmSync(path.join(dir, "history-safe", "lists", `${w0}.json.gz`));
   if (wasBegan) writeFileSync(began, wasBegan);
+  // A file a stop left empty or cut short: read as none, and never the end of the day's work.
+  const saidBefore = console.error;
+  console.error = () => undefined;
+  const oldest = await (async () => {
+    const days: string[] = [];
+    await S.eachPast((_id, c) => { for (const x of [...[...c.facts.values()].map((f) => f.f), ...Object.values(c.looks).map((l) => l!.at)]) days.push(x.slice(0, 10)); });
+    return days.sort()[0];
+  })();
+  for (const [how, text] of [["empty", ""], ["cut short", '{"at":"2026-'], ["with no day in it", "null"]]) {
+    writeFileSync(began, text);
+    eq(`the day it began, ${how}: the oldest day on file instead`, [((await S.pastBegan().catch((e) => String(e))) ?? "").slice(0, 10), (await S.pastBegan().catch((e) => String(e)))?.slice(0, 10)], [oldest, oldest]);
+    writeFileSync(began, text);
+    await S.noteLooks([job("c_broken", 1, ["Data Analyst"])]);
+    eq("  and a look noted then does not make it brand new", (await S.pastBegan().catch((e) => String(e)))?.slice(0, 10), oldest);
+    check("  and it is written whole again", (() => { try { return JSON.parse(readFileSync(began, "utf8")).at.slice(0, 10) === oldest; } catch { return false; } })());
+  }
+  rmSync(began);
+  eq("the day it began, gone altogether: the same", (await S.pastBegan().catch((e) => String(e)))?.slice(0, 10), oldest);
+  const markOf = path.join(dir, "history", "day.json");
+  for (const [how, text] of [["empty", ""], ["cut short", '{"companies":3,"at":"20'], ["with no day in it", "{}"]]) {
+    writeFileSync(markOf, text);
+    check(`the last day's mark, ${how}: counts as none`, (await Tick.lastFold().catch(() => "broken")) === null);
+    const ran = await Tick.pastTick(Date.parse("2027-03-01T09:00:00Z")).catch(() => null);
+    check("  and the day folds, and writes it whole", !!ran && (await Tick.lastFold().catch(() => null))?.at === "2027-03-01T09:00:00.000Z" && !existsSync(`${markOf}.tmp`));
+  }
+  rmSync(markOf);
+  console.error = saidBefore;
+  if (wasBegan) writeFileSync(began, wasBegan);
   check("the day it began is kept, and goes off-site", !!wasBegan && safeRel("history-safe/began.json"));
   const r = await Tick.pastTick(NOW);
   check("the day folds and Monday's lists are made", !!r && (await Lists.weeks()).join() === "2027-03-01", [r, await Lists.weeks()]);
@@ -477,6 +505,13 @@ const files = () => (existsSync(path.join(dir, "history")) ? readdirSync(path.jo
   });
   const n = (await Lists.countWeeks()).filter((x) => x.rule === "two-1")[0];
   eq("counted later: who asked on the list, and who did of all the others", [n.picked, n.already, n.asked, n.others, n.othersAsked], [1, 0, 1, 4, 1]);
+  const lists = path.join(dir, "history-safe", "lists");
+  const full = await Lists.countWeeks();
+  for (const [how, b] of [["empty", Buffer.alloc(0)], ["cut short", bytes.subarray(0, bytes.length >> 1)], ["with no list in it", gzipSync("null")]] as const) {
+    writeFileSync(path.join(lists, "2027-02-22.json.gz"), b);
+    eq(`a list ${how}: read as none, and the others are counted as before`, [await Lists.readWeek("2027-02-22").catch(() => "broken"), await Lists.countWeeks().catch(() => "broken")], [null, full]);
+  }
+  rmSync(path.join(lists, "2027-02-22.json.gz"));
   await Lists.dropOldWeeks(NOW + 740 * DAY);
   eq("lists go after 24 months", await Lists.weeks(), []);
 

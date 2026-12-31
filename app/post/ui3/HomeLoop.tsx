@@ -28,7 +28,7 @@ import { useToast } from "../../ui/shared";
 import { trySave } from "../../ui/tryAgain";
 import { SlackConnect } from "../../ui/SlackConnect";
 import { useUi } from "../ui";
-import { loadPipeline, pipelineAct, undoAll, usePipeline } from "../pipelineStore";
+import { loadPipeline, pipelineAct, pipelineNow, undoAll, usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -336,8 +336,9 @@ function Picks({ day, n }: { day: HomeDay; n: number }) {
   );
 }
 
-/** What a pick's buttons do, on this page and on the new Home (home3/Home3.tsx). */
-export function usePick(p: DayPick) {
+/** What a pick's buttons do, on this page, on the new Home (home3/Home3.tsx) and on Pipeline (`deals`: a company added there leaves the list, so its Undo comes with the toast). */
+export function usePick(p: DayPick, deals = false) {
+  const c = useApp();
   const ui = useUi();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -359,9 +360,16 @@ export function usePick(p: DayPick) {
         // The trial: opened with one of the day's opens first, then added. A refusal there says why itself.
         if (p.can === "open-add" && !(await open!())) return false;
         const r = await pipelineAct({ type: "pipeline.add", companyIds: [id], from: "crystal" });
-        toast(r.ok ? `${name} is in your targets.` : r.message, !r.ok);
+        const entry = deals && r.ok ? pipelineNow()?.entries.find((e) => e.company === id)?.id : undefined;
+        toast(r.ok ? `${name} is in your pipeline.` : r.message, !r.ok, entry ? { action: { label: "Undo", onClick: () => void out(entry) } } : undefined);
         return r.ok;
       });
+    });
+  const out = (entry: string) =>
+    tapDay({ t: "undo", id }, async () => {
+      const r = await pipelineAct({ type: "pipeline.remove", id: entry });
+      toast(r.ok ? `${name} is out of your pipeline.` : r.message, !r.ok);
+      return r.ok;
     });
   const undo = () =>
     run(async () => {
@@ -374,12 +382,19 @@ export function usePick(p: DayPick) {
   const notNow = () =>
     run(async () => {
       await tapDay({ t: "notNow", id }, async () => {
-        const r = await ui.act({ type: "move", id, op: "snooze" }, { quiet: true, silentError: true });
-        toast(r.ok ? "Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
+        // Not now is for good, on every Home.
+        const r = await ui.act({ type: "move", id, op: "snooze", gone: true }, { quiet: true, silentError: true });
+        toast(r.ok ? "Removed from Home." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void trySave(toast, () => ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true })).then(() => loadDay()) } } : undefined);
         return r.ok;
       });
     });
-  const openFree = () => run(async () => void ((await open!()) && (await loadDay())));
+  const openFree = () =>
+    run(async () => {
+      if (!(await open!())) return;
+      void loadDay();
+      // In the first days, what was unlocked is what they came to see.
+      if (c.me.firstday || c.me.session) c.openCompany(p.co.id);
+    });
   return { name, busy, waiting: !!p.entry?.startsWith("new:"), add, undo, notNow, openFree };
 }
 function PickRow({ p }: { p: DayPick }) {
@@ -425,7 +440,7 @@ function PickRow({ p }: { p: DayPick }) {
           <>
             <span className="dl-in" role="status">
               <Ic n="check" />
-              In your targets
+              In your pipeline
             </span>
             <button type="button" className="dl-link" data-pick-undo disabled={busy || waiting} onClick={() => void undo()}>
               Undo
@@ -434,13 +449,13 @@ function PickRow({ p }: { p: DayPick }) {
         ) : p.state === "moved" ? (
           <span className="dl-in" role="status">
             <Ic n="check" />
-            {p.asked ? "Intro asked" : "Note sent"}
+            {p.asked ? "Intro requested" : "Note sent"}
           </span>
         ) : (
           <>
             {p.can === "add" || p.can === "open-add" ? (
-              <button type="button" className="m-btn m-btn-primary" data-pick-add disabled={busy} aria-label={`Add ${name} to targets`} onClick={() => void add()}>
-                Add to targets
+              <button type="button" className="m-btn m-btn-primary" data-pick-add disabled={busy} aria-label={`Add ${name} to pipeline`} onClick={() => void add()}>
+                Add to pipeline
               </button>
             ) : p.can === "open-free" ? (
               <button type="button" className="m-btn m-btn-primary" data-pick-open disabled={busy} onClick={() => void openFree()}>
@@ -453,7 +468,7 @@ function PickRow({ p }: { p: DayPick }) {
                 {CAPPED_SHORT}
               </button>
             ) : (
-              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named />
+              <UnlockCoButton i={{ c: { id, empty: p.empty } }} className="m-btn m-btn-secondary" named onOpened={c.me.firstday || c.me.session ? () => c.openCompany(id) : undefined} />
             )}
             <button type="button" className="dl-link" data-pick-notnow disabled={busy} aria-label={`Not now: ${name}`} onClick={() => void notNow()}>
               Not now
@@ -504,7 +519,7 @@ function Targets({ day, n }: { day: HomeDay; n: number }) {
 }
 
 /** `first`: the first target, the card that is the page: why now is its title, and the next step says "Next". `again`: the page's headline asks for that step already. */
-function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?: boolean; again?: boolean }) {
+export function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?: boolean; again?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const ui = useUi();
@@ -542,12 +557,12 @@ function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?:
           ))}
         </ol>
       ) : null}
-      <h3 className="dl-h3 sm">{!w ? "Finding who you know." : first && !again ? nextWords(w) : w.head}</h3>
+      <h3 className="dl-h3 sm">{!w ? "Checking who you know there." : first && !again ? nextWords(w) : w.head}</h3>
       {moves && !first ? (
         <p className="dl-moves">
           <b>
             <Ic n="check" />
-            In your targets.
+            In your pipeline.
           </b>{" "}
           {moves}
         </p>
@@ -567,7 +582,7 @@ function TargetCard({ t, first = false, again = false }: { t: DayTarget; first?:
               {w.button}
             </a>
             <button type="button" className="dl-link" onClick={() => ui.openAdd({ companyId: t.co.id, mode: "person" })}>
-              Add who you find
+              Add a contact
             </button>
           </>
         ) : (
@@ -621,7 +636,7 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
     if (busy || !f.entry) return;
     setNote(false);
     setBusy(true);
-    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry! })));
+    await tapDay({ t: "followed", key: f.key }, async () => said(await pipelineAct({ type: "pipeline.snooze", id: f.entry!, tomorrow: true })));
     setBusy(false);
   };
   const rec = f.entry ? (pipe?.entries.find((e) => e.id === f.entry) ?? null) : null;
@@ -664,6 +679,8 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
       }
     }
   };
+  // Back tomorrow, on every Home.
+  const laterWord = "Later";
   const away = () => void (f.hide === "later" ? later() : hide());
   const sheet =
     note && rec ? (
@@ -677,11 +694,11 @@ export function useFollow(f: DayFollow, pipe: PipelineView | null) {
           onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => said(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
         />
     ) : null;
-  return { busy, toDeal, go: () => void go(), away, sheet };
+  return { busy, toDeal, go: () => void go(), away, sheet, awayWord: f.hide === "later" ? laterWord : "Hide" };
 }
-function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
+export function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
   const c = useApp();
-  const { busy, toDeal, go, away, sheet } = useFollow(f, pipe);
+  const { busy, toDeal, go, away, sheet, awayWord } = useFollow(f, pipe);
   return (
     <li className="dl-f" data-follow={f.kind} data-follow-key={f.key}>
       <button type="button" className="dl-f-t" onClick={toDeal}>
@@ -689,8 +706,8 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
       </button>
       <div className="dl-f-b">
         <span className={`dl-why ${f.tone}`}>{f.why}</span>
-        <button type="button" className="dl-link" data-follow-hide disabled={busy} title={f.hide === "later" ? "Not now" : "Hide"} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={away}>
-          {c.me.look2?.home ? <Ic n="x" /> : f.hide === "later" ? "Not now" : "Hide"}
+        <button type="button" className="dl-link" data-follow-hide disabled={busy} title={awayWord} aria-label={`${awayWord}: ${f.title}`} onClick={away}>
+          {c.me.look2?.home ? <Ic n="x" /> : awayWord}
         </button>
         <button type="button" className="m-btn m-btn-secondary dl-f-go" data-follow-go disabled={busy} onClick={go}>
           {f.button}
@@ -703,7 +720,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
 
 /* ---------- 4. Your Fractional Network ---------- */
 
-function Network({ net, n }: { net: DayNetwork; n: number }) {
+export function Network({ net, n }: { net: DayNetwork; n: number }) {
   const c = useApp();
   const [all, setAll] = usePlace<boolean>("home.joins", false);
   const { connect, joins, pod } = net;

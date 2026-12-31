@@ -323,7 +323,7 @@ export function matchWhy(sig: RawSignal, p: RadarProfile, nowMs = Date.now()): s
       // A firm behind one of the member's own seat companies: the history, named (theirs alone).
       if (hist) return `${historyWords(shortFirm(sig.inv.firm), hist.name)} ${whoBuysWords(sig.inv.firm)}`;
       // Anyone else: the firm is not named.
-      return sig.kind === "investor-add-on" ? `Two companies coming together under one owner${where}` : `New owners usually bring in operators${where}`;
+      return sig.kind === "investor-add-on" ? `Two companies coming together under one owner${where}` : `${ownsIt(sig.inv) ? "New owners usually bring in operators" : NEW_MONEY}${where}`;
     case "people-move":
       // Someone the member worked with at a seat is there now: a warm way in for any function, the member's alone.
       return sig.w ? `${WAVE_WHY["people-move"]}${where}` : null;
@@ -365,9 +365,14 @@ export const INVESTOR_HISTORY_P = 2;
 /** Anyone else: a light prior by function (the matrix's pe-portfolio-add), never High (capped under it). */
 export const INVESTOR_PRIORS: Record<string, number> = { Finance: 0.2, Operations: 0.15, RevOps: 0.15, Sales: 0.12, Marketing: 0.1, People: 0.1 };
 
+/** The source says the investor took control: a platform or an add-on, or a control stake (radar/index.ts `whole`). */
+const ownsIt = (x: NonNullable<RawSignal["inv"]>) => !!x.deal || x.stake === "control";
+/** A stake, or no word on how much: the company has a new investor, never a new owner. */
+const NEW_MONEY = "New investors often want faster growth";
+
 /**
  * An investor signal's why-now, never naming the company (the row and the card name it when the member may see it):
- * "Joined Northfield Capital's portfolio on Dec 12 · new owners usually bring in operators fast". For RevOps, the
+ * "Joined Northfield Capital's portfolio on Dec 12 · new owners usually bring in operators fast", or "new investors often want faster growth" where control is not stated. For RevOps, the
  * private equity paths say so: a new platform with a Sales leader search open or one that ended, or two brands merging.
  */
 export function investorWhyNow(sig: Pick<RawSignal, "kind" | "inv">, fn: string, followed: boolean): string {
@@ -384,6 +389,7 @@ export function investorWhyNow(sig: Pick<RawSignal, "kind" | "inv">, fn: string,
   }
   const head = `Joined ${firm}'s portfolio${platform ? " as a platform" : ""}${on}`;
   if (fn === "RevOps" && platform && sales) return `${head}, ${sales} · a new platform usually hires its VP RevOps next`;
+  if (!ownsIt(x)) return `${head} · ${NEW_MONEY[0].toLowerCase()}${NEW_MONEY.slice(1)}`;
   if (fn === "RevOps") return `${head} · new owners usually rebuild the revenue engine`;
   return `${head} · new owners usually bring in operators fast`;
 }

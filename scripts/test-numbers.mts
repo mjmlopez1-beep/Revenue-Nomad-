@@ -336,7 +336,7 @@ async function main() {
       empty: (document.querySelector("[data-empty]") as HTMLElement | null)?.dataset.empty ?? null,
       emptyText: (document.querySelector("[data-empty]") as HTMLElement | null)?.innerText.replace(/\s+/g, " ") ?? "",
       rows: document.querySelectorAll(".opps .m-row[data-co], .opps [data-row]").length,
-      adds: [...document.querySelectorAll("button")].filter((b) => b.innerText.trim() === "Add to targets").length,
+      adds: [...document.querySelectorAll("button")].filter((b) => b.innerText.trim() === "Add to pipeline").length,
     }));
   // The picked list's answer is here: its heading is words, no bone. Its count comes with it, and All Companies with nothing
   // on has none (it never says how many companies Merlin holds), so there is none to wait for.
@@ -367,7 +367,7 @@ async function main() {
       if (qf && chipN !== null && chipN !== "" && chipN !== s.n) bad.push(`${tab}+${qf}: ${s.n} listed, the filter shows ${chipN}`);
     } else if (s.own !== s.tabs[tab]) bad.push(`${tab}+${qf}: the list says it is of ${s.own}, the tab says ${s.tabs[tab]}`);
     if (tab !== "all" && (qf ? chipN !== null && chipN !== "" && chipN !== s.n : s.n !== s.tabs[tab])) bad.push(`${tab}+${qf}: ${s.n} listed, the ${qf ? `filter shows ${chipN}` : `tab shows ${s.tabs[tab]}`}`);
-    if (tab === "saved" && s.adds > 0) bad.push(`${tab}+${qf}: ${s.adds} rows under Your targets offer Add to targets`);
+    if (tab === "saved" && s.adds > 0) bad.push(`${tab}+${qf}: ${s.adds} rows under Your targets offer Add to pipeline`);
     if (qf && s.n === "0" && Number(s.own) > 0) {
       emptied++;
       if (!(s.empty === "filter" && /^None of /.test(s.head) && /Clear filter/.test(s.emptyText))) bad.push(`${tab}+${qf}: emptied by the filter, but it says "${s.head}" / "${s.emptyText}"`);

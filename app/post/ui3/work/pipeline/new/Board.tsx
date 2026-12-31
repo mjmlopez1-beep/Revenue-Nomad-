@@ -10,6 +10,7 @@ import { BOARD_SHOWS, boardOf, closedOf, findDeals, priceOf, type BoardRow, type
 import { OPEN_STAGES, STAGE_WORDS, type MoveStage, type Stage } from "@/lib/pipeline";
 import { SendRetry } from "../../../../send/SendRetry";
 import { WIc } from "../../icons";
+import { useStageStart } from "../start/slot";
 import { CardBox, focusNew, useMore } from "./kit";
 import { Mark, factsLine, nameOf, useHost, useTitle } from "./host";
 
@@ -155,6 +156,7 @@ function Column({ stage, onDrop }: { stage: Stage; onDrop: (id: string, stage: M
   const rows = boardOf(h.deals, stage, h.x);
   const { shown, left, more } = useMore(rows, BOARD_SHOWS);
   const [over, setOver] = useState(false);
+  const { act, more: fits } = useStageStart(stage);
   return (
     <section
       className={`pn-col${over ? " is-over" : ""}`}
@@ -168,10 +170,12 @@ function Column({ stage, onDrop }: { stage: Stage; onDrop: (id: string, stage: M
         <h2>{STAGE_WORDS[stage]}</h2>
         <span>{rows.length}</span>
       </header>
+      {act}
       {shown.map((v) => (
         <DealTile key={v.rec.id} row={v} drag />
       ))}
-      {!rows.length && <p className="pn-empty">{NONE[stage]}</p>}
+      {!rows.length && !act && <p className="pn-empty">{NONE[stage]}</p>}
+      {fits}
       {left > 0 && (
         <button type="button" className="pn-more" onClick={more}>
           See {left} more

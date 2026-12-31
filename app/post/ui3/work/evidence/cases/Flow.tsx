@@ -36,7 +36,7 @@ const NONE: QuoteDraft = { text: "", by: "", title: "" };
 export function ClientMark({ name, site, s = 44 }: { name: string; site?: string; s?: number }) {
   return (
     <span className="m-logo" style={{ "--s": `${s}px`, "--fs": "16px" } as React.CSSProperties} aria-hidden="true">
-      <CompanyLogo name={name || "?"} domain={site ? hostOf(site) : null} hidden={false} seed={name} letters={2} />
+      <CompanyLogo name={name || "?"} domain={site ? hostOf(site) : null} hidden={false} seed={name} letters={1} />
     </span>
   );
 }

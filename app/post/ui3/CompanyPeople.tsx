@@ -32,7 +32,8 @@ import { ClayAdd, ClayButton, ClayValue, ENRICH_EMAIL, useClayFind } from "../cl
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { noEmailWords } from "../NoEmail";
-import { emailOnFile } from "../company/sections/env";
+import { emailOnFile, holderDraft, knownHolder } from "./personNote";
+export { holderDraft } from "./personNote";
 import { Art } from "./illustrations";
 import { BallArt } from "../ball";
 import { Ic } from "./icons";
@@ -82,13 +83,6 @@ export function useHolderKnown(i: CoInfo, s: Pick<SeatLine, "id" | "name">): Kno
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => knownHolder(known, i, s), [known, i, s.id, s.name]);
 }
-function knownHolder(known: KnownView | null | undefined, i: CoInfo, s: Pick<SeatLine, "id" | "name">): KnownPersonView | null {
-  if (!known || !s.name || i.c.hidden) return null;
-  const all = [...(known.holders ?? []), ...known.people].filter((x) => !x.away);
-  const nk = nameKey(s.name);
-  return all.find((x) => x.seats?.includes(s.id)) ?? all.find((x) => !!nk && nameKey(x.name) === nk && (x.company === i.c.id || !!x.seats?.length)) ?? null;
-}
-
 /** The same for a note opened with no seat worked out yet. */
 export function useSeatKnown(i: CoInfo | null, s: Pick<SeatLine, "id" | "name"> | null): KnownPersonView | null {
   const known = useKnown().known;
@@ -366,22 +360,6 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
       <p className="m-small pc-note">{i.c.hidden ? "This company is locked: who held its seats opens with it. Nothing is spent until you say yes." : "Merlin never sends anything for you."}</p>
     </PopCard>
   );
-}
-
-/** A seat holder as a Move, for the note (Message on Merlin, Invite to connect): only a name the record shows. */
-export function holderDraft(i: CoInfo, s: SeatLine, act: "merlin" | "invite", known: KnownPersonView | null = null, own: string | null = null): { m: Move; row: RadarRow } {
-  const base = { id: i.c.id, name: i.c.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "" };
-  const file = s.name ? emailOnFile([...s.e.people, ...i.c.people], s.name) : null;
-  // Their address on file, else the member's own for them; and how well they know them, from their own contacts alone.
-  const mine = file ? null : known?.email ?? own;
-  const tie = peerTieOf(known);
-  const email = file ?? mine;
-  // Someone in the seat now: the catch-up note, on Merlin when they are a member, else from the member's own mail.
-  const invite = act === "invite" && !peerLine(s);
-  return {
-    m: { ...base, way: { kind: "holder", seatId: s.id, fn: s.fn, role: s.role, name: s.name, member: s.member, invite: s.invite, email, ...(s.active ? { now: true } : s.undated ? { undated: true as const } : {}), tie, ...(mine ? { own: true as const } : {}) }, do: invite ? "holderInvite" : "holderMessage" },
-    row: { id: i.c.id, kinds: [], lines: [] },
-  };
 }
 
 /** The one action for a fractional who held a seat there. */

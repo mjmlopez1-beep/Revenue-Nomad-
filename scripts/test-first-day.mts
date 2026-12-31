@@ -133,7 +133,11 @@ console.log("\n2. The first Home in the trial");
   await firstdayHome(TOK.NEW);
   check("reading it twice opens nothing more", (await lines("NEW", "unlock")).filter((l) => l.why === "plan").length === opens && opens === 4, opens);
   await performPipeline(TOK.NEW, { type: "pipeline.add", companyIds: [h.lead!.id] } as never);
-  check("the note used: the company is in the pipeline, and the page has the deal", !!(await firstdayHome(TOK.NEW))!.lead?.deal);
+  check("the note used: the company is in the pipeline, and the page has the deal, not sent yet", !!(await firstdayHome(TOK.NEW))!.lead?.deal && !(await firstdayHome(TOK.NEW))!.lead?.sent);
+  await performPipeline(TOK.NEW, { type: "pipeline.sent", companyId: h.lead!.id, from: "record", to: { name: "Tom Marshmade", role: null }, channel: "email", mark: true } as never);
+  check("they say they sent it: the page knows", (await firstdayHome(TOK.NEW))!.lead?.sent === true, (await firstdayHome(TOK.NEW))!.lead);
+  const opened = await T.perform(TOK.NEW, { type: "firstday", op: "seen" } as never);
+  check("the five it opened go to the page's own table with their names", (opened as { ids?: string[] }).ids?.length === 5, opened);
 }
 
 console.log("\n3. Free: a trial they had before, and a test member on Free");
@@ -195,10 +199,18 @@ console.log("\n4. Nobody stuck");
   check("a refused client takes all 3 back", (await credits("DAY1")) === 22, await credits("DAY1"));
   delete process.env.RN_ADMIN_EMAILS;
   // Not now, then finished later: the trial runs already.
-  await act("CAL", { type: "profile", function: "Sales", setupLater: true });
-  check("Not now starts the trial as before", (await trialOn("CAL")) && (await me("CAL")).firstday === "new");
+  await act("CAL", { type: "profile", setupLater: true, firstday: true });
+  check("Not now: the unlock step comes all the same, and the trial waits for it", !(await trialOn("CAL")) && (await me("CAL")).firstday === "step" && (await me("CAL")).setupLater === true, await me("CAL").then((m) => [m.firstday, m.setupLater]));
+  await T.billingVisit(TOK.CAL);
+  check("nor does a visit start it", !(await trialOn("CAL")));
+  const nn = (await firstdayStep(TOK.CAL))!;
+  check("with nothing answered: three open roles, and nobody says they fit", nn.picks.length === 3 && !nn.skip && nn.plain === true && nn.trial, nn);
+  await act("CAL", unlock(nn.picks[0].id));
+  check("one opens for the same 3 credits, and a client can be added there", (await credits("CAL")) === 22 && (await firstdayStep(TOK.CAL))!.addClient === true);
+  await done("CAL");
+  check("the trial starts after it, and the first Home opens", (await trialOn("CAL")) && (await me("CAL")).firstday === "home");
   await finish("CAL");
-  check("finished later: the first Home at once, nothing to pay", (await me("CAL")).firstday === "home" && (await firstdayStep(TOK.CAL))!.skip === true);
+  check("set-up finished later: the first Home still, nothing to pay again", (await me("CAL")).firstday === "home" && !(await me("CAL")).setupLater && (await firstdayStep(TOK.CAL))!.skip === true && (await credits("CAL")) === 22);
   const h = (await firstdayHome(TOK.CAL))!;
   check("with its five companies", !!h.lead?.name && h.more.length === 4, h);
   // Set up long ago, before the first day was there: it never begins.

@@ -416,7 +416,7 @@ export function NoteSheet({
                 : ways.locked
                   ? freeEmail ? freeEmailWords(first) : lockedEmailWords(first)
                   : to
-                  ? `No email yet for ${first}.`
+                  ? to.name
                   : facts.kind === "roleCold" || m.open
                     ? `${hiringManager(m.open?.title ?? facts.role)}. ${m.open?.noLink ? "Copy the note, or find who decides first." : "Copy the note and send it where the posting says."}`
                     : "Nobody named here yet. Copy the note, or find who decides first."}

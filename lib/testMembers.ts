@@ -12,7 +12,7 @@
  * takes off what it added (adminRemoveMember), then the account-deletion path (purgeMember),
  * at once, so nothing is left. Nothing here sends an email or calls another service.
  */
-import { randomBytes } from "crypto";
+import { randomBytes, randomInt } from "crypto";
 import { ActionError, isAdmin, loadSeed, loadState, memberByToken, perform, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { addSignIn } from "./signin";
 import { tidy } from "./tableFields";
@@ -71,14 +71,23 @@ function testById(s: State, memberId: unknown) {
   return m;
 }
 
-/** A name to show: one line, at most 80 characters. Empty: "Test Member N", the next number free. */
+/** Made-up names for a test member nobody named: first and last, as a real sign-up has, so every check set-up makes on a name passes. */
+const FIRSTS = ["Avery", "Blair", "Casey", "Devon", "Ellis", "Frankie", "Harper", "Jules", "Kendall", "Logan", "Morgan", "Noel", "Parker", "Quinn", "Reese", "Sasha", "Tatum", "Wren"];
+const LASTS = ["Ashgrove", "Brightwater", "Coldbrook", "Dunfield", "Eastmoor", "Fernsby", "Greyfell", "Hollowell", "Kingsmere", "Larkmoor", "Marlowe", "Northgate", "Oakhurst", "Pemberly", "Ravenhill", "Stonebridge", "Thornbury", "Westerly"];
+/** A name to show: one line, at most 80 characters. Empty: a made-up first and last name no member has. */
 function nameFor(s: State, raw: unknown): string {
   const name = tidy(raw, 80);
   if (name) return name;
-  const taken = new Set(testsOf(s).map((m) => m.name));
-  let n = testsOf(s).length + 1;
-  while (taken.has(`Test Member ${n}`)) n++;
-  return `Test Member ${n}`;
+  const taken = new Set(s.members.map((m) => m.name));
+  const all = LASTS.length * FIRSTS.length;
+  // 37 has no factor in common with the count, so every pair comes up once before any comes up again.
+  const from = randomInt(all);
+  for (let k = 0; k < all; k++) {
+    const n = (from + k * 37) % all;
+    const made = `${FIRSTS[n % FIRSTS.length]} ${LASTS[Math.floor(n / FIRSTS.length)]}`;
+    if (!taken.has(made)) return made;
+  }
+  return `${FIRSTS[from % FIRSTS.length]} ${LASTS[0]}`;
 }
 
 export async function listTestMembers(token: string | null, nowMs = Date.now()): Promise<TestMemberRow[]> {

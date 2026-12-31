@@ -11,7 +11,7 @@
  *
  * Every number is a real count. No discount and no offer: Pro at its own price (lib/billing/rules.ts).
  */
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { PRICES } from "@/lib/billing/rules";
 
 import { EARN_LEAD } from "@/lib/afterTrialWords";
@@ -32,7 +32,7 @@ export function trialTiles(n: After["numbers"]): { n: number; t: string }[] {
   return [
     { n: n.opened, t: n.opened === 1 ? "company opened free" : "companies opened free" },
     { n: n.notes, t: n.notes === 1 ? "note sent" : "notes sent" },
-    { n: n.conversations, t: n.conversations === 1 ? "conversation opened" : "conversations opened" },
+    { n: n.conversations, t: n.conversations === 1 ? "conversation started" : "conversations started" },
   ].filter((x) => x.n > 0);
 }
 
@@ -66,11 +66,11 @@ export function easyFacts(infos: readonly CoInfo[], pipeIds: readonly string[], 
   return out;
 }
 
-function ProBlock({ after, primary }: { after: After; primary: boolean }) {
+function ProBlock({ after, primary, not }: { after: After; primary: boolean; not: ReactNode }) {
   const tiles = trialTiles(after.numbers);
   return (
     <div className="at-step" data-at="pro">
-      <h2>{tiles.length ? "Here is what your trial gave you" : "Pro keeps every company open"}</h2>
+      <h2>{tiles.length ? "What you got from your trial" : "Pro keeps every company open"}</h2>
       {tiles.length ? (
         <ul className="at-nums" aria-label="Your trial">
           {tiles.map((x) => (
@@ -89,28 +89,35 @@ function ProBlock({ after, primary }: { after: After; primary: boolean }) {
           {CHOOSE_PRO}
           <Ic n="arrow" />
         </button>
+        {not}
       </div>
     </div>
   );
 }
 
-export function AfterTrialCard({ after, step = null }: { after: After; /** The step Home's own card asks for (RN_LOOK_HOME): it is not asked for again here. */ step?: string | null }) {
+export function AfterTrialCard({ after, step = null, onNotNow }: { /** The new Home: the card stays until they act or put it away. */ onNotNow?: () => void; after: After; /** The step Home's own card asks for (RN_LOOK_HOME): it is not asked for again here. */ step?: string | null }) {
   const c = useApp();
   const pipe = usePipeline(false).view;
   const pipeIds = useMemo(() => (pipe?.entries ?? []).filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company), [pipe]);
   const facts = useMemo(() => (after.lane === "gave" || after.lane === "quiet" ? easyFacts(c.infos, pipeIds) : []), [after.lane, c.infos, pipeIds]);
+  // Beside the card's last button.
+  const not = onNotNow ? (
+    <button type="button" className="h4-link at-not" onClick={onNotNow} aria-label="Not now: Your trial ended">
+      Not now
+    </button>
+  ) : null;
   return (
     <section className="m-panel m-tabbed at-card" aria-labelledby="at-h" data-lane={after.lane}>
       <p className="m-eyebrow tab forest" id="at-h">
         Your trial ended
       </p>
-      {after.lane === "aha" ? <ProBlock after={after} primary /> : null}
+      {after.lane === "aha" ? <ProBlock after={after} primary not={not} /> : null}
       {after.lane === "halfway" ? (
         <>
           {step === "network" ? null : (
           <div className="at-step" data-at="network">
             <h2>Connect your network</h2>
-            <p className="at-lead">See who can introduce you at each target.</p>
+            <p className="at-lead">See who can introduce you to each target.</p>
             <div className="at-acts">
               <button type="button" className="m-btn m-btn-primary" onClick={() => c.start.runJourney("network")}>
                 Connect your network
@@ -119,7 +126,7 @@ export function AfterTrialCard({ after, step = null }: { after: After; /** The s
             </div>
           </div>
           )}
-          <ProBlock after={after} primary={false} />
+          <ProBlock after={after} primary={false} not={not} />
         </>
       ) : null}
       {after.lane === "gave" || after.lane === "quiet" ? (
@@ -147,9 +154,11 @@ export function AfterTrialCard({ after, step = null }: { after: After; /** The s
                   Add a seat you held
                   <Ic n="arrow" />
                 </button>
+                {not}
               </div>
             </>
           )}
+          {facts.length ? not : null}
         </div>
       ) : null}
     </section>

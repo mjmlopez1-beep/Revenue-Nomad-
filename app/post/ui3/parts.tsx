@@ -78,11 +78,11 @@ export function CoLogo({ i, s = 40, name }: { i: CoInfo; s?: number; name?: stri
     // data-initials: what the tile shows while its picture is on its way (shell.css), so the space is never a blank square.
     <span
       className={`m-logo${locked ? " locked" : ""}`}
-      data-initials={locked ? undefined : companyInitials(shown!).slice(0, s < 24 ? 1 : 2)}
+      data-initials={locked ? undefined : companyInitials(shown!).slice(0, 1)}
       style={{ "--s": `${s}px`, "--fs": avFs(s), ...(locked ? {} : { "--mt-bg": coTint(shown!).background, "--mt-fg": coTint(shown!).color }) } as CSSProperties}
       aria-hidden="true"
     >
-      <CompanyLogo name={locked ? "Locked company" : shown!} domain={i.domain} hidden={locked} seed={i.c.id} letters={s < 24 ? 1 : 2} />
+      <CompanyLogo name={locked ? "Locked company" : shown!} domain={i.domain} hidden={locked} seed={i.c.id} letters={1} />
     </span>
   );
 }

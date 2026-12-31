@@ -50,3 +50,6 @@
   font: 600 12px/14px var(--m-f-text);
   color: var(--m-muted);
 }
+/* Set-up's own four steps (the first day). */
+.pb-own .pb-g { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.pb-own .pb-t span:last-child { color: var(--m-ink); letter-spacing: 0; }

@@ -15,6 +15,7 @@ import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "../new
 import { DealSite } from "../new/DealSite";
 import { LeadOn, useNewLead } from "../../evidence/proof/LeadOn";
 import { FirstDeal } from "../new/Today";
+import { StartWide } from "../start/slot";
 import { PayCell } from "./PayCell";
 import { ShortCell, WonStand } from "./moneyBits";
 
@@ -34,23 +35,26 @@ const Seg = ({ n }: { n: number }) => (
 );
 
 /** Where the member was, and the deal beside the table, for the way back from a deal's own page. */
-let kept: { tab: Tab; board: boolean; on?: string } = { tab: "open", board: false };
+let kept: { tab: Tab; board: boolean | null; on?: string } = { tab: "open", board: null };
 
 export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q: string) => void; intros: ReactNode; /** "Set up", while Money waits for it. */ extra?: ReactNode; toMoney: (client?: string) => void }) {
   const h = useHost();
   const { deals, x } = h;
   const [tab, setTab] = useState<Tab>(kept.tab);
-  const [board, setBoard] = useState(kept.board);
-  useEffect(() => void (kept = { ...kept, tab, board }), [tab, board]);
+  // A Pipeline that began on its start page opens on the board, where the stages it showed are.
+  const [picked, setBoard] = useState(kept.board);
+  const { start } = h.view;
+  const board = picked ?? !!start?.fresh;
+  useEffect(() => void (kept = { ...kept, tab, board: picked }), [tab, picked]);
   const { need, rows } = openRows(deals, x);
   const { won, quiet } = closedOf(deals, x);
   const lost = lostRows(deals, x);
   const n = { open: deals.filter((r) => isOpen(r.stage)).length, won: won.length, lost: lost.length, quiet: quiet.length };
   const none = deals.length === 0;
   const head = none
-    ? "See your next step every day."
+    ? start ? "Your deals" : "See your next step every day."
     : q.trim() || tab === "open"
-      ? needHead(need)
+      ? !need && start?.act && !q.trim() ? "Your deals" : needHead(need) // prettier-ignore
       : tab === "won"
         ? n.won === 0 ? "No deal is won yet." : n.won === 1 ? "You won 1 deal." : `You won ${n.won.toLocaleString("en-US")} deals.` // prettier-ignore
         : tab === "lost"
@@ -67,14 +71,16 @@ export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q
         <div className="bi-act">
           {extra}
           {!none && <FindBox q={q} set={setQ} />}
-          {!none && (
+          {(!none || (start && start.act?.key !== "first")) && (
             <Btn lime onClick={h.add}>
               + Add a deal
             </Btn>
           )}
         </div>
       </header>
-      {none ? (
+      {none && start ? (
+        <WideBoard intros={intros} />
+      ) : none ? (
         <FirstDeal />
       ) : (
         <>
@@ -116,6 +122,7 @@ export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q
                   </div>
                 )}
               </div>
+              {tab === "open" && !board && <StartWide />}
               {tab === "open" && (board ? <WideBoard intros={intros} /> : <Open rows={rows} intros={intros} />)}
               {tab === "won" && <Won rows={won.map((v) => v.rec)} toMoney={toMoney} />}
               {tab === "lost" && <Lost rows={lost} />}

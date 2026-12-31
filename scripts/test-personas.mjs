@@ -758,7 +758,7 @@ async function personaTrial(r, device) {
   const draftedOn = (await p.locator("[data-people]").filter({ visible: true }).count()) ? "the company page" : "Warm Paths";
   const sentBefore = gmailSent.length;
   const outBefore = ((await req("GET", "/api/send", { token: r.token })).json?.view?.items ?? []).length;
-  // The company page's header (owner 2026-12-11) leads with Add to targets until the company is in the member's targets,
+  // The company page's header (owner 2026-12-11) leads with Add to pipeline until the company is in the member's targets,
   // and keeps Draft a note in its More menu: open it there when the page's main button is not a note.
   const mainNote = p.getByRole("button", { name: /^(Draft a note|Write a note|Draft a note to .+|Write to .+|Draft the note|Start with a direct note|Reconnect|Discuss opportunity|Request an intro|Ask .+|Message .+)$/ });
   if (!(await mainNote.count()) && (await p.locator(".cv-more").count())) {

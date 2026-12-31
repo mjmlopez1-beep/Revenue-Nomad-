@@ -37,3 +37,12 @@ export function takeAnswer(key: "google" | "slack"): string | null {
   window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
   return /^[a-z]{1,12}$/.test(v) ? v : null;
 }
+/** Where closing the open note goes back to (Session.tsx, "Write" beside someone they know). Taken once. */
+export const noteBack: { at: { id: string; screen: SessionScreen } | null } = { at: null };
+export function backFromNote(id: string): boolean {
+  const x = noteBack.at;
+  noteBack.at = null;
+  if (!x || x.id !== id) return false;
+  openSession(x.screen, true);
+  return true;
+}

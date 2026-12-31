@@ -197,7 +197,7 @@ export function readOf(xs: readonly Row[]): { what: string; place: Place; n: num
   return [...by.values()].sort((a, b) => b.n - a.n || a.what.localeCompare(b.what));
 }
 
-/* ---------- Add all to targets ---------- */
+/* ---------- Add all to pipeline ---------- */
 
 /** Only what is on the page now, by name, open to the member and new to their pipeline (never a deal that was there before), not their own client. */
 export const addable = (xs: readonly Row[], inPipe: ReadonlySet<string>): string[] => xs.flatMap((x) => (x.r?.id && !x.r.locked && !x.r.shut && !x.r.client && !inPipe.has(x.r.id) ? [x.r.id] : [])).slice(0, ADD_ALL);

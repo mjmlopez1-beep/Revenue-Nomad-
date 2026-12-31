@@ -127,8 +127,9 @@ export async function dropOldWeeks(nowMs: number): Promise<number> {
 export async function weeks(): Promise<string[]> {
   return (await fs.readdir(dir()).catch(() => [] as string[])).flatMap((f) => /^(\d{4}-\d{2}-\d{2})\.json\.gz$/.exec(f)?.[1] ?? []).sort();
 }
+/** Null too for one that can't be read: the others are counted all the same. */
 export const readWeek = async (week: string): Promise<FrozenWeek | null> =>
-  /^\d{4}-\d{2}-\d{2}$/.test(week) ? fs.readFile(file(week)).then((b) => parseOwn(gunzipSync(b).toString("utf8")) as FrozenWeek, () => null) : null;
+  /^\d{4}-\d{2}-\d{2}$/.test(week) ? fs.readFile(file(week)).then((b) => parseOwn(gunzipSync(b).toString("utf8")) as FrozenWeek).then((w) => (Array.isArray(w.lists) ? w : null)).catch(() => null) : null;
 
 export interface ListCount {
   week: string;

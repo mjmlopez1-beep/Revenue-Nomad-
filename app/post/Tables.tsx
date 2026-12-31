@@ -22,6 +22,7 @@
  * as these rows do, with the same locks and the same one-purchase-per-click rule.
  */
 import { memo, useContext, useRef, useState, type ReactNode } from "react";
+import { fnWord } from "@/lib/read/leaderStatus";
 import type { Cell, EngagementRec, Me, PersonRec } from "@/lib/tableTypes";
 import { movedSince } from "@/lib/earlier";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -121,8 +122,8 @@ const MUTED: Record<LeftSeat, { title: (fn: string) => string; tag: string; why:
   unseen: { title: (fn) => `The last scan of the job board did not list the ${fn} posting on file here.`, tag: "not in the last scan", why: "from a posting the last scan did not list" },
   posting: { title: (fn) => `A ${fn} posting is on file here, and nothing says they are hiring now.`, tag: "posting on file", why: "from a posting on file" },
   closed: { title: (fn) => `A ${fn} job posting came down. Merlin doesn't know who got it.`, tag: "posting closed", why: "from a posting that came down" },
-  fulltime: { title: (fn) => `They have a full-time ${fn} leader, no fractional yet.`, tag: "full-time", why: "a full-time hire" },
-  story: { title: (fn) => `They have a full-time ${fn} leader, no fractional yet.`, tag: "full-time", why: "a full-time hire" },
+  fulltime: { title: (fn) => `They have a full-time ${fnWord(fn)} leader.`, tag: "full-time", why: "a full-time hire" },
+  story: { title: (fn) => `They have a full-time ${fnWord(fn)} leader.`, tag: "full-time", why: "a full-time hire" },
   seat: { title: (fn) => `A ${fn} record is on file here, not a fractional leader's seat.`, tag: "on file", why: "on file, not a fractional leader's seat" },
   unconfirmed: { title: (fn) => `A ${fn} seat here is not confirmed yet.`, tag: "unconfirmed", why: "a seat not confirmed yet" },
 };

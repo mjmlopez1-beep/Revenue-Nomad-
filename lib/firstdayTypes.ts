@@ -16,6 +16,8 @@ export interface FirstdayWho {
   name: string;
   title: string | null;
   linkedin?: string;
+  /** From the member's own Google or LinkedIn: how they know each other. Nobody at the company is on file. */
+  known?: string;
 }
 /** One question about the member's own client. An answer is the ordinary fact, and earns 1 credit. */
 export interface FirstdayAsk {
@@ -40,6 +42,8 @@ export interface FirstdayStep {
   earned: number;
   /** They named no client yet, and could still earn. */
   addClient?: true;
+  /** Nothing is known of who they look for: the companies are open roles, and nothing says they fit. */
+  plain?: true;
   /** Closing the step starts their trial. */
   trial: boolean;
 }
@@ -58,6 +62,8 @@ export interface FirstdayPick extends FirstdayCo {
   free?: true;
   /** It is in their pipeline: the deal. */
   deal?: string;
+  /** Their note went out: the deal is at Sent or past it. */
+  sent?: true;
 }
 export interface FirstdayLead extends FirstdayPick {
   /** Rates are on Pro. */
@@ -84,4 +90,5 @@ export interface FirstdayHome {
 export const firstHeading = (n: number, first: string): string => (n === 1 ? `Your first company, ${first}.` : n ? `Your first ${n} companies, ${first}.` : `Welcome, ${first}.`);
 export const earnedWords = (n: number): string => `You earned ${n} ${n === 1 ? "credit" : "credits"} back.`;
 export const whyWords = (w: NonNullable<FirstdayLead["why"]>): string => (w.client ? `They're a lot like ${w.client}` : w.fits ? "They match what you're looking for" : w.ticks.some((t) => /^Hiring for /.test(t)) ? "They need what you do" : "They've hired fractionals before");
+export const pickedWords = (n: number): string => (n === 1 ? "Here's a company for you." : `Here are ${n} companies hiring now.`);
 export const fitWords = (n: number): string => (n === 1 ? "Here's a company that fits you." : `Here are ${n} companies that fit you.`);

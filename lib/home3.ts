@@ -15,8 +15,7 @@ export interface Home3Who {
 }
 export const home3On = (who: Home3Who): boolean => ((v) => v === "1" || (v === "owner" && (who.owner || who.ownersTest)))(home3Env());
 
-/** Not now to a target waiting for its first note holds this many days, as it does for one of the day's companies (lib/moves.ts SNOOZE_DAYS). */
-export const WAIT_DAYS = 7;
 /** Its key among the rows a member put away (lib/pipeline.ts hideRow). */
 export const waitKey = (entry: string) => `wait:${entry}`;
-export const waitOff = (off: Record<string, string> | undefined, entry: string, nowMs: number): boolean => ((at) => !!at && nowMs - Date.parse(at) < WAIT_DAYS * 86_400_000)(off?.[waitKey(entry)]);
+/** Not now to a target waiting for its first note is for good. */
+export const waitOff = (off: Record<string, string> | undefined, entry: string): boolean => !!off?.[waitKey(entry)];

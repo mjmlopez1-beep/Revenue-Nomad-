@@ -8,7 +8,7 @@
  *  never count and are never stopped. Past the cap, only the bell shows it. No capped email goes to a
  *  member who turned that email off, who hides from members, or to a test account (capGate).
  *
- *  Flow 1, the invite is a favor. "<Name> wants to be able to send you work": the member reads the
+ *  Flow 1, the invite is a favor. "<Name> invited you to Merlin.": the member reads the
  *  note and taps Send. With an address, Merlin sends it as "<Inviter> via Merlin"; without one, the
  *  member copies it as before. The link stays open INVITE_OPEN_DAYS days, one reminder goes on day
  *  REMIND_DAY when they haven't joined, and on day 8 the link closes ("Ask <Inviter> for a new one").
@@ -453,17 +453,13 @@ export function favorWords(o: FavorIn) {
   const who = flat(o.inviter) || "A fractional";
   const first = firstOf(who);
   const title = flat(o.title);
-  const need = fnWords(o.theirFn);
-  const needs = need ? `needs ${need} leadership` : "needs someone like you";
-  const clients = o.reason?.k === "type" ? null : flat(o.clients) || null;
-  const subject = `${first} wants to be able to send you work`;
-  const reason = !o.reason ? null : o.reason.k === "seat" ? `You both held seats at companies like ${o.reason.co}.` : o.reason.k === "client" ? `You both work with ${o.reason.ind} companies.` : `${first} works with ${o.reason.clients}.`;
-  // The one line under the headline: why these two, else who the inviter works with, else nothing (owner, Dec 22, 2026).
-  const line = reason ?? (clients ? `${first} works with ${clients}.` : null);
-  const mine = !o.reason ? null : o.reason.k === "seat" ? `We both held seats at ${o.reason.co}.` : o.reason.k === "client" ? `We both work with ${o.reason.ind} companies.` : null;
+  const subject = `${first} invited you to Merlin`;
+  const reason = o.reason?.k === "seat" ? `You both held seats at companies like ${o.reason.co}.` : null;
+  // The one line under the headline: a company they both held seats at, else nothing. Who the inviter would like to work with is never said as who they work with (coordinator, Dec 31, 2026).
+  const line = reason;
+  const mine = o.reason?.k === "seat" ? `We both held seats at ${o.reason.co}.` : null;
   const hi = o.first ? `Hi ${firstOf(o.first)},` : "Hi,";
-  const iWork = o.reason?.k === "type" ? `I work with ${o.reason.clients} and want` : clients ? `I work with ${clients} and want` : "I want";
-  const note = [hi, `I added you as a referral partner on Merlin. ${iWork} to be able to send you work ${o.reason?.k === "type" || clients ? `when one of them ${needs}` : `when one of my clients ${needs}`}.`, mine, `Join with my link and finish set-up, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
+  const note = [hi, "I'm on Merlin, where fractionals send each other work, and I'd like you there too.", mine, `Join with my link and finish set-up, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
     .filter(Boolean)
     .join(" ");
   return { subject, who, title, line, note, from: `${who} via Merlin` };
@@ -473,7 +469,7 @@ export function favorWords(o: FavorIn) {
 export function remindWords(o: { inviter: string; daysLeft: number }) {
   const first = firstOf(o.inviter);
   const left = Math.max(1, o.daysLeft);
-  return { subject: `${first}'s invite closes in ${left} ${left === 1 ? "day" : "days"}`, line: `${first} wants to be able to send you work.` };
+  return { subject: `${first}'s invite closes in ${left} ${left === 1 ? "day" : "days"}`, line: `${first} invited you to Merlin.` };
 }
 
 /**

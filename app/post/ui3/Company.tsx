@@ -47,6 +47,7 @@ import { PeopleCard } from "./company/People";
 import { SECTIONS, saysClient, sectionFor, sectionId, type SectionKey } from "./company/pageModel";
 import { LeadOn, useNewLead } from "./work/evidence/proof/LeadOn";
 import { TopCardView, type NoteAsk } from "./company/Top";
+import { backFromNote } from "../session/place";
 import { liveRecord, useCompanyRecord } from "./company/useRecord";
 import { Day1Done, day1DoneFor } from "./Day1";
 import { isWarm, setWarmFocus, useCoActs, useTargets } from "./data";
@@ -159,7 +160,9 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
     return out;
   }, [c.infos, c.byId, me, id, i]);
 
-  const [note, setNote] = useState<NoteAsk>(null);
+  const [note, putNote] = useState<NoteAsk>(null);
+  // Opened from the people list of the first session: closing the note goes back there.
+  const setNote = (n: NoteAsk | null) => (n || !backFromNote(id) ? putNote(n) : undefined);
   const lead = useNewLead(undefined, i.c.id);
   const [sheet, setSheet] = useState<"refer" | "team" | "deal" | "charge" | null>(null);
 
