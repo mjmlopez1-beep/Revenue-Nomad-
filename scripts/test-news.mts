@@ -231,7 +231,12 @@ const opts = { fetch: fo, delayMs: 0 };
   eq("no news page: says so", [(await t("none.example", "Coppervale Health")).s], ["none"]);
   eq("four releases at most at one company", (await t("many.example", "Dunmere Freight")).opened, NT.NEWS_OPEN_MAX);
   const who = await t("people.example", "Harborline Data");
-  check("a headline that is no event leaves the site and the reason, never its words: they may name a person", who.rows.length === 3 && who.rows.filter((x) => x.k).length === 1 && who.rows.every((x) => (x.k ? x.title === "Harborline Data Expands Into Germany" : x.site === "people.example" && !!x.why && x.title === undefined)) && !/Renee|Oduya|Marcus|Bell/.test(JSON.stringify(who)), who.rows);
+  eq("the dry list holds no headline: an event with its day and its page, and for anything else the site and the reason", who.rows.map(({ at: _at, ...x }: Any) => x), [
+    { site: "people.example", why: "the headline is no event" },
+    { site: "people.example", why: "no day" },
+    { site: "people.example", url: `http://people.example:${PORT}/news/y`, on: dago(5), k: "market" },
+  ]);
+  check("  so no person is named in it", !/Renee|Oduya|Marcus|Bell/.test(JSON.stringify(who)), who.rows);
   const down = await t("gone.example", "Kestrel Bio");
   check("a site with no page is no news page, not an error", down.s === "none" && down.rows.length === 1, down);
 }
@@ -271,8 +276,8 @@ console.log("\n4. Off, and a dry run");
   const get = async (token: string | null, q = "", more = "") => { const r = await (route.GET as Any)(new NextRequest(`https://merlin.example/api/admin/news${q}`, token ? { headers: { cookie: `rn_table=${token}${more}` } } : {})); return [r.status, await r.json()] as [number, Any]; };
   const [code, list] = await get(TOK.admin);
   const row = list?.dry?.rows?.find((x: Any) => x.site === "one.example" && x.k);
-  check("  an admin reads the list: website, headline, day and what happened", code === 200 && list.dry.companies === 100 && row?.title === "Alderbrook Labs Acquires Birchwell Software" && row.on === dago(5) && row.k === "joined", [code, row]);
-  check("  and why anything was dropped", list?.dry?.rows?.length >= 100 && list.dry.rows.every((x: Any) => x.why || (x.k && x.on && x.title)));
+  check("  an admin reads the list: website, page, day and what happened, never the headline", code === 200 && list.dry.companies === 100 && !!row?.url?.endsWith("/news/a") && !JSON.stringify(list.dry.rows).includes("Acquires") && row.on === dago(5) && row.k === "joined", [code, row]);
+  check("  and why anything was dropped", list?.dry?.rows?.length >= 100 && list.dry.rows.every((x: Any) => x.why || (x.k && x.on && x.url)));
   eq("  a member can't, nor somebody signed out, nor an admin seeing it as a member", [(await get(TOK.vera))[0], (await get(null))[0], (await get(TOK.admin, "", "; rn_as_member=1"))[0]], [403, 401, 403]);
   const late = NOW + NT.NEWS_DRY_DAYS * DAY + 60_000;
   delete process.env.RN_NEWS;

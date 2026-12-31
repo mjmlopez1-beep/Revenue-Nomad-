@@ -168,8 +168,8 @@ export async function newsOne(t: NewsTarget, o: NewsOpts = {}): Promise<NewsOutc
     const got = releaseEvent({ html: p.html, url: p.url, title: x.title, names: [t.name], home: t.home, now });
     if (got.ok) res.events.push(got.event);
     else res.dropped.push(got.why);
-    // The words are kept only where they tell an event: any other headline may name a person.
-    res.rows.push({ site: t.domain, ...(got.ok ? { title: x.title, on: got.event.on, k: got.event.k, ...(got.event.signed ? { signed: true as const } : {}) } : { why: got.why }), at: now });
+    // Never the headline: it may name a person. An event's page is there to open.
+    res.rows.push({ site: t.domain, ...(got.ok ? { url: p.url, on: got.event.on, k: got.event.k, ...(got.event.signed ? { signed: true as const } : {}) } : { why: got.why }), at: now });
   }
   if (!res.rows.length) res.rows.push({ site: t.domain, why: "no headlines on its news page", at: now });
   return res;
