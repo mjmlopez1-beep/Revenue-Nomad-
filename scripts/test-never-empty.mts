@@ -2,15 +2,16 @@
  * Home always has companies to show (owner, Dec 30, 2026; lib/todayLadder.ts): a member for every function, with a usual, a
  * narrow and an odd ideal client, on each plan, in a week with no news. Every company and person is made up.
  *
- *   npx tsx scripts/test-never-empty.mts
+ *   npx tsx scripts/test-never-empty.mts            and once more at each hour of HOURS, the reasons of a day alone (--reasons)
  */
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ICPS, WHO, neverEnv, writeNever, type Who } from "./neverEmptyWorld.mts";
 import { oneDay } from "./oneDay.mjs";
 
-await oneDay(3);
+if (!process.env.RN_TEST_NOW) await oneDay(3);
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 let passed = 0;
 let failed = 0;
@@ -20,11 +21,12 @@ const check = (name: string, ok: boolean, got?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || got === undefined ? "" : `\n     got ${JSON.stringify(got)?.slice(0, 900)}`}`);
 };
 const SMALL = process.argv.includes("--small");
+const EIGHT = process.argv.includes("--eight");
 const DAY = 86_400_000;
 const now = Date.now();
 const dir = mkdtempSync(path.join(tmpdir(), "rn-never-"));
 process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
-const seed = writeNever(dir, now, SMALL ? 4 : 640);
+const seed = writeNever(dir, now, SMALL ? 4 : EIGHT ? 8 : 640);
 for (const k of ["RN_HOME3", "RN_SETUP3", "RN_FIRST_REPLY", "RN_LOOK2", "RN_LOOK_HOME", "DATABASE_URL"]) delete process.env[k];
 Object.assign(process.env, neverEnv(dir));
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
@@ -38,7 +40,15 @@ const ids = (d: Any): string[] => d.picks.map((p: Any) => p.co.id);
 const act = (w: Who, a: Any): Promise<Any> => T.perform(w.token, a).then((r: Any) => ({ ok: true, ...r }), (e: Error) => ({ ok: false, message: e.message }));
 const some = (xs: unknown[]) => xs.slice(0, 4);
 
+if (EIGHT) {
+  const short = [];
+  for (const w of WHO) ((d) => d.picks.length === 5 || short.push([w.id, d.picks.map((p: Any) => p.head)]))(await home(w));
+  check("eight companies in all: five every day, whatever the reasons", !short.length, [short.length, ...some(short)]);
+  process.exit(failed ? 1 : 0);
+}
 if (SMALL) {
+  const r = spawnSync(process.execPath, [...process.execArgv, process.argv[1], "--eight"], { encoding: "utf8" });
+  check("eight companies in all: five every day, whatever the reasons", r.status === 0, `${r.stdout}${r.stderr}`.slice(-600));
   console.log("\nFour companies in all");
   const w = WHO.find((x) => x.icp === "narrow" && x.plan === "pro" && !["c_ne0"].includes(x.own))!;
   const v = WHO.find((x) => x.icp === "narrow" && x.plan === "trial" && x.fn === w.fn && x.own !== "c_ne0")!;
@@ -121,6 +131,20 @@ check("more than one kind of reason is used", Object.keys(kinds).length >= 4, ki
   // The odd ideal client matches nobody here, so who was hired is all there is to say.
   check("a day has two different reasons for a usual or narrow ideal client", one.every((x) => x.w.icp === "odd"), one.map((x) => [x.w.id, x.d.picks.map((p: Any) => p.head)]));
   check("a row says its industry, size in people and state, unless it has a better line", all.every(({ d }) => d.picks.filter((p: Any) => p.fill).every((p: Any) => (p.co.name && p.why ? p.facts === null : / · [\d,–+]+ people · [A-Z][a-z]+/.test(p.facts ?? "")))), some(all.flatMap(({ d }) => d.picks.filter((p: Any) => p.fill && !p.why).map((p: Any) => p.facts))));
+}
+
+if (process.argv.includes("--reasons")) {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
+{
+  // A sign known by its month alone is 30 days old at noon UTC on the 31st and stops being the day's news: the companies on file must carry
+  // the day. Hours on both sides of that, a month's end, a year's end and the days after.
+  const HOURS = ["2026-12-31T11:30:00Z", "2026-12-31T12:50:00Z", "2026-12-31T23:30:00Z", "2027-01-01T00:30:00Z", "2027-01-31T18:00:00Z", "2027-02-28T21:00:00Z", "2027-07-15T06:00:00Z"];
+  for (const at of HOURS) {
+    const r = spawnSync(process.execPath, [...process.execArgv, "--require", path.join(import.meta.dirname, "shiftClock.cjs"), process.argv[1], "--reasons"], { env: { ...process.env, RN_TEST_NOW: at }, encoding: "utf8" });
+    check(`the same at ${at.slice(0, 16).replace("T", " ")} UTC`, r.status === 0, `${r.stdout}${r.stderr}`.split("\n").filter((l) => /FAIL|got|Error/.test(l)).slice(0, 3));
+  }
 }
 
 console.log("\n3. Set-up's number is what Home can show");
