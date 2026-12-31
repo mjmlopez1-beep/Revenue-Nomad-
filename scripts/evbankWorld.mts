@@ -51,7 +51,7 @@ export function writeEvbankWorld(dir: string, t0 = Date.now()): void {
       open("e_evopen2", "copper", "Fractional Head of Sales"), open("e_evopen3", "copper", "Fractional VP Sales"),
       seat("e_evnone1", "harbor", EID.NONE, "Fractional CRO", {}), seat("e_evnone2", "norwood", EID.NONE, "Fractional VP Sales", { start: `${y - 1}-02`, end: `${y - 1}-11` }),
     ],
-    contacts: [],
+    contacts: [{ id: "p_evdana", companyId: EC.birch[0], fields: { name: "Dana Whitfield", title: "CEO" } }],
   };
   writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 
@@ -99,7 +99,7 @@ export function writeEvbankWorld(dir: string, t0 = Date.now()): void {
   const pro = { proUntil: iso(20 * DAY), paidSince: iso(-76 * DAY), subscriptionId: "sub_made_up", interval: "month", tier: "close", trialStartedAt: iso(-90 * DAY), trialEndsAt: iso(-76 * DAY), notices: { trialEndedSeen: iso(0), proWelcomeSeen: iso(0) } };
   const profile = { function: "Sales", title: "Fractional CRO", onboarded: true, icp: ICP, journey: { explore: iso(-9 * DAY), invite: iso(-9 * DAY), draft: iso(-8 * DAY), slackEmail: iso(-9 * DAY) } };
   writeFileSync(path.join(dir, "intel.json"), JSON.stringify({
-    ledger: [], values: {}, unlocks: { [`${EC.birch[0]}.identity`]: [EID.FREE] }, inviteJoins: [], conversations: [],
+    ledger: [], values: { "p_evdana.email": { value: "dana@birchwellsoftware.example", by: EID.SENT, at: iso(-3 * DAY), status: "live" } }, unlocks: { [`${EC.birch[0]}.identity`]: [EID.FREE] }, inviteJoins: [], conversations: [],
     seen: Object.fromEntries(who.map((k) => [EID[k], iso(-DAY)])),
     profiles: Object.fromEntries(who.map((k) => [EID[k], profile])),
     pipeline: Object.fromEntries(who.map((k) => [EID[k], { entries: deals[k], intros: [] }])),

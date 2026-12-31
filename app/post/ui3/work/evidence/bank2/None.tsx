@@ -79,7 +79,7 @@ export function None({ v, gd, ask, build, fromRn, reading, noRn, onBack }: { v: 
         <div className="evb-sh">
           <h2>Or start from what you have</h2>
         </div>
-        <ul className="evb-g3">
+        <ul className="evb-g3 ways">
           {way(
             "app",
             "lime",

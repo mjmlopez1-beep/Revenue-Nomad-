@@ -163,6 +163,15 @@ export async function pages({ check, BASE, PORT, ROOT, FLAGS, SHOTS }: { check: 
       await p.locator("[data-copy-note]").click();
       await p.waitForTimeout(600);
       check(T("a second tap uses the same link"), links() === 1, links());
+      const [mail] = await Promise.all([p.context().waitForEvent("page"), p.locator("[data-gmail]").click()]);
+      await mail.waitForURL(/mail\.google\.com/, { timeout: 15_000 });
+      const draft = new URL(mail.url()).searchParams;
+      const body = new URL(draft.get("continue") ?? mail.url()).searchParams;
+      check(T("Open in Gmail opens the member's own draft to them, with the note and the same link"), body.get("to") === "dana@birchwellsoftware.example" && /My own words\.[\s\S]*\/c\//.test(body.get("body") ?? "") && links() === 1, mail.url());
+      await mail.close();
+      await p.locator("[data-fit]").nth(2).click();
+      check(T("a company with nobody on file still gets the note to copy"), !(await p.locator("[data-gmail]").count()) && (await p.locator("[data-copy-note]").count()) === 1 && /^Hi,/.test(await p.locator("[data-share-note] textarea").first().inputValue()), await p.locator("[data-share-note] textarea").first().inputValue());
+      await shot(p, "d-share-no-email", false);
       await p.locator("#evb-who").fill("LinkedIn post");
       check(T("a post is taken as many people, and the member can change it"), (await text(p, ".evb-seg [aria-checked=true]")) === "Many people");
       await p.locator("[data-share-link] form button[type=submit]").click();
