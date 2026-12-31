@@ -154,7 +154,7 @@ export const hasWayIn = (r: Pick<TRow, "ways" | "warm" | "lockedWay"> | null | u
  *   hiring    hiring for their expertise now
  */
 export const TAB_HAS: Record<TabK, (r: TRow) => boolean> = {
-  opps: (r) => !r.hidden && !r.notNow && !r.fit.client && !r.own && (r.hire || !!r.sign || (isGoodFit(r.fit) && hasWayIn(r))),
+  opps: (r) => !r.hidden && !r.fit.client && !r.own && !r.notNow && (r.hire || !!r.sign || (isGoodFit(r.fit) && hasWayIn(r))),
   all: (r) => !r.hidden,
   saved: (r) => r.open || (r.saved && !r.own),
   watching: (r) => !!r.i.c.following,
