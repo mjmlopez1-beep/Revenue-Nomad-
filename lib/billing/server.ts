@@ -7,9 +7,9 @@
  * Stripe ids stay on the server; the browser only ever gets a Checkout or Portal address.
  */
 import { ActionError, loadSeed, loadState, lookPlusFor, memberByToken, tableInternals as T, type State } from "../table";
-import { billingLive, liveSubStatus, planOf, renewalHold, upgradeUrl } from "../plan";
+import { billingLive, liveSubStatus, planOf, pastDueHold, renewalHold, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
-import { addMonths, applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, renewingUntil, MOVE_WAITS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
+import { addMonths, applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, renewingUntil, MOVE_WAITS, chargeComing, closePlanIn, pauseOver, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, dueGrantRef, type StripeEvent, type Tier } from "./rules";
 import { LOOK_PLUS, lookPlusKeeps, lookPlusOn, lookPlusOver, lookPlusSells, lookPlusStop, lookPlusView } from "./lookPlus";
 import * as stripe from "./stripe";
 import { closeEndingEmail, paymentFailedEmail, renewalEmail, trialEndedEmail, trialEndingEmail, trialReceiptEmail, valueCounts, type ValueCounts } from "./emails";
@@ -168,7 +168,7 @@ const namesOver = (id: string, sub: string) =>
     if (d.billing && d.billing.members[id]?.lookPlus?.subscriptionId === sub) lookPlusOver(d.billing, id, sub, Date.now());
   });
 async function endNamesNow(id: string, sub: string) {
-  await stripe.cancelNow(sub);
+  await stripe.endUnpaid(sub);
   await namesOver(id, sub);
 }
 const namesEnding = (id: string, sub: string, nowMs: number) =>
@@ -210,6 +210,44 @@ export async function syncLookPlus(only: string | null, nowMs = Date.now()): Pro
       }
     } catch (e) {
       console.error("500 names a month couldn't be stopped at Stripe, tried again within the hour", e instanceof Error ? e.message : "error");
+    }
+  }
+  return n;
+}
+
+/**
+ * What a closed account left to do at Stripe (PlanRecord.stopSub, rules.ts closePlanIn). Tried as the account closes and once an hour
+ * (sweep) until Stripe has said yes, so a call that failed never charges a closed account.
+ */
+export async function stopClosed(only: string | null, nowMs = Date.now()): Promise<number> {
+  if (!billingLive()) return 0;
+  const s = await loadState();
+  let n = 0;
+  for (const [id, was] of only ? [[only, s.billing?.members[only]] as const] : Object.entries(s.billing?.members ?? {})) {
+    if (!was?.stopSub) continue;
+    try {
+      // Still waiting when the paid days ended: its renewal is on its way now. Brought back before Stripe heard: nothing to stop.
+      const x = await T.mutate((d) => {
+        const r = d.billing?.members[id];
+        if (!r?.stopSub) return null;
+        if (!r.stopSub.now) {
+          if (!d.closures?.[id] || r.subscriptionId !== r.stopSub.id) return void delete r.stopSub, null;
+          if (chargeComing(r, nowMs)) closePlanIn(r, nowMs);
+        }
+        return { ...r.stopSub! };
+      });
+      if (!x) continue;
+      if (x.now) await stripe.endUnpaid(x.id);
+      else await stripe.setCancel(x.id, true);
+      await T.mutate((d) => {
+        const r = d.billing?.members[id];
+        if (r?.stopSub?.id !== x.id) return;
+        delete r.stopSub;
+        if (!x.now) r.cancelAt = r.proUntil ?? new Date(nowMs).toISOString();
+      });
+      n++;
+    } catch (e) {
+      console.error("account close: the plan couldn't be stopped at Stripe, tried again within the hour", e instanceof Error ? e.message : "error");
     }
   }
   return n;
@@ -370,7 +408,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         await stripe.setCancel(rec.subscriptionId, op === "cancel");
         // Bought during the trial and not charged yet: cancelling ends it with the trial, and nothing is charged.
         const waiting = proStartsLater(rec, nowMs) ? rec.proStartsAt! : null;
-        // A renewal is on its way (lib/plan.ts renewalHold): Stripe still charges it, so Pro ends with the month it pays for.
+        // A renewal is on its way, or failed and tried again (lib/plan.ts): Stripe still charges it, so Pro ends with the month it pays for.
         const renewing = op === "cancel" ? renewingUntil(rec, nowMs) : null;
         await T.mutate((d) => {
           const r = d.billing?.members[me.id];
@@ -393,6 +431,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           return {
             message: op === "cancel" ? `Cancelled. Nothing is charged. You keep ${name} until ${dayWords(waiting)}, then you're on Free.` : `${name} carries on. The first charge comes on ${dayWords(waiting)}.`,
           };
+        if (renewing && pastDueHold(rec, nowMs)) return { message: `Cancelled. Your card is still tried for this ${rec.interval === "year" ? "year" : "month"}. You keep ${name} until ${dayWords(renewing)} at the latest, then you're on Free.` };
         if (renewing) return { message: `Cancelled. This ${rec.interval === "year" ? "year" : "month"}'s payment is already on its way. You keep ${name} until ${dayWords(renewing)}, then you're on Free.` };
         const until = rec.proUntil ? dayWords(rec.proUntil) : "the end of this period";
         const more = op === "cancel" ? await namesEndToo(me.id, nowMs) : "";
@@ -416,8 +455,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         await T.mutate((d) => {
           const r = d.billing?.members[me.id];
           if (!r) return;
-          delete r.pausedUntil;
-          delete r.pausedFrom;
+          pauseOver(r);
         });
         return { message: `${paidName(rec.tier)} is back on, and the next charge comes on its usual day.` };
       }
@@ -560,6 +598,7 @@ async function sweepHere(nowIso?: string, origin?: string): Promise<{ sent: numb
   sweeping = true;
   try {
     const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
+    await stopClosed(null, nowMs);
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
     type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; soon: boolean; contractsSoon: boolean; founding: boolean };

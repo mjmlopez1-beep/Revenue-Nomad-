@@ -491,7 +491,7 @@ export function PlanCards({ plan, from, looking = false, onDone, chargeSaid }: {
                 )
               )}
               <div className="pc-act">
-                {label && offered && paying && !mine && plan.renewing ? (
+                {label && offered && paying && !mine && plan.renewing && !plan.payFailed ? (
                   // The invoice on its way names the plan they have: a move waits for it (the server refuses it too).
                   <p className="bl-plan-note pc-note" data-move-waits>You can change your plan once your payment goes through.</p>
                 ) : label && offered ? (
@@ -1179,7 +1179,9 @@ export function Status({ plan }: { plan: PlanView }) {
           </p>
         )}
         <p className="bl-status-p">
-          {plan.payFailed
+          {plan.payFailed && plan.cancelAt && plan.renewing
+            ? `Cancelled. ${stillTried(plan)}`
+            : plan.payFailed
             ? `${name} renews once the payment goes through, with ${plan.prices.proCredits} credits.`
             : plan.proStartsAt
             ? plan.cancelAt
@@ -1391,9 +1393,12 @@ export function PlanStatusCard({ plan, refresh, art = true, className, cardsHere
  * full?"), the proposal pack, the top-up, and the card and invoices in Stripe's portal. `ai`: the
  * proposals-left card too (Credits and usage draws it on its Overview instead).
  */
+/** Cancelled, or about to be, while a payment that failed is tried again. */
+const stillTried = (plan: PlanView): string => `Your card is still tried for this ${plan.interval === "year" ? "year" : "month"}. You keep ${paidOf(plan)} until ${day(plan.renewing!.until)} at the latest, then you're on Free.`;
 /** Before the cancel: what it costs and when it ends. With a payment on its way, the month (or year) being charged is said, and its last day. */
 export const cancelLine = (plan: PlanView): string => {
   const name = paidOf(plan);
+  if (plan.renewing && plan.payFailed) return stillTried(plan);
   if (plan.renewing) return `This ${plan.interval === "year" ? "year" : "month"} is charged. You keep ${name} until ${day(plan.renewing.until)}, then you're on Free.`;
   return `Pause instead of cancelling: you keep ${name} until ${day(plan.proUntil)}, then a month on Free with no charge, then ${name} comes back. Or cancel: ${name} runs to ${day(plan.proUntil)}, then Free.`;
 };

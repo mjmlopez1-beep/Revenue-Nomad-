@@ -49,6 +49,7 @@ type Session = { id: string; form: URLSearchParams; status: "open" | "complete" 
 const sessions = new Map<string, Session>();
 const subs = new Map<string, Sub>();
 const byKey = new Map<string, string>();
+const invoices: { id: string; subscription: string; status: string; billing_reason: string }[] = [];
 const reqs: { method: string; path: string; form: URLSearchParams }[] = [];
 let down = false;
 let seq = 0;
@@ -94,6 +95,17 @@ const fake = createServer((req, res) => {
       if (req.method === "DELETE") s.status = "canceled";
       if (form.has("cancel_at_period_end")) s.cancel_at_period_end = form.get("cancel_at_period_end") === "true";
       return json(200, { id: s.id, status: s.status });
+    }
+    if (p === "invoices") return json(200, { data: invoices.filter((x) => x.subscription === form.get("subscription")) });
+    const iv = /^invoices\/(\w+)(?:\/(finalize|void))?$/.exec(p);
+    if (iv) {
+      const x = invoices.find((y) => y.id === iv[1])!;
+      if (iv[2] === "finalize") x.status = "open";
+      if (iv[2] === "void") {
+        if (x.status !== "open") return json(400, { error: { message: "only finalized invoices can be voided" } });
+        x.status = "void";
+      }
+      return json(200, { id: x.id });
     }
     if (p === "billing_portal/sessions") return json(200, { id: "bps_1", url: "https://billing.stripe.com/p/session/1" });
     if (p.startsWith("coupons")) return json(200, { id: "x" });
@@ -479,6 +491,19 @@ try {
   const at = Date.parse("2027-02-10T12:00:00Z");
   const rec = { subscriptionId: "sub", subStatus: "active", tier: "pro" as const, proUntil: new Date(at).toISOString(), lookPlus: { subscriptionId: "sub_l", status: "active", until: new Date(at).toISOString() } } as never;
   check("while both renewals are on their way, the names go on as long as Pro does", [0, 1, 25, 95].every((h) => planOf(rec, at + h * 3_600_000) === "pro" && L.lookPlusOn(rec, at + h * 3_600_000)) && !L.lookPlusOn(rec, at + 97 * 3_600_000));
+  // Closed while the renewal of Visitors+ is on its way: that month isn't charged either.
+  const l2 = { ...(rec as Obj), lookPlus: { subscriptionId: "sub_l", status: "active", until: new Date(at).toISOString() } } as never;
+  check("the account closes in that hour: Visitors+ ends at once, and inside a paid month at its end", L.lookPlusStop(l2, at + 1800_000, true) === "now" && L.lookPlusStop(l2, at - 1800_000, true) === "end" && L.lookPlusStop(l2, at + 1800_000) === null);
+  subs.set("sub_hour", { id: "sub_hour", customer: "cus_hour", status: "active", metadata: { kind: "look_plus" }, cancel_at_period_end: false, end: 0, price: "", interval: "month" });
+  invoices.push({ id: "in_hour", subscription: "sub_hour", status: "draft", billing_reason: "subscription_cycle" });
+  const ago = new Date(Date.now() - 1800_000).toISOString();
+  await t.tableInternals.mutate((s: never) => {
+    const st = s as { billing: { members: Obj }; closures?: Obj };
+    st.billing.members.m_hour = { customerId: "cus_hour", tier: "pro", subStatus: "canceled", proUntil: ago, lookPlus: { subscriptionId: "sub_hour", status: "active", until: ago } };
+    (st.closures ??= {}).m_hour = { at: ago, purgeAt: ago, by: "member", purgedAt: ago };
+  });
+  await B.syncLookPlus("m_hour");
+  check("its invoice is voided at Stripe, never charged", subs.get("sub_hour")!.status === "canceled" && invoices[0].status === "void", invoices);
 }
 fake.close();
 rmSync(dir, { recursive: true, force: true });

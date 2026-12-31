@@ -76,7 +76,7 @@ export function lookPlusView(rec: PlanRecord | undefined, nowMs: number, offered
 
 /**
  * What must happen to it at Stripe because of Pro, or null. "end": no payment after the month already paid for. "now": it ends at
- * once, because its last payment failed and Stripe would try again.
+ * once, because its last payment failed and Stripe would try again, or the next one is on its way already.
  *
  * Nobody pays for a month of names they can't use: it also stops at the last month that fits before the day Pro ends or pauses.
  * A renewal of Pro on its way (its paid month over, its subscription in good standing) is not an end.
@@ -87,7 +87,9 @@ export function lookPlusStop(rec: PlanRecord | undefined, nowMs: number, closed 
   const failed = !!x!.payFailedAt || x!.status === "past_due" || x!.status === "unpaid";
   const renewing = !!rec?.subscriptionId && (!rec.subStatus || rec.subStatus === "active" || rec.subStatus === "trialing");
   const over = closed || pausedAt(rec, nowMs) || (planOf(rec, nowMs) !== "pro" && !renewing);
-  if (over) return failed ? "now" : x!.cancelAt ? null : "end";
+  // Its month is over too: the next one's payment is on its way, and only an end at once stops that.
+  const coming = ms(x!.until) <= nowMs;
+  if (over) return failed ? "now" : x!.cancelAt ? null : coming ? "now" : "end";
   if (x!.cancelAt) return null;
   const ends = ms(proEnds(rec));
   if (!Number.isFinite(ends)) return null;

@@ -29,7 +29,7 @@
  *          end (PlanRecord.proStartsAt), so the member keeps the days left and the first charge, with
  *          its 100 credits, lands when the trial ends. With less left it is charged at once.
  */
-import { billingLive, planOf, pastDueHold, pausedAt, renewalHold, type PlanRecord } from "../plan";
+import { billingLive, planOf, pastDueHold, pausedAt, renewalHold, renewsFrom, type PlanRecord } from "../plan";
 import { applyLookPlus, isLookPlusEvent } from "./lookPlus";
 import { SOON_TAG, closeHiddenOn, planShow, setPlanShow, type PlanShow } from "../soon";
 
@@ -368,10 +368,51 @@ export const trialOver = (rec: PlanRecord | undefined, nowMs: number) =>
 
 /* ---------- pause and cancel ---------- */
 
-/** A renewal on its way (lib/plan.ts renewalHold): the last day of the period being charged. Null when none is. */
+/** A renewal on its way (lib/plan.ts renewalHold), or one that failed and is tried again (pastDueHold): the last day of the period being charged. Null when none is. */
 export function renewingUntil(rec: PlanRecord | undefined, nowMs: number): string | null {
-  if (!rec?.proUntil || !renewalHold(rec, nowMs)) return null;
-  return rec.cancelAt ?? addMonths(rec.proUntil, rec.interval === "year" ? 12 : 1);
+  if (!rec?.proUntil || !(renewalHold(rec, nowMs) || pastDueHold(rec, nowMs))) return null;
+  if (rec.cancelAt && ms(rec.cancelAt) > nowMs) return rec.cancelAt;
+  // Tried for weeks, the period can be a later one: never a day that is past.
+  const from = renewsFrom(rec, nowMs)!;
+  const step = rec.interval === "year" ? 12 : 1;
+  let n = step;
+  while (ms(addMonths(from, n)) <= nowMs) n += step;
+  return addMonths(from, n);
+}
+/** Bought during the trial, the trial is over and its first payment isn't in yet (FIRST_CHARGE_GRACE_MS). */
+const firstChargeComing = (rec: PlanRecord, nowMs: number): boolean =>
+  !!rec.subscriptionId && !rec.invoiceId && !rec.paidSince && (rec.proStartsAt ? ms(rec.proStartsAt) <= nowMs : !!rec.trialEndsAt && ms(rec.trialEndsAt) <= nowMs);
+/** A closing account's next payment is on its way, or failed and tried again: the subscription has to end at once for it not to be charged. */
+export const chargeComing = (rec: PlanRecord, nowMs: number): boolean => renewalHold(rec, nowMs) || pastDueHold(rec, nowMs) || firstChargeComing(rec, nowMs);
+/**
+ * The account closes: what is left to do at Stripe is noted with it (PlanRecord.stopSub), so a call that fails is tried again. A plan inside
+ * the days it paid for ends with them. With a payment on its way, or failed and tried again, it ends now: they pay nothing for the new
+ * period, and an account brought back is on Free (owner's coordinator, Dec 31, 2026).
+ */
+export function closePlanIn(rec: PlanRecord | undefined, nowMs: number): void {
+  if (!rec?.subscriptionId) return;
+  const id = rec.subscriptionId;
+  if (!chargeComing(rec, nowMs)) {
+    if (!rec.cancelAt) rec.stopSub = { id };
+    return;
+  }
+  rec.stopSub = { id, now: true };
+  // Never paid for: no days of Pro to run on.
+  if (firstChargeComing(rec, nowMs)) delete rec.proStartsAt, delete rec.proUntil;
+  // As Stripe will say it (customer.subscription.deleted): over, and nothing that arrives late brings it back. A payment that did go through still counts.
+  rec.endedSubs = keepId(rec.endedSubs, id);
+  delete rec.subscriptionId;
+  rec.subStatus = "canceled";
+  if (rec.proUntil) (rec.cancelAt ??= rec.proUntil), (rec.endedAt = rec.proUntil);
+  else delete rec.cancelAt;
+  delete rec.payFailedAt;
+  delete rec.payFailedInvoice;
+}
+/** A pause ended, by itself or by the member: the day its month is over is kept, because the next payment comes then. */
+export function pauseOver(rec: PlanRecord): void {
+  if (rec.pausedUntil && rec.interval !== "year") rec.backAt = rec.pausedUntil;
+  delete rec.pausedUntil;
+  delete rec.pausedFrom;
 }
 /** What waits for a payment on its way: a pause would take the month's money and give nothing, and its invoice names the old plan. */
 export const PAUSE_WAITS = "Your payment is on its way. You can pause once it goes through.";
@@ -645,6 +686,7 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (cents > 0 || !rec.cents) rec.cents = cents || rec.cents;
       // A pause that has run its course is over once Pro is paid again.
       if (rec.pausedUntil && ms(rec.pausedUntil) <= ctx.nowMs) delete rec.pausedUntil, delete rec.pausedFrom;
+      delete rec.backAt;
       pay(b, { memberId: id, at: now, cents, kind: rec.interval === "year" ? "year" : "month", ref: rec.invoiceId });
       const ref = dueGrantRef(rec, ctx.nowMs);
       // A renewal sends the receipt for the period before. The first charge after a trial (also a
@@ -718,10 +760,7 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (pause && num(pause.resumes_at)) {
         rec.pausedUntil = unix(num(pause.resumes_at))!;
         rec.pausedFrom ??= rec.proUntil && ms(rec.proUntil) > ctx.nowMs ? rec.proUntil : now;
-      } else if (!pause && rec.pausedUntil) {
-        delete rec.pausedUntil;
-        delete rec.pausedFrom;
-      }
+      } else if (!pause && rec.pausedUntil) pauseOver(rec);
       return done({ handled: true, memberId: id, grants: [] });
     }
     case "customer.subscription.deleted": {
@@ -729,6 +768,7 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       if (!id) return done(none("unknown member"));
       const rec = recOf(id);
       // Deleted is final at Stripe: remembered, so nothing that arrives later brings it back.
+      const already = !!str(o.id) && !!rec.endedSubs?.includes(str(o.id)!);
       if (str(o.id)) rec.endedSubs = keepId(rec.endedSubs, str(o.id)!);
       markSubEvent(rec, str(o.id), ev.created);
       if (rec.proStartsAt && !rec.invoiceId && !rec.paidSince) {
@@ -746,7 +786,7 @@ export function applyEvent(b: BillingState, ev: StripeEvent, ctx: EventCtx): Eve
       // after failed payments (held through the retries): it ends now.
       delete rec.subscriptionId;
       rec.subStatus = "canceled";
-      rec.endedAt = rec.proUntil && ms(rec.proUntil) > ctx.nowMs ? rec.proUntil : now;
+      rec.endedAt = rec.proUntil && ms(rec.proUntil) > ctx.nowMs ? rec.proUntil : already && rec.endedAt ? rec.endedAt : now;
       delete rec.payFailedAt;
       delete rec.payFailedInvoice;
       rec.cancelAt ??= rec.proUntil ?? now;

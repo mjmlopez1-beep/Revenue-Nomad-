@@ -52,6 +52,8 @@ export interface PlanRecord {
   pausedUntil?: string;
   /** When the pause starts (the end of the period already paid for). Before it the member keeps Pro. Absent: from the start. */
   pausedFrom?: string;
+  /** A pause of a monthly plan is over: the day it was to end, when the next month is charged. Kept until that payment. */
+  backAt?: string;
   /** Stripe ids. Never sent to the browser. */
   customerId?: string;
   subscriptionId?: string;
@@ -62,6 +64,11 @@ export interface PlanRecord {
   periodStart?: string;
   /** What the plan costs per interval, in cents (from Stripe), for MRR. */
   cents?: number;
+  /**
+   * The account was closed, and Stripe hasn't confirmed yet that this subscription stops (lib/billing/server.ts stopClosed tries again within
+   * the hour). `now`: a payment was on its way or being tried again, so it ends at once and that invoice is never charged.
+   */
+  stopSub?: { id: string; now?: true };
   /** Notices already sent, by kind ("trial3", "trialLast", "trialEnd"), with when. */
   notices?: Record<string, string>;
   /**
@@ -170,11 +177,20 @@ export const pastDueHold = (rec: PlanRecord | undefined, nowMs: number): boolean
  */
 export const RENEW_HOLD_MS = 4 * 86_400_000;
 /**
+ * The day the payment on its way is for: the paid period's end, or the end of the month a monthly plan was paused after it. A yearly
+ * plan's next invoice does not come when its pause ends, so nothing is taken to be on its way there.
+ */
+export function renewsFrom(rec: PlanRecord | undefined, nowMs: number): string | undefined {
+  if (!rec?.proUntil || rec.interval === "year") return rec?.proUntil;
+  const back = [rec.pausedUntil, rec.backAt].filter((x): x is string => t(x) > t(rec.proUntil) && t(x) <= nowMs).sort();
+  return back.at(-1) ?? rec.proUntil;
+}
+/**
  * The paid period is over and its renewal isn't paid yet: the subscription goes on in good standing (or its status was never kept),
  * nothing cancelled it for that day, and no payment failed. No Stripe event is needed for it, so a late or lost one takes nothing away.
  */
 export function renewalHold(rec: PlanRecord | undefined, nowMs: number): boolean {
-  const end = t(rec?.proUntil);
+  const end = t(renewsFrom(rec, nowMs));
   if (!rec?.subscriptionId || !Number.isFinite(end) || nowMs < end || nowMs >= end + RENEW_HOLD_MS) return false;
   if ((rec.subStatus && rec.subStatus !== "active") || rec.payFailedAt || pausedAt(rec, nowMs)) return false;
   return !rec.cancelAt || (t(rec.cancelAt) > end && nowMs < t(rec.cancelAt));
