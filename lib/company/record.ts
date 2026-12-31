@@ -171,7 +171,7 @@ export function routeWay(name: string | null, v: Pick<WayInView, "routes" | "loc
   const last = (r: RouteView) => r.nodes[r.nodes.length - 1];
   // Someone who left, with nothing on file that ties them to who decides now: the picture ends with them.
   const shown = (r: RouteView) => (r.nodes[r.nodes.length - 2]?.at === "held" && !r.links[r.links.length - 1]?.knows ? r.nodes.slice(1, -1) : r.nodes.slice(1));
-  const nodes = (r: RouteView): DayWay["nodes"] => [you, ...shown(r).map((n, k, all) => ({ label: n.company ? "Who decides" : n.label, sub: n.company ? null : subOf(n), role: k === all.length - 1 && all.length === r.nodes.length - 1 ? ("decides" as const) : ("via" as const) }))];
+  const nodes = (r: RouteView): DayWay["nodes"] => [you, ...shown(r).map((n, k, all) => ({ label: n.company ? "Who decides" : n.label, sub: n.company ? null : subOf(n), role: k === all.length - 1 && all.length === r.nodes.length - 1 ? ("decides" as const) : ("via" as const), ...(n.marks ? { marks: n.marks } : {}) }))];
 
   // A note already went out there: its follow-up comes before any other way in.
   const wrote = routes.find((r) => r.wrote && isNamed(r.nodes[1]));

@@ -19,7 +19,7 @@ import { hireSay } from "@/lib/roleWork";
 import { withCommas } from "@/lib/withCommas";
 import { ui3Action } from "@/lib/ui3";
 import { useApp } from "../../shell/pages";
-import { Anchored, useUi } from "../../ui";
+import { useUi } from "../../ui";
 import { openPlans } from "../../Billing";
 import { SaveViewSheet } from "../../Hunt";
 import { store } from "../../hooks";
@@ -43,6 +43,7 @@ import { askedCoView, onTargetsMode, takeCoView } from "../targetsMode";
 import { rowDay, targetsAsk, type HiredAsk, type TargetsAsk, type TRow } from "../targetsModel";
 import { useTargetsPages } from "../targetsPages";
 import { KNOWS, coFilters, narrows, sigOf, SIGS, type CoChoices, type CoFilters, type Order, type Sig } from "./filters";
+import { Many, One, Opt, Pop } from "./pops";
 import { ASK_FRACTIONAL, CO_TABS, HEADS, KNOW_SAY, LAST_SAY, NO_SIG, SIG_SAY, SORT_SAY, W, aAn, emptySay, hiredLine, hiredSay, repeatHead, sigHead, type CoTab } from "./words";
 import "./companies.css";
 
@@ -225,64 +226,6 @@ function Hero({ r, acts, onNotNow, busy }: { r: TRow; acts: RowActs; onNotNow: (
         </span>
       </div>
     </section>
-  );
-}
-
-/* ---------- filters ---------- */
-function Pop({ label, on, children, end, className = "cg3-f" }: { label: string; on?: boolean; children: (close: () => void) => ReactNode; end?: boolean; className?: string }) {
-  const [at, setAt] = useState<HTMLElement | null>(null);
-  return (
-    <>
-      <button type="button" className={`${className}${on ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={!!at} onClick={(e) => setAt(at ? null : e.currentTarget)}>
-        {label}
-        <svg viewBox="0 0 10 8" width="10" height="8" aria-hidden="true">
-          <path d="M0 0h10L5 8z" fill="currentColor" />
-        </svg>
-      </button>
-      {at && (
-        <Anchored anchor={at} width={280} align={end ? "end" : "start"} onClose={() => setAt(null)} role="dialog" label={label} className="cg3-pop">
-          {children(() => setAt(null))}
-        </Anchored>
-      )}
-    </>
-  );
-}
-function Opt({ l, on, many, go }: { l: string; on: boolean; many?: boolean; go: () => void }) {
-  return (
-    <button type="button" role={many ? "checkbox" : "radio"} aria-checked={on} className="cg3-opt" onClick={go}>
-      <span aria-hidden="true">{on ? "\u2713" : ""}</span>
-      {l}
-    </button>
-  );
-}
-function Many({ label, of, on, set, end }: { label: string; of: readonly string[]; on: readonly string[]; set: (x: string[]) => void; end?: boolean }) {
-  const all = [...new Set([...of, ...on])];
-  if (!all.length) return null;
-  return (
-    <Pop label={on.length ? `${label}: ${on.length === 1 ? withCommas(on[0]) : on.length}` : label} on={!!on.length} end={end}>
-      {() => (
-        <div className="cg3-opts" role="group" aria-label={label}>
-          {all.map((x) => (
-            <Opt key={x} many l={label === W.size ? withCommas(x) : x} on={on.includes(x)} go={() => set(on.includes(x) ? on.filter((y) => y !== x) : [...on, x])} />
-          ))}
-        </div>
-      )}
-    </Pop>
-  );
-}
-function One<T extends string | number>({ label, of, on, set, end, always }: { label: string; of: readonly { k: T | null; l: string }[]; on: T | null; set: (x: T | null) => void; end?: boolean; always?: boolean }) {
-  const now = of.find((x) => x.k === on);
-  const picked = on !== null && !!now;
-  return (
-    <Pop label={picked || always ? `${label}: ${now?.l ?? of[0].l}` : label} on={picked && !always} end={end}>
-      {(close) => (
-        <div className="cg3-opts" role="radiogroup" aria-label={label}>
-          {of.map((x) => (
-            <Opt key={String(x.k)} l={x.l} on={x.k === on} go={() => (set(x.k === on && !always ? null : x.k), close())} />
-          ))}
-        </div>
-      )}
-    </Pop>
   );
 }
 
@@ -673,9 +616,9 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
             <One label={W.last} of={LAST_SAY} on={hired.months ?? null} set={(x) => setHired({ ...hired, months: x ?? undefined } as HiredAsk)} />
           </>
         )}
-        <Many label={W.industry} of={ch?.industry ?? []} on={f.industry ?? []} set={(industry) => set({ industry })} />
-        <Many label={W.size} of={ch?.size ?? []} on={f.size ?? []} set={(size) => set({ size })} />
-        <Many label={W.place} of={ch?.place ?? []} on={f.place ?? []} set={(x) => set({ place: x })} />
+        <Many say={withCommas} label={W.industry} of={ch?.industry ?? []} on={f.industry ?? []} set={(industry) => set({ industry })} />
+        <Many say={withCommas} label={W.size} of={ch?.size ?? []} on={f.size ?? []} set={(size) => set({ size })} />
+        <Many say={withCommas} label={W.place} of={ch?.place ?? []} on={f.place ?? []} set={(x) => set({ place: x })} />
         {pg.pathsOn && <One label={W.know} of={KNOWS.map((k) => ({ k, l: KNOW_SAY[k] }))} on={f.know ?? null} set={(x) => set({ know: x ?? undefined })} />}
         {on && (
           <button type="button" className="cg3-ln" onClick={clear}>

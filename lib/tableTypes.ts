@@ -432,6 +432,8 @@ export interface Me {
   warm2?: true;
   /** Companies in five lists of cards (RN_NEED, app/post/ui3/companies). */
   coTabs?: true;
+  /** People and Seats as a table or cards, in the look of Companies (RN_TABLES2, app/post/ui3/tables2). */
+  tables2?: true;
   started?: {
     note: boolean;
     network: boolean;

@@ -166,6 +166,8 @@ export interface Contact {
   maybe?: true;
   /** Which of the member's Google sources they came from. */
   gsrc?: NetSource[];
+  /** The member's own app that saved them, when it is known which. */
+  app?: "claude" | "chatgpt";
   /** Where their email came from among the member's own sources (KnownPersonView.emailFrom). */
   emailFrom?: "linkedin" | "csv" | "contacts" | "gmail" | "calendar" | "messages" | null;
 }

@@ -308,6 +308,7 @@ import { home3Env, home3On } from "./home3";
 import { home4Env, home4On } from "./home4";
 import { pipeStartEnv, pipeStartOn } from "./pipeStart";
 import { needEnv, needOn } from "./need";
+import { tables2Env, tables2On } from "./tables2";
 import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
@@ -6988,6 +6989,8 @@ const newHomeFor = (seed: Seed, s: State, m: Member | null): boolean => home3For
 
 /** Every company they could help, past hire or not (RN_NEED, lib/need.ts), the same way. */
 export const needFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!needEnv() && needOn(ownersOwn(seed, s, m));
+/** People and Seats as a table or cards (RN_TABLES2, lib/tables2.ts), the same way. */
+export const tables2For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!tables2Env() && tables2On(ownersOwn(seed, s, m));
 const needForId = (seed: Seed, s: State, id: string): boolean => !!needEnv() && needFor(seed, s, seed.members.find((x) => x.id === id) ?? s.members.find((x) => x.id === id) ?? null);
 
 /* ---------- joining ---------- */
@@ -11113,6 +11116,7 @@ async function fullView(
       workflowsAsk: aiConfigured() ? workflowsAsk(s, me.id) : null,
       ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
       ...(needFor(seed, s, me) ? { coTabs: true as const } : {}),
+      ...(tables2For(seed, s, me) ? { tables2: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,

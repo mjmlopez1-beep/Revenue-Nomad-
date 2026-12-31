@@ -353,6 +353,9 @@ const WorkbenchPage = onDemand((loading) => dynamic(() => loadWorkbench().then((
 // The company record as a page (company/CompanyPage.tsx), in place of the list while a record is open.
 const CompanyPage = onDemand((loading) => dynamic(() => loadCompany().then((m) => m.CompanyPage), { ssr: false, loading }), { wait: pageWaitOf("record", false) });
 const SeatsPage = onDemand((loading) => dynamic(() => loadSeatsPage().then((m) => m.SeatsPage), { ssr: false, loading }), { wait: pageWaitOf("table", "Seats") });
+/** People and Seats as a table or cards (RN_TABLES2, Me.tables2). */
+const People2 = onDemand((loading) => dynamic(() => import("../ui3/tables2/People2").then((m) => m.People2), { ssr: false, loading }), { wait: pageWaitOf("table", "People") });
+const Seats2 = onDemand((loading) => dynamic(() => import("../ui3/tables2/Seats2").then((m) => m.Seats2), { ssr: false, loading }), { wait: pageWaitOf("table", "Seats") });
 const PeoplePage = onDemand((loading) => dynamic(() => loadPeople().then((m) => m.PeoplePage), { ssr: false, loading }), { wait: pageWaitOf("table", "People") });
 // Crystal Ball in the new look (crystal/CrystalBall.tsx); the old look keeps Radar.tsx.
 const CrystalBall = onDemand((loading) => dynamic(() => loadCrystal().then((m) => m.CrystalBallPage), { ssr: false, loading }), { wait: pageWaitOf("list", "Crystal Ball") });
@@ -546,6 +549,7 @@ function SeatsP() {
 }
 /** Seats in place of the table while it lists seats: All seats, or Seats that ended lately. */
 function Seats2P() {
+  if (useApp().me.tables2) return <Seats2 />;
   return (
     <PageShell template="list" legacy className="wb-host sp-host">
       <SeatsPage at="data" />
@@ -707,7 +711,7 @@ function CompanyP() {
 
 /** People (people/People.tsx), in place of the table while it lists people. It draws its own <main>. */
 function People2P() {
-  return <PeoplePage />;
+  return useApp().me.tables2 ? <People2 /> : <PeoplePage />;
 }
 
 /** Hiring now (hiring/HiringNow.tsx), in place of the table while it lists open roles: 50 roles at a time from GET /api/hiring. */
