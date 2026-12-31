@@ -47,9 +47,8 @@
 
 /* A company's card: its signal's color, its name, one line that says what is happening, one button. */
 .u3p .cg3-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.u3p .cg3-grid[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
-.u3p .cg3-grid[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.u3p .cg3-grid[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* One or two cards keep the size of three: a card never stretches over the page. */
+.u3p .cg3-grid:is([data-n="1"], [data-n="2"], [data-n="3"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .u3p .cg3-card { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; min-height: 182px; padding: 16px; border-radius: 20px; background: var(--cg3-c); }
 .u3p .cg3-card header { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; }
 .u3p .cg3-card header .cg3-star { margin-left: auto; }
@@ -115,7 +114,7 @@
   .u3p .cg3-tabs { max-width: 100%; overflow-x: auto; }
 }
 @media (max-width: 860px) {
-  .u3p .cg3-grid, .u3p .cg3-grid[data-n="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .u3p .cg3-grid, .u3p .cg3-grid[data-n] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   /* A phone sees the company and what is happening together; the button is a swipe away. */
