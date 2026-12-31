@@ -6,7 +6,9 @@
  * the member's own that the company has already. They open it or pick another, and nothing is put together by itself.
  */
 import { useState } from "react";
+import { theirSite } from "@/lib/clientNames";
 import { hostOf } from "@/lib/companyDirectory";
+import { OWN_SITE } from "@/lib/siteNeeded";
 import { CompanyField, type CompanyValue, type KnownCompany } from "./CompanyField";
 import { SITE_SHAPE, SiteAsk } from "./SiteAsk";
 import "./siteAsk.css";
@@ -31,6 +33,7 @@ export function ChangeCompany({ known, save, twin }: { known?: KnownCompany[]; s
     if (!co) return setSay("Pick the right company first.");
     if (own.trim() && !co.website && !hostOf(own)) return setSay(SITE_SHAPE);
     const w = co.website ?? hostOf(own) ?? undefined;
+    if (w && !theirSite(co.name, w)) return setSay(OWN_SITE);
     const to: NewCompany = { name: co.name, ...(w ? { site: w } : {}), ...(co.id ? { company: co.id } : {}) };
     setBusy(true);
     const no = await save(to);

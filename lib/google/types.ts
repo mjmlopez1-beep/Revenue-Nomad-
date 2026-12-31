@@ -32,6 +32,7 @@
  * shared counts or the radar's model, and never used to train anything.
  */
 
+import { isFreeMail } from "../freeMail";
 import { dayAt } from "../localDay";
 
 export type NetSource = "calendar" | "contacts" | "gmail" | "claude";
@@ -369,20 +370,10 @@ export const knowWords = (w: Warmth) => `You know someone · ${w}`;
 
 /* ---------- domains ---------- */
 
-const FREE_MAIL = new Set(
-  [
-    "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com", "rocketmail.com", "icloud.com", "me.com", "mac.com",
-    "aol.com", "proton.me", "protonmail.com", "protonmail.ch", "pm.me", "gmx.com", "gmx.de", "gmx.net", "mail.com", "zoho.com", "zohomail.com", "yandex.com", "yandex.ru",
-    "hey.com", "fastmail.com", "fastmail.fm", "qq.com", "163.com", "126.com", "web.de", "t-online.de", "comcast.net", "verizon.net", "att.net", "sbcglobal.net",
-    "bellsouth.net", "cox.net", "charter.net", "btinternet.com", "orange.fr", "free.fr", "laposte.net", "libero.it", "hotmail.co.uk", "yahoo.co.uk", "outlook.co.uk",
-    "live.co.uk", "hotmail.fr", "yahoo.fr", "tutanota.com", "tuta.io", "duck.com", "privaterelay.appleid.com", "mail.ru", "inbox.com", "naver.com", "rediffmail.com",
-    "shaw.ca", "rogers.com", "sympatico.ca", "bigpond.com", "optusnet.com.au", "xtra.co.nz", "seznam.cz", "wp.pl", "o2.pl", "interia.pl",
-  ],
-);
 /** Calendar rooms, groups and Google's own addresses. */
 const NOT_PEOPLE = /(^|\.)(resource\.calendar\.google\.com|group\.calendar\.google\.com|calendar\.google\.com|google\.com\.calendar|calendar-notification\.google\.com|reply\.github\.com|noreply\.github\.com)$/i;
 
-export const isFreeMail = (domain: string) => FREE_MAIL.has(domain.toLowerCase());
+export { isFreeMail };
 
 /** The domain of an email address, lowercase, or null when it isn't one. */
 export function domainOf(email: string | null | undefined): string | null {
