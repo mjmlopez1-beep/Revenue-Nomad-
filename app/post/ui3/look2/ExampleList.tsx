@@ -27,7 +27,7 @@ export const ExampleList = () => (
           <div>
             <b>{r.name}</b>
             <small>{r.page}</small>
-            {r.fits ? <em><Tick /> Fits your ideal client</em> : null}
+            {r.fits ? <em><Tick /> Fits you</em> : null}
           </div>
           <time>{r.day}</time>
         </li>

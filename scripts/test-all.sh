@@ -529,6 +529,8 @@ run hiring-browser env HIRE_PORT="$PORT" npx tsx scripts/test-hiring-browser.mts
 run fast-switch env FAST_PORT="$PORT" npx tsx scripts/test-fast-switch.mts
 # Fewer names for the pod, then Sign out at once, with a server that takes 3 seconds (the built app, a real browser at 390 and 1280): "Just show how many" while names show, and "Turn names off". Read as the pod-mate reads it, the names are off on the server afterwards.
 run pod-signout env PODOUT_PORT="$PORT" npx tsx scripts/test-pod-signout.mts
+# Connect Google's pop-up, "Your pods can see these people's names." switched off (the built app, a real browser at 390 and 1280, a made-up Google): it stays off through Google and back with nothing, a reload, another button and the first session, never for the next person, and a no the server knows starts it off.
+run google-no env GNO_PORT="$PORT" npx tsx scripts/test-google-no.mts
 # About texts from company websites (lib/about): extraction, the fetch safety rules and storage, against a mock server on $PORT. Nothing leaves the machine.
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 # How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.
@@ -756,6 +758,12 @@ run cases env CASES_PORT="$PORT" npx tsx scripts/test-cases.mts
 run proof env PROOF_PORT="$PORT" npx tsx scripts/test-proof.mts
 # Who read those pages (RN_PROOF_TRACK, off): a real Postgres; Who's looking, the page's numbers, the deal and the company with the message, an admin's reports; served at 390 and 1440.
 run proof-seen env PROOF_PORT="$PORT" npx tsx scripts/test-proof-seen.mts
+# Case studies in the menu of a member's own website (RN_SITE_CONNECT, off; owner 2026-12-29): the script that adds the link, on made-up menus; Webflow from the yes to the way out, on a made-up Webflow; no other Webflow address asked.
+run site npx tsx scripts/test-site.mts
+# Who may connect a website, where each key ends, one website at a time, nothing left on the page (lib/site).
+run site-safe npx tsx scripts/test-site-safe.mts
+# The same screens, served at 390 and 1440, with the builders Merlin can't connect: the steps by hand, a look for both parts, one alert, counts with no names. A real Postgres.
+run site-ui env SITE_PORT="$PORT" npx tsx scripts/test-site-ui.mts
 # Evidence Bank, the owner's seven decisions (2026-12-17): save_evidence_case saves straight in as a private draft marked Check this, Merlin's seat record wins with a line naming each difference; the Check this card (one-tap blanks, Looks right); the closest ready case as the read's angle, the outreach proof and the connector's closest_proof; Why you and Crystal Ball's order lifted by fitting proof; Matches N companies (only ones the member can see) and Used in N drafts this week; the quote ask; Closest proof on the company page on Pro, the trial and Ultra, never Free. In process, on a made-up seed.
 run evidence-plus npx tsx scripts/test-evidence-plus.mts
 run yours-bar npx tsx scripts/test-yours-bar.mts
@@ -866,6 +874,8 @@ run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
 run away npx tsx scripts/test-away.mts
 # One tap, one run: credits, invites, emails, seats, pods and proposals carry an id Merlin keeps with the change, over a restart; an email left over from a stop is ended with the same key (scripts/test-once.mts).
 run once npx tsx scripts/test-once.mts
+# How long Merlin takes to stop for an update with each kind of connection held open: a spare one, a live line, a proposal being written, a browser, a save still arriving, one that never ends (scripts/test-quick-stop.mts, lib/stopping.ts).
+run quick-stop env STOP_PORT="$PORT" npx tsx scripts/test-quick-stop.mts
 # The built server stopped and started again in the middle of reading, typing and saving, the connection cut before and after Merlin took a save, killed at any moment of one, and an email left half way (scripts/test-restart-saves.mts).
 run restart-saves env RESTART_PORT="$PORT" npx tsx scripts/test-restart-saves.mts
 # Unlock company and Unlock email tapped as Merlin restarts, then Home and set-up through a restart, with RN_ONCE off and on: one charge, and the page shows what it paid for (scripts/test-restart-unlocks.mts).
@@ -1252,6 +1262,11 @@ run look2 env LOOK2_PORT="$PORT" npx tsx scripts/test-look2.mts
 # nothing; a code goes out only for the same profile, with the same words either way; then a built server and Chromium at 1440 and 390.
 # Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run look-connect env LOOKC_PORT="$PORT" npx tsx scripts/test-look-connect.mts
+# A member's own website (scripts/test-look-site.mts, lib/visitors/live.ts, liveView.ts, siteFor.ts, app/post/ui3/look2/site, RN_LOOK_SITE,
+# off): what it is built with, one step on each screen, a test that says so, and its live page; the time of a visit in memory only and gone
+# when the day ends, the counts by day and kind of page deleted after 60 days, with the website and with the account; then a built server
+# and Chromium at 1440 and 390. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run look-site env LOOKS_PORT="$PORT" npx tsx scripts/test-look-site.mts
 # Who's looking on Home (scripts/test-look-home.mts, RN_LOOK_HOME, off): which card shows, the member's own visits left out, one Slack post
 # when a visitor to their public pages left, a lead told once by email and Slack, off as before; then a built server and Chromium at 1440
 # and 390 for every state. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.

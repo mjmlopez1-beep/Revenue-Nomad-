@@ -837,6 +837,8 @@ async function main() {
     check("names from Google show in their pods: said here, before the button", pods.includes("|Your pods can see these people&#x27;s names.|") || pods.includes("|Your pods can see these people's names.|"), pods);
     const sw = renderToStaticMarkup(React.createElement(GoogleAsk));
     check("with its switch, on as they come, named by the line itself", /<p id="ga-pods">Your pods can see these people('|&#x27;)s names\.<\/p>/.test(sw) && /role="switch" aria-checked="true" aria-labelledby="ga-pods"/.test(sw) && !/ga-pods/.test(plain));
+    await drawn({ podLine: true, podNo: true, verified: true });
+    check("they said no to names before, and the server knows: the switch starts off", /role="switch" aria-checked="false"/.test(renderToStaticMarkup(React.createElement(GoogleAsk))));
     check("the switch off: the address no longer says the line was agreed to", /const said = line && show;/.test(readFileSync("app/post/network/GoogleAsk.tsx", "utf8")) && /googleUrl\(from, said\)/.test(readFileSync("app/post/network/GoogleAsk.tsx", "utf8")));
     check("the address says the pods line was shown only when it was", S.googleUrl("", true) === "/api/integrations/google/start?pods=1" && S.googleUrl() === "/api/integrations/google/start" && S.googleUrl("onboard", true) === "/api/integrations/google/start?from=onboard&pods=1");
     let seen: unknown = null, closed = 0;
@@ -862,6 +864,19 @@ async function main() {
     check("they went, and no answer came: said once", S.cameBack() && !S.cameBack());
     kept.set("rn-google-went", String(Date.now() - 31 * 60_000));
     check("half an hour later: not said", !S.cameBack());
+    // Their no to the pods line stays in the tab, for them alone (a real browser: scripts/test-google-no.mts).
+    const Kt = await import("../app/ui/keptText.ts");
+    const isOff = () => /role="switch" aria-checked="false"/.test(renderToStaticMarkup(React.createElement(GoogleAsk)));
+    await drawn({ podLine: true, verified: true });
+    Kt.tabIsFor("mem_one");
+    check("nothing kept: on", !isOff());
+    S.keepPodsNo(true);
+    check("off kept: off, and off in the way back from Google too", isOff() && /role="switch" aria-checked="false"/.test(renderToStaticMarkup(React.createElement(GoogleAsk, { back: true, onFile: () => {} }))));
+    Kt.tabIsFor("mem_two");
+    check("another member's no is nobody else's", !isOff());
+    Kt.tabIsFor("mem_one");
+    S.keepPodsNo(false);
+    check("on again: the no goes", !isOff());
     delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
     check("Google's answer in the address takes the note away", /if \(v\) cameBack\(\);/.test(readFileSync("app/post/network/useNetwork.ts", "utf8")));
     const notReady = files.filter((f) => /still (checking|reviewing) Merlin|turns? (your|some) accounts? away/.test(code(f)));

@@ -162,6 +162,10 @@ console.log("\n4. Nobody stuck");
 {
   await finish("CALM");
   check("too few credits: straight on, nothing charged", (await firstdayStep(TOK.CALM))!.skip === true && (await credits("CALM")) === 2);
+  await client("CALM", "Kestrel Bio");
+  const own = (await st()).engagements.find((e) => e.by === ID.CALM)!;
+  for (const [entity, id, field, value] of [["engagement", own.id, "sourced", "Referral"], ["company", own.companyId, "motion", "PLG"]] as const)
+    check(`an answer about ${field} is taken, and earns nothing before a company is opened`, !/^refused/.test(await act("CALM", { type: "fill", entity, id: T.tableInternals.pubId(id), field, value, first: true })) && (await credits("CALM")) === 2, await credits("CALM"));
   await done("CALM");
   check("and the trial starts", await trialOn("CALM"));
   // No client named.
@@ -174,6 +178,13 @@ console.log("\n4. Nobody stuck");
   check("adding one there earns nothing by itself", (await credits("DAY1")) === 22, await credits("DAY1"));
   const n = (await firstdayStep(TOK.DAY1))!;
   check("then its three questions", n.asks.length === 3 && !n.addClient, n);
+  // The company they opened reads locked again: an answer is kept, and earns nothing until it is open.
+  const all = (await st()).unlocks;
+  const key = Object.keys(all).find((k) => all[k].includes(ID.DAY1))!;
+  await T.tableInternals.mutate((s) => void (s.unlocks[key] = s.unlocks[key].filter((x) => x !== ID.DAY1)));
+  await act("DAY1", { type: "fill", entity: "company", id: n.asks[0].id, field: "motion", value: "PLG", first: true });
+  check("nothing is earned while the company is locked", (await credits("DAY1")) === 22, await credits("DAY1"));
+  await T.tableInternals.mutate((s) => void s.unlocks[key].push(ID.DAY1));
   for (const q of n.asks) await act("DAY1", answer(q));
   check("and 3 credits", (await credits("DAY1")) === 25, await credits("DAY1"));
   // The client is refused.
@@ -190,6 +201,10 @@ console.log("\n4. Nobody stuck");
   check("finished later: the first Home at once, nothing to pay", (await me("CAL")).firstday === "home" && (await firstdayStep(TOK.CAL))!.skip === true);
   const h = (await firstdayHome(TOK.CAL))!;
   check("with its five companies", !!h.lead?.name && h.more.length === 4, h);
+  // Set up long ago, before the first day was there: it never begins.
+  await T.tableInternals.mutate((s) => void delete s.profiles[ID.CAL].firstday);
+  await finish("CAL");
+  check("finished before: set-up saved again starts no first day", (await me("CAL")).firstday === undefined && !(await st()).profiles[ID.CAL].firstday);
   await finish("AWAY");
   check("Pro: the first Home at once", (await me("AWAY")).firstday === "home");
   // A closed tab.

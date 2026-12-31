@@ -811,6 +811,8 @@ export interface NetworkView {
   full?: true;
   /** Their pods see names, so Connect Google's pop-up says what it connects shows there too (lib/policy/words.ts GOOGLE_POD_LINE). */
   podLine?: true;
+  /** With podLine: they said no to names somewhere already (lib/policy/agree.ts googleNo), so its switch starts off. */
+  podNo?: true;
   claude: { at: string; companies: number } | null;
   claudeLeft: number;
   syncing: boolean;

@@ -1,8 +1,8 @@
 /** A small shell with three pages, for scripts/test-place.mts only: the real app/ui/place.ts and layer.tsx, nothing else of the app. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useLayer } from "../app/ui/layer";
-import { goBack, openFresh, ownPop, usePlace, usePlaceScroll, usePlaceShell } from "../app/ui/place";
+import { goBack, openFresh, ownPop, usePlace, usePlaceOf, usePlaceScroll, usePlaceShell } from "../app/ui/place";
 
 type Go = (p: string, how?: "tap" | "link" | "close") => void;
 const deals = ["d1", "d2"];
@@ -55,10 +55,31 @@ function Warm({ go }: { go: Go }) {
     </div>
   );
 }
+/** A view another page may set before it opens this one, as Crystal Ball's is (usePlaceOf). */
+let view = "signals";
+const views = new Set<() => void>();
+const store = { get: () => view, set: (v: string) => void (v !== view && ((view = v), views.forEach((f) => f()))), on: (f: () => void) => (views.add(f), () => void views.delete(f)) };
+function Ball() {
+  const v = usePlaceOf<string>("ball.view", "signals", store);
+  return (
+    <div>
+      <p id="where">{v}</p>
+      <button id="visitors" onClick={() => store.set("visitors")}>Visitors</button>
+    </div>
+  );
+}
+/** The same page when its code comes a moment after its address. */
+function LateBall() {
+  const [here, setHere] = useState(false);
+  useEffect(() => void setTimeout(() => setHere(true), 100), []);
+  return here ? <Ball /> : <p id="where">loading</p>;
+}
 const Home = () => <p id="where">home</p>;
 
 function Shell({ who }: { who: string }) {
   const [page, setPage] = useState(() => new URLSearchParams(location.search).get("p") ?? "home");
+  const [drawn, again] = useReducer((n: number) => n + 1, 0);
+  (window as unknown as { again: () => void }).again = again;
   const skip = useRef(true);
   const mine = useRef(false);
   usePlaceShell(who, page);
@@ -90,13 +111,14 @@ function Shell({ who }: { who: string }) {
   };
   return (
     <div>
-      {["home", "pipeline", "warm"].map((p) => <button key={p} id={`nav-${p}`} onClick={() => go(p, "tap")}>{p}</button>)}
-      {page === "pipeline" ? <Pipeline go={go} /> : page === "warm" ? <Warm go={go} /> : <Home />}
+      {["home", "pipeline", "warm", "ball", "late"].map((p) => <button key={p} id={`nav-${p}`} onClick={() => go(p, "tap")}>{p}</button>)}
+      {page === "pipeline" ? <Pipeline go={go} /> : page === "warm" ? <Warm go={go} /> : page === "ball" ? <Ball key={drawn} /> : page === "late" ? <LateBall /> : <Home />}
     </div>
   );
 }
 history.scrollRestoration = "manual";
 const root = createRoot(document.getElementById("root")!);
+(window as unknown as { pick: (v: string) => void }).pick = store.set;
 const draw = (who: string) => root.render(<Shell who={who} />);
 (window as unknown as { draw: typeof draw }).draw = draw;
 draw((window as unknown as { WHO?: string }).WHO ?? "m1");

@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useKept } from "../../ui/kept";
 import { Brand } from "../../ui/shared";
 import { clearTheWay } from "../../ui/instant";
-import { saySignedOut } from "../../ui/whoseTab";
+import { sayLeaving, saySignedOut, sending } from "../../ui/whoseTab";
 import { keepConnect } from "./connectReturn";
 import "./consent.css";
 
@@ -35,9 +35,9 @@ const STOPPED: Record<string, { h: string; p: string }> = {
   expired: { h: "This sign-in ran out of time", p: "Requests last 30 minutes. Go back to the app and connect Merlin again." },
 };
 
-async function postJson(url: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+async function postJson(url: string, body: unknown, keepalive = false): Promise<{ ok: boolean; data: Record<string, unknown> }> {
   try {
-    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive });
     return { ok: r.ok, data: await r.json().catch(() => ({})) };
   } catch {
     return { ok: false, data: { error: "Merlin couldn't be reached. Check your connection and try again." } };
@@ -152,9 +152,9 @@ export default function Consent() {
 
   const signOut = async () => {
     // Merlin may be open in another tab with a switch on its way: saved first.
-    const way = await clearTheWay({ slow: () => {}, again: "Sign out again to leave without it." });
+    const way = await clearTheWay({ slow: () => {}, again: "Sign out again to leave without it.", gone: () => (void postJson("/api/table", { signOut: true }, true), sayLeaving()) });
     if (!way.ok) return setErr(way.line);
-    if ((await postJson("/api/table", { signOut: true })).ok) saySignedOut(), forgetPlaces();
+    if ((await sending(() => postJson("/api/table", { signOut: true }, true))).ok) saySignedOut(), forgetPlaces();
     if (req) await load(req);
   };
 

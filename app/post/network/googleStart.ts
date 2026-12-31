@@ -1,5 +1,7 @@
 "use client";
 
+import { markOf, mine } from "../../ui/keptText";
+
 /**
  * The one way to Google's page. Every Connect Google and Reconnect Google calls startGoogle(), which opens the one small
  * pop-up that says what Merlin reads (GoogleAsk.tsx, drawn once by the app's shell). Its button, and nothing else, goes to Google.
@@ -36,6 +38,26 @@ export function cameBack(): boolean {
     const at = Number(sessionStorage.getItem(WENT));
     sessionStorage.removeItem(WENT);
     return at > 0 && Date.now() - at < WENT_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Their "no" to the pop-up's line about their pods stays in this tab, beside the note above: through Google's page and back, a reload, closing
+ * the pop-up and opening it from another button. It carries the member's mark (keptText.ts), so the next person here never gets it.
+ * Only a no is kept. On is what the pop-up starts with, unless the server knows a no (lib/google/types.ts podNo).
+ */
+const PODS_NO = "rn-google-pods-no";
+export function keepPodsNo(no: boolean): void {
+  try {
+    if (no) sessionStorage.setItem(PODS_NO, markOf());
+    else sessionStorage.removeItem(PODS_NO);
+  } catch {}
+}
+export function saidPodsNo(): boolean {
+  try {
+    return mine(sessionStorage.getItem(PODS_NO));
   } catch {
     return false;
   }

@@ -79,3 +79,15 @@ export function clientAddress(req: Request): string {
   }
   return h.get("x-real-ip")?.trim() || "local";
 }
+
+/** The network an address is on: its first three numbers, or on IPv6 its first three groups (what one customer is given). */
+export function networkOf(address: string): string {
+  const v4 = /^(?:::ffff:)?(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/i.exec(address);
+  if (v4) return v4[1];
+  if (!address.includes(":")) return address;
+  const [head, tail] = address.toLowerCase().split("::");
+  const a = head ? head.split(":") : [];
+  const b = tail ? tail.split(":") : [];
+  const full = tail === undefined ? a : [...a, ...Array<string>(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
+  return full.slice(0, 3).map((x) => x.replace(/^0+(?=.)/, "")).join(":");
+}

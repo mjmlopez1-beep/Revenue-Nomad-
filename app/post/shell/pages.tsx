@@ -397,6 +397,15 @@ export const takeOpenedLead = (): string | null => {
   const q = new URLSearchParams(openedWith);
   return q.get("p") === "evidence" ? q.get("lead") : null;
 };
+/** Evidence Bank opened at their website (?p=evidence&site=...): back from a builder's yes page, or from "Merlin can connect it now". Read once. */
+let siteTaken = false;
+export const takeOpenedSite = (): "open" | "connected" | "denied" | "failed" | "first" | null => {
+  if (siteTaken) return null;
+  siteTaken = true;
+  const q = new URLSearchParams(openedWith);
+  const x = q.get("p") === "evidence" ? q.get("site") : null;
+  return x === "open" || x === "connected" || x === "denied" || x === "failed" || x === "first" ? x : null;
+};
 /** Your seats opened at one seat (?p=seats&seat=<id>: a seat just claimed from its email, lib/claimPilot.ts claimPromise). */
 export const openedSeat = (): string | null => {
   const q = new URLSearchParams(openedWith);
@@ -416,6 +425,13 @@ export const openedLook = (): { id: string | null; write: boolean; /** What the 
   const q = new URLSearchParams(lookDone ? "" : openedWith);
   const v = q.get("look");
   return v ? { id: v === "1" ? null : v, write: q.get("write") === "1", show: q.get("show") ?? "" } : null;
+};
+/** Back from Slack on Who's looking, not connected (?lookSlack=failed). Said once. */
+let lookSlackSaid = false;
+export const takeLookSlack = (): boolean => {
+  const no = !lookSlackSaid && new URLSearchParams(openedWith).get("lookSlack") === "failed";
+  lookSlackSaid = true;
+  return no;
 };
 export const lookOpenedDone = () => {
   lookDone = true;

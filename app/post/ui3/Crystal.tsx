@@ -65,8 +65,8 @@ import { HiringNow, useRoleCount } from "../hiring/HiringNow";
 import "./crystal.css";
 
 const Lookalikes = onDemand((loading) => dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading }), { wait: () => <Wait line="Loading lookalikes" shape="cards" what="Lookalikes" /> });
-const Looking = onDemand((loading) => dynamic(() => import("./Looking").then((m) => m.Looking), { ssr: false, loading }), { wait: () => <Wait line="Loading who's looking" shape="cards" what="Who's looking" /> });
-const Look2 = onDemand((loading) => dynamic(() => import("./look2/Look2").then((m) => m.Look2), { ssr: false, loading }), { wait: () => <Wait line="Loading who's looking" shape="cards" what="Who's looking" /> });
+const Looking = onDemand((loading) => dynamic(() => import("./Looking").then((m) => m.Looking), { ssr: false, loading }), { wait: () => <Wait line="Loading your visitors" shape="cards" what="Your visitors" /> });
+const Look2 = onDemand((loading) => dynamic(() => import("./look2/Look2").then((m) => m.Look2), { ssr: false, loading }), { wait: () => <Wait line="Loading your visitors" shape="cards" what="Your visitors" /> });
 const Legacy = onDemand((loading) => dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading }), { wait: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
 
 /** Each tab in a sentence, for its tooltip: what puts a company under it, and why it matters (signalWords.ts). */
@@ -99,7 +99,7 @@ export function Ui3Crystal() {
   const look = useMemo(() => (c.me.visitors ? openedLook() : null), [c.me.visitors]);
   useEffect(() => void (look && setCrystalView("looking")), [look]);
   const likeCrumbs = [{ label: "Crystal Ball", href: "#", go: () => setCrystalView("signals") }];
-  useUi3Head(cview !== "signals" ? likeCrumbs : [], cview === "looking" ? "Who's looking" : cview === "lookalikes" ? "Lookalikes" : table ? "Crystal Ball · Table and tuning" : "Crystal Ball");
+  useUi3Head(cview !== "signals" ? likeCrumbs : [], cview === "looking" ? "Visitors" : cview === "lookalikes" ? "Lookalikes" : table ? "Crystal Ball · Table and tuning" : "Crystal Ball");
   useClayBack();
 
   const today = view?.today ?? localDay();
@@ -405,11 +405,13 @@ export function Ui3Crystal() {
   );
 }
 
-/** Crystal Ball's views: the companies showing signals, Lookalikes (companies like a client or any company picked) and, while it is on, Who's looking. */
+/** Crystal Ball's views: the companies showing signals, Lookalikes (companies like a client or any company picked) and, while it is on, Visitors. With RN_CRYSTAL_MENU they stand under
+ * Crystal Ball in the menu (Shell.tsx CrystalLines), so here only where the menu is folded to its icons, and on a phone. */
 function ViewSwitch({ on, looking }: { on: CrystalView; looking: boolean }) {
   const n = useLookCount(looking);
+  const inMenu = !!useApp().me.crystalMenu;
   return (
-    <div className={looking ? "cb-three" : "m-seg cb-views"} role="group" aria-label="Crystal Ball view" data-crystal-views>
+    <div className={`${looking ? "cb-three" : "m-seg cb-views"}${inMenu ? " cb-inmenu" : ""}`} role="group" aria-label="Crystal Ball view" data-crystal-views>
       <button type="button" aria-pressed={on === "signals"} onClick={() => setCrystalView("signals")}>
         {looking ? null : <Ic n="trend" />}
         Signals
@@ -420,7 +422,7 @@ function ViewSwitch({ on, looking }: { on: CrystalView; looking: boolean }) {
       </button>
       {looking ? (
         <button type="button" aria-pressed={on === "looking"} onClick={() => setCrystalView("looking")} data-crystal-looking>
-          Who&apos;s looking
+          Visitors
           {n ? <span className="cb-n">{n}</span> : null}
         </button>
       ) : null}

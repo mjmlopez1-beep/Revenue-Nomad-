@@ -1213,7 +1213,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   planNow.current = me.plan?.name;
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (q.get("paid") !== "1" || q.get("p")) return;
+    // Bought from Who's looking: the same page again (lib/billing/stripe.ts).
+    if (q.get("paid") !== "1" || (q.get("p") && q.get("p") !== "radar")) return;
     // The plan just bought, by name: Stripe's return says which (plan=close), else the plan as it reads now.
     const bought = q.get("plan");
     tellStep("plan", { stage: "paid" });

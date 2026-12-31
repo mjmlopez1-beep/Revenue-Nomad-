@@ -1,5 +1,5 @@
 /**
- * The made-up world of the new Who's looking page (RN_LOOK2), over the Warm paths one (scripts/warm2-world.mts): the same viewers, with
+ * The made-up world of the new Visitors page (RN_LOOK2), over the Warm paths one (scripts/warm2-world.mts): the same viewers, with
  * plans, Revenue Nomad profiles, websites, private case study links, and companies that looked at them. Every person and company is made up.
  */
 import { writeFileSync } from "node:fs";

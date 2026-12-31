@@ -243,7 +243,7 @@ export default function Session({ me, act, screen, onDrawn }: { me: Me; act: Act
       </header>
       <main>{body}</main>
       {/* This screen stands in place of the app, whose own pop-up is not here. */}
-      <GoogleAskHost />
+      <GoogleAskHost from="session" onFile={() => openSession("linkedin")} />
     </div>
   );
 }

@@ -154,6 +154,8 @@ const CLAUDE_OK = new Set([
   "app/post/ui3/warm2/Deeper.tsx",
   // Who's looking: a member whose website is connected to their own Claude or ChatGPT has it add Merlin's line (owner, 2026-12-28).
   "app/post/ui3/look2/SiteSteps.tsx",
+  // The same website, a screen a step (RN_LOOK_SITE): "Ask Claude" and "Ask ChatGPT" open the member's own app with the request in it.
+  "app/post/ui3/look2/site/SiteFlow.tsx",
   // Money: "Ask Claude or ChatGPT" is one of its three approved ways in: the member's own app finds their SOWs and sends the
   // clients here to be checked, where each one says which app it came from (RN_MONEY, owner, 2026-12-24).
   "app/post/ui3/work/money/Start.tsx",

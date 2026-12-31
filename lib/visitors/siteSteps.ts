@@ -29,7 +29,7 @@ export const OPEN_LONG = "Open your website for 5 seconds in a browser that allo
 /** One whose own help has not been read yet. */
 const own = (key: string, name: string): Builder => ({ key, group: "builder", name, steps: null, help: null, read: null });
 /** One the member builds by chatting: they paste the request there. `press`: what puts the change on the live website, in its own words. */
-const chat = (key: string, name: string, press: string, help: string, more: Partial<Builder> = {}): Builder => ({ key, group: "chat", name, steps: ["Copy the request.", `Paste it in ${name}'s chat.`, "Check the change it shows you.", press, OPEN_ONCE], help, read: "2026-12-28", ...more });
+const chat = (key: string, name: string, press: string, help: string, more: Partial<Builder> = {}): Builder => ({ key, group: "chat", name, steps: ["Copy the request.", `Paste it in ${name}’s chat.`, "Check the change it shows you.", press, OPEN_ONCE], help, read: "2026-12-28", ...more });
 
 export const BUILDERS: readonly Builder[] = [
   {
@@ -139,6 +139,61 @@ export const GROUPS: readonly { key: Group; name: string }[] = [
   { key: "chat", name: "Built by chatting" },
   { key: "other", name: "Anything else" },
 ];
+
+/* ---------- one step on each screen (RN_LOOK_SITE, app/post/ui3/look2/site) ---------- */
+export interface GuideStep {
+  /** "test": the last one, whose button opens their website. */
+  is: "copy" | "do" | "paste" | "test";
+  h: string;
+  p?: string;
+  /** The words to look for there, lit up in the picture. */
+  at: string;
+  /** The button. */
+  go: string;
+}
+const COPY: GuideStep = { is: "copy", h: "Copy your visitor code.", p: "The code shows Merlin which companies visit your website.", at: "", go: "Copy code" };
+const TESTS = "Your website opens in a new tab for the test.";
+const find = (h: string, at: string, p?: string): GuideStep => ({ is: "do", h, at, ...(p ? { p } : {}), go: "I found it" });
+const paste = (h: string, at: string, p?: string): GuideStep => ({ is: "paste", h, at, ...(p ? { p } : {}), go: "I pasted it" });
+const test = (h: string, at: string): GuideStep => ({ is: "test", h, p: TESTS, at, go: "Test connection" });
+/** Where each step above is on a screen of its own: the same menus, from the same help pages. */
+const GUIDES: Record<string, readonly GuideStep[]> = {
+  wordpress: [{ is: "do", h: "Add the WPCode plugin to WordPress.", p: "Install and activate Insert Headers and Footers.", at: "Insert Headers and Footers", go: "I added it" }, COPY, find("Open Header & Footer in Code Snippets.", "Header & Footer"), paste("Paste the code in the Header box.", "Header"), test("Click Save Changes in WordPress.", "Save Changes")],
+  // Its help page on custom code in head and body tags, read through search results on 2026-12-30: the site refuses automated reads.
+  webflow: [COPY, find("Open Custom code in Webflow's Site settings.", "Custom code"), paste("Paste the code in the Head code box.", "Head code", "Then click Save changes."), test("Publish your website in Webflow.", "Publish")],
+  hubspot: [COPY, find("Open Pages in HubSpot's settings.", "Pages", "Pages is under Content. Choose your website's domain there."), paste("Paste the code in Site header HTML.", "Site header HTML", "Put the code at the end of that box."), test("Click Save in HubSpot.", "Save")],
+  framer: [COPY, find("Open Custom Code in Project Settings.", "Custom Code", "Click Add Script there."), paste("Paste the code in the new script.", "Script", "Choose Once and leave single pages alone."), test("Publish your website in Framer.", "Publish")],
+  squarespace: [COPY, find("Find Code Injection in Squarespace.", "Code Injection", "Search for it in your settings."), paste("Paste the code in the Header box.", "Header"), test("Click Save in Squarespace.", "Save")],
+  wix: [COPY, find("Open Custom Code in Wix.", "Custom Code", "Custom Code is in your site's Settings."), paste("Click Add Custom Code and paste.", "Add Custom Code", "Choose All pages, each page opened and Head."), test("Click Apply in Wix.", "Apply")],
+  ghost: [COPY, find("Open Code Injection in Ghost.", "Code Injection", "Code Injection is in Settings."), paste("Paste the code in the Site Header box.", "Site Header"), test("Save the change in Ghost.", "Save")],
+  code: [COPY, find("Open the file every page shares.", "layout", "In Next.js that file is the root layout."), paste("Paste the code just before </head>.", "</head>"), test("Publish your website.", "Publish")],
+  else: [COPY, find("Find where your website takes code.", "Header code", "Look for header code, custom code or code injection."), paste("Paste the code just before </head>.", "</head>"), test("Publish your website.", "Publish")],
+};
+/** A website built by chatting: the request goes in that chat. */
+const chatGuide = (name: string, press: string): readonly GuideStep[] => [
+  { is: "copy", h: `Copy the request for ${name}.`, p: `${name} puts Merlin on every page for you.`, at: "", go: "Copy request" },
+  paste(`Paste the request in ${name}'s chat.`, `Message ${name}`, "Check the change it shows you."),
+  test(press.replace(/\.$/, ` in ${name}.`), /Click ((?:Re-?)?[Pp]ublish)/.exec(press)?.[1] ?? "Publish"),
+];
+/** The steps by hand on this builder, or null where its own help says it can't be done. */
+export function guideOf(key: string | null): readonly GuideStep[] | null {
+  const b = BUILDERS.find((x) => x.key === key);
+  if (b?.cant) return null;
+  return b?.group === "chat" ? chatGuide(b.name, b.steps![3]) : (GUIDES[key ?? "else"] ?? GUIDES.else);
+}
+/** What it is called on a screen: "Your website is built with WordPress." */
+export const builtName = (key: string | null): string | null => (key && key !== "code" && key !== "else" ? (BUILDERS.find((b) => b.key === key)?.name ?? null) : null);
+/** The request that opens in the member's own Claude or ChatGPT, short enough to travel in a link. */
+export const askRequest = (p: { website: string; line: string; notice: string }): string => `Please put the code below on every page of ${p.website}, just before </head>. It shows me which companies visit my website.
+
+${p.line}
+
+First check if you can change my website from here. If you can, show me the change and wait for my yes. Then add this to my privacy page: "${p.notice}"
+
+If you can't change it, tell me in one sentence and give me the steps by hand.`;
+
+/** They don't know what it is built with: the same request, and that question first. */
+export const askWhat = (p: { website: string; line: string; notice: string }): string => `Please open ${p.website} and tell me in one sentence what it is built with.\n\n${askRequest(p)}`;
 
 /** What the member pastes in the chat of the builder that made their website: one text for all of them. */
 export const chatRequest = (line: string): string => `Add this line once, inside the head of every page, exactly as it is. Put it in the one file every page shares, such as index.html or the root layout. If it is there already, add nothing. Change nothing else. Show me the change first, and wait for my yes.

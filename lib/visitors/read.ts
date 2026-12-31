@@ -11,14 +11,13 @@
  *  - Being told of a company at others takes one of its SHOWN_MAX places (claimShown), locked or not. One at their own place always shows.
  */
 import { home3For, home4For, isAdmin, isOwnersTest, loadSeed, loadState, tableInternals, type Member, type State } from "../table";
-import { closeReady } from "../billing/stripe";
 import { warmOpensOf } from "../paths/opens";
-import { closeHiddenOn } from "../soon";
 import { NOTHING, describer, type About, type Unnamed } from "./about";
-import { visitorPlan } from "./plan";
+import { namesMonth, visitorPlan } from "./plan";
 import { rnLinkOn } from "../rnlink/client";
+import type { SiteParts } from "./liveView";
 import { connectOn, knownProfile } from "../rnlink/known";
-import { look2On, lookHomeOn, visitorSitesOn, visitorsOn } from "./env";
+import { look2On, lookHomeOn, lookSiteEnv, visitorSitesOn, visitorsOn } from "./env";
 import { targetFits } from "../marketFunnel";
 import { homeOf, type HomeNew } from "./home";
 import { titleOf } from "../proof/store";
@@ -55,6 +54,9 @@ export interface VisitorPlace {
   linked: boolean;
   /** Revenue Nomad has no public profile for the member's sign-in email, so there is none to add. */
   missing: boolean;
+  /** RN_LOOK_SITE: what the website is built with (a key of siteSteps.ts, "else", or null), and whether they had the statement that names the counts. */
+  built?: string | null;
+  told?: boolean;
   /** Merlin knows which profile is theirs, and it isn't linked yet (lib/rnlink/known.ts, RN_LOOK_CONNECT). */
   known?: true;
   /** A test member the owner made tapped Connect: the row says so, and nothing is looked at. */
@@ -90,7 +92,7 @@ export interface VisitorFacts {
   /** What they hid with "Wrong company?", each with what shows it again. */
   hidden: { ref: string; company: SeenCompany }[];
   /** Their plan here and the names they used this month. Null while plans aren't live. */
-  plan: { name: VisitorPlan; used: number } | null;
+  plan: { name: VisitorPlan; used: number; most: number } | null;
   /** For Slack alone (`tell`), by a row's ref: the company's website, so it is told once a day whether it has a name here or not, and what may be said of it without one. Never sent to a screen. */
   tell: Map<string, { site: string; about: About }> | null;
   /** By a row's ref: what it read of the member's own public pages, the newest day first. */
@@ -98,7 +100,7 @@ export interface VisitorFacts {
 }
 
 /** A row's own key, which stands for the company to this member alone. */
-const lookRef = (member: string, company: string): string => tableInternals.pubId(`look ${member} ${company}`);
+export const lookRef = (member: string, company: string): string => tableInternals.pubId(`look ${member} ${company}`);
 /** Everything a screen needs for this member, or null while off. `pool`: what is at others too (an alert never reads it). `tell`: what a Slack post needs. `home`: with `pool` off, what Home's card adds: what an unnamed company is, and who opened a link. */
 export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, tell = false, home = false): Promise<VisitorFacts | null> {
   if (!visitorsOn()) return null;
@@ -151,7 +153,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
   const own7 = mine.filter((r) => !open(r.company)).sort((a, b) => b.latest.localeCompare(a.latest) || (lockedOrder(a.company) < lockedOrder(b.company) ? -1 : 1));
   const told = others.filter((x) => may.has(x));
   const names = plan
-    ? await claimNames(me.id, plan, [...own7.map((r) => ({ company: r.company, latest: r.latest })), ...told.filter((x) => !open(x)).sort((a, b) => (lockedOrder(a) < lockedOrder(b) ? -1 : 1)).map((company) => ({ company, latest: null }))], nowMs)
+    ? await claimNames(me.id, namesMonth(s, me.id, nowMs), [...own7.map((r) => ({ company: r.company, latest: r.latest })), ...told.filter((x) => !open(x)).sort((a, b) => (lockedOrder(a) < lockedOrder(b) ? -1 : 1)).map((company) => ({ company, latest: null }))], nowMs)
     : null;
   const read = lookHomeOn() ? (await p.query<{ day: string; company: string; what: string; secs: number }>("SELECT day::text AS day, company, what, secs FROM visitor_reads WHERE member = $1 AND day > $2::date ORDER BY day DESC, secs DESC", [me.id, dayOf(nowMs, VISITORS_KEEP_DAYS)])).rows : [];
   const reads = new Map<string, DayRead[]>();
@@ -204,7 +206,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
     mine: mine.filter((r) => !(plan && client(r.company) && seen(r.company).locked)).sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount || by(a.company, b.company)).map((r) => ({ ...r, ref: lookRef(me.id, r.company), company: seen(r.company), client: client(r.company) })),
     pool: told.sort(by).map((x) => ({ ref: lookRef(me.id, x), company: seen(x) })),
     hidden: voted.sort(by).map((x) => ({ ref: hiddenRef(me.id, x), company: seen(x) })),
-    plan: plan && { name: plan, used: names!.used },
+    plan: plan && { name: plan, used: names!.used, most: namesMonth(s, me.id, nowMs) },
     reads,
     tell: tell ? new Map(mine.map((r) => [lookRef(me.id, r.company), { site: r.company, about: words!.unnamed(idOf(r.company)).about }])) : null,
   };
@@ -254,10 +256,10 @@ export interface LookingView {
   places: (VisitorPlace & { line?: string; plain?: string })[];
   /** Members may add their own website (RN_VISITORS_SITES). */
   sites: boolean;
-  /** Their plan here, the names they used this month, and whether Ultra can be bought. Null while plans aren't live. */
-  plan: { name: VisitorPlan; used: number; ultra: boolean } | null;
+  /** Their plan here, the names they used this month, and how many they have in one (plan.ts namesMonth). Null while plans aren't live. */
+  plan: { name: VisitorPlan; used: number; most: number } | null;
   /** The new page (look2On), left out while it is off. `since`: the first day anything could be seen. `links`: private links this member made. */
-  look2?: { since: string | null; people: LinkPerson[]; links: number; /** Revenue Nomad's site has reported in (State.flags.siteHeard): until then nothing says who looked at a profile there. */ rn: boolean; /** Connect, and the picture of what they get (RN_LOOK_CONNECT). */ connect?: true };
+  look2?: { since: string | null; people: LinkPerson[]; links: number; /** Revenue Nomad's site has reported in (State.flags.siteHeard): until then nothing says who looked at a profile there. */ rn: boolean; /** The new way onto their own website, and its live page (RN_LOOK_SITE). `slack`: "on" posts there when a company looks, "off" is connected and quiet for this. */ site?: { slack: SiteParts["slack"]; email: boolean }; /** Connect, and the picture of what they get (RN_LOOK_CONNECT). */ connect?: true };
 }
 /** What the screen draws (app/post/ui3/Looking.tsx). */
 export async function lookingView(me: Member, origin: string, nowMs = Date.now()): Promise<LookingView | null> {
@@ -266,6 +268,7 @@ export async function lookingView(me: Member, origin: string, nowMs = Date.now()
 }
 async function viewOf(f: VisitorFacts, me: Member, origin: string, nowMs: number): Promise<LookingView> {
   const next = look2On();
+  const parts = lookSiteEnv() ? await (await import("./liveView")).siteParts(me, f.places.flatMap((p) => (p.kind === "website" ? [p.id] : []))) : null;
   const reads = f.reads;
   const row = ({ companyId, ...c }: SeenCompany, key: string) => ({ ...c, key, id: companyId && !(f.plan && c.locked) ? tableInternals.pubId(companyId) : null });
   return {
@@ -277,11 +280,11 @@ async function viewOf(f: VisitorFacts, me: Member, origin: string, nowMs: number
     mine: f.mine.map(({ company, ref, ...r }) => ({ ...r, ...(reads.has(ref) ? { reads: reads.get(ref) } : {}), ...(company.locked && !next ? { days: r.days.slice(0, Math.max(1, r.dayCount)) } : {}), ...row(company, ref) })),
     others: f.pool.map((r) => row(r.company, r.ref)),
     hidden: f.hidden.map((r) => ({ ref: r.ref, ...row(r.company, r.ref) })),
-    plan: f.plan && { ...f.plan, ultra: f.plan.name !== "ultra" && !closeHiddenOn() && closeReady() },
+    plan: f.plan,
     // A profile that can't be added while the Revenue Nomad link is off is no place to offer.
-    places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id), plain: plainLine(origin, p.id) } : p)),
+    places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id), plain: plainLine(origin, p.id), ...(parts ? { built: parts.built.get(p.id)?.built ?? null, told: !!parts.built.get(p.id)?.told } : {}) } : p)),
     sites: visitorSitesOn(),
-    ...(next ? { look2: { since: f.since, people: f.people, links: (await loadState()).caseShare?.[me.id]?.length ?? 0, rn: (await loadState()).flags.siteHeard === true, ...(connectOn() ? { connect: true as const } : {}) } } : {}),
+    ...(next ? { look2: { since: f.since, people: f.people, links: (await loadState()).caseShare?.[me.id]?.length ?? 0, rn: (await loadState()).flags.siteHeard === true, ...(connectOn() ? { connect: true as const } : {}), ...(parts ? { site: { slack: parts.slack, email: parts.email } } : {}) } } : {}),
   };
 }
 /** The number on the tab, on Home's card and in Monday's email, as the page's headline counts it (words.ts isNews). With the new page, one the member marked Not a fit is off the list and out of the number. */

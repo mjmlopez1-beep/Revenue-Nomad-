@@ -834,8 +834,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     onSkip?.();
     // Step 4 is still set-up's screen: the member reads as onboarded once the profile is in, and set-up stays up (Root).
     onHold?.();
-    // RN_FIRSTDAY: "Unlock company" comes next, and Slack waits for Home.
-    const first1 = !short && me.firstday === "new";
+    // RN_FIRSTDAY: "Unlock company" comes next, and Slack waits for Home. Not "new" any more: pressed again after the profile was saved and a file's answer was not.
+    const first1 = !short && !!me.firstday;
     const last = { ...(short ? { setup3: true as const } : {}), ...(first1 ? { firstday: true as const } : {}) };
     // Set-up finished: a Not now before it is over (Me.setupLater), and its kept answers go.
     const fvId = fv?.ok && fv.id ? fv.id : null;
