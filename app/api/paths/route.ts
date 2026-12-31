@@ -70,7 +70,7 @@ const withNow = async <T extends object | null>(token: string | null, v: T): Pro
   const now = await w2Now(token);
   // Its Opportunities number too: the companies the list counts for a sign of need (RN_NEED).
   const need = await needNow(token).catch(() => null);
-  return now === null && !need ? v : { ...v, ...(now === null ? {} : { now }), ...(need ? { signs: need.signs, ...(need.off.length ? { off: need.off } : {}) } : {}) };
+  return now === null && !need ? v : { ...v, ...(now === null ? {} : { now }), ...(need ? { signs: need.signs, ...(need.off.length ? { off: need.off } : {}), picks: need.picks } : {}) };
 };
 
 /** The read a GET asks for, worked out (each of them reads the whole table: lib/readShare.ts keeps it shared). */

@@ -525,8 +525,39 @@ export interface SigFacts {
   to?: string;
   /** What its own news page told of (a new place in another country counts as a market). */
   news?: NewsKind;
-  /** news: the company it acquired. Only where the member can see the company itself (lib/targetsPage.ts). */
+  /*
+   * The value in a line, taken from the company's own records: never at a company the member can't see (lib/picks/say.ts bare),
+   * where the line has its shorter form. None of them is a person's name.
+   */
+  /** The company it acquired, or the one it joined. */
   co?: string;
+  /** What it raised: "$12 million". */
+  amount?: string;
+  /** Its new owner. */
+  by?: string;
+  /** The city of its new office, or the market it is entering. */
+  place?: string;
+  /** One job it posted, by a title with nothing in it but the job. */
+  title?: string;
+  /** What is new on its website: "Contact sales". */
+  item?: string;
+  /* Which line it is. */
+  /** An investor came in, and nothing says it owns the company now. */
+  stake?: 1;
+  /** Part of a larger company now. */
+  joined?: 1;
+  /** Far more jobs open than a month ago. */
+  more?: 1;
+  /** `to` is in use now, not one it is moving to. */
+  now?: 1;
+  /** What was opened is an office. */
+  office?: 1;
+  /** What changed on its website. */
+  site?: "prices" | "partners" | "item";
+  /** What a job post talks about: a word words.ts HELP_WITH has a plain name for. */
+  topic?: string;
+  /** An event with no approved line: nothing is said of it. */
+  vague?: 1;
 }
 /** One signal at a company, as the page reads it. */
 export interface RadarSigView {

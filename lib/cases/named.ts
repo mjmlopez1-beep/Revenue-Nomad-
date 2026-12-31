@@ -8,7 +8,7 @@
  * one is never added. Read inside a save, on the case before and after it, so a company an admin took off is not put back by
  * the next change of a headline.
  */
-import { tableInternals as T, type Seed, type State } from "../table";
+import { casesFor, tableInternals as T, type Seed, type State } from "../table";
 import type { EvidenceCase } from "../evidence/types";
 import { casesOn } from "./flag";
 import { siteKey } from "../tableFields";
@@ -58,7 +58,7 @@ export const readyToName = async (): Promise<void> => (casesOn() ? T.warmSiteNam
 
 /** `was`: the case before this save. Absent: a new one. */
 export function nameTyped(seed: Seed, s: State, memberId: string, was: Case | null | undefined, c: Case, nowMs: number): void {
-  const now = casesOn() ? toldOf(c) : null;
+  const now = casesFor(s, memberId) ? toldOf(c) : null;
   if (!now || now === toldOf(was) || !T.namesForReal(seed.members, s, memberId) || hiddenInCases(s, memberId, c.id)(c.clientName!, c.clientSite)) return;
   // Which company it is stays off the case (lib/table.ts caseCompanies works it out for its member).
   tallyNamed(s, memberId, T.nameCompanies(seed, s, memberId, [{ name: c.clientName!, ...(c.clientSite ? { site: c.clientSite } : {}) }], nowMs, namedToday(s, memberId, nowMs)).n, nowMs);

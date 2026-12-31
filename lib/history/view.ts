@@ -6,7 +6,7 @@
  *
  *  - Crystal Ball's cards sit beside the daily signals (owner call 1): only the ones outside the ideal client (the ones
  *    inside are daily signals already), plus the companies that share a backer. Never counted in the daily count.
- *  - Headlines (owner call 5, lib/investors/graph.ts dealHeadline): "just bought" for a buyout, platform, add-on or control
+ *  - Headlines (owner call 5, lib/investors/graph.ts dealHeadline): "just acquired" for a buyout, platform, add-on or control
  *    deal, "just invested in" for a minority stake, only when the source says which; else "just added ... to its portfolio".
  *  - A member's history is theirs alone (owner call 3): read only for the signed-in member, never a pod's or anyone's.
  *  - A company locked for the member is "this company", with no logo and no name anywhere in the answer.

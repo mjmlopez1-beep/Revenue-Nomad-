@@ -12,7 +12,7 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { sendEmail } from "../email";
 import { limited } from "../rateLimit";
-import { loadSeed, loadState, memberByToken, tableInternals } from "../table";
+import { casesFor, loadSeed, loadState, memberByToken, tableInternals } from "../table";
 import { lookupEmail } from "./client";
 import { knownProfile, connectOn, profileEnd } from "./known";
 import type { RnData } from "./model";
@@ -40,7 +40,7 @@ export async function askOther(token: string | null, raw: unknown, send = sendEm
   if (limited(`rnother:${me.id}`, ASKS_A_DAY, DAY_MS)) return { ok: false, why: "limit" };
   codes.delete(me.id);
   const sent = (async () => {
-    const r = await lookupEmail(email);
+    const r = await lookupEmail(email, undefined, undefined, casesFor(s, me.id));
     if (r.outcome !== "found" || !profileEnd(known.url) || profileEnd(r.data.profileUrl) !== profileEnd(known.url)) return;
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
     codes.set(me.id, { hash: scramble(me.id, code), until: nowMs + CODE_MS, left: TRIES, data: r.data });

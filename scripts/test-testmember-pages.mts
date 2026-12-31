@@ -80,6 +80,8 @@ try {
   /** What is saved of the owner's own deals and clients. Read from the file, so it is what every page would read. */
   const ownersPart = (st: Any) => ({ pipeline: (st.pipeline ?? []).filter?.((e: Any) => (e.by ?? e.memberId) === ID.LONG) ?? st.pipeline?.[ID.LONG] ?? null, money: st.money?.[ID.LONG] ?? null });
   const ownerBefore = JSON.stringify(ownersPart(JSON.parse(readFileSync(file, "utf8"))));
+  /** The top bar's name for the page. */
+  const bar = (p: Any): Promise<string> => p.locator('.m-crumb [aria-current="page"]').first().innerText();
   const HILL = '[data-start="deals"]';
   const MONEY = '[data-start="money"]';
 
@@ -113,10 +115,13 @@ try {
     await box.waitFor({ state: "detached" });
     await b.p.locator(".bi-page").first().waitFor();
     check("Add a deal: the start page gives way to the board", (await b.p.locator(HILL).count()) === 0 && /Cobalt Robotics/.test(await b.p.locator(".bi-page").first().innerText()));
+    check("...and says so", await b.p.getByText(/^Added to your Pipeline\./).first().waitFor({ timeout: 4000 }).then(() => true, () => false));
+    check("the top bar says Deals", (await bar(b.p)) === "Deals", await bar(b.p));
     await shot(b.p, "after-pipeline-board");
     await side(b.p, "Money");
     await b.p.locator(MONEY).waitFor();
     check("Money opens on its start page, with no word about Claude or Drive", !/Claude|ChatGPT|Google Drive/.test(await b.p.locator(MONEY).innerText()), await b.p.locator(MONEY).innerText());
+    check("the top bar says Money", (await bar(b.p)) === "Money", await bar(b.p));
     await shot(b.p, "after-money-start");
     await b.p.locator(`${MONEY} [data-money-go="client"]`).click();
     await b.p.waitForTimeout(1500);
@@ -134,6 +139,7 @@ try {
     await shot(b.p, "after-money-client-price");
     await b.p.getByRole("button", { name: "Show my money" }).click();
     await b.p.locator(".bi-page h1").first().waitFor();
+    check("...and says what it pays", await b.p.getByText("Saved. $8,500 a month starting this month.").first().waitFor({ timeout: 4000 }).then(() => true, () => false));
     await b.p.waitForTimeout(1200);
     const year: string = await b.p.locator("main").innerText();
     check("Add a client: Money shows their year, with the client and what it pays", (await b.p.locator(MONEY).count()) === 0 && /Mapleton Cloud/.test(year) && /8,500/.test(year), year.slice(0, 700));
@@ -155,9 +161,9 @@ try {
     await p.getByRole("option").first().click();
     await tap("Use these");
     await tap("Add all 3");
-    await p.getByText("companies in play").first().waitFor();
+    await p.getByText("companies in your pipeline").first().waitFor();
     const home = await p.locator("main").innerText();
-    check("set-up ends on Home, with 3 companies in play", /3 companies in play\./.test(home) && /Read the note/.test(home), home.slice(0, 500));
+    check("set-up ends on Home, with 3 companies in the pipeline", /3 companies in your pipeline\./.test(home) && /Read the note/.test(home), home.slice(0, 500));
     await shot(p, "after-home");
     const tok = await t.token();
     const me = (await read(tok, "/api/table")).body.me;
@@ -197,6 +203,7 @@ try {
     await other.p.goto(`${base}/?p=pipeline`, { waitUntil: "domcontentloaded" });
     await other.p.getByText("Add a deal").first().waitFor();
     const m2 = await menu(other.p);
+    check("...and their top bar says Pipeline", (await bar(other.p)) === "Pipeline", await bar(other.p));
     check("...and their menu says neither Deals nor Money", !m2.some((x) => /^(Deals|Money)/.test(x)), m2);
     check("the other admin and a member have today's", JSON.stringify([await flags(TOK.CALM), await flags(TOK.FREE)]) === JSON.stringify([none, none]));
     const mine = await flags(TOK.LONG);

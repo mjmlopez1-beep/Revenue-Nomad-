@@ -16,8 +16,8 @@
  * `first`), and a file does not say which. Version 3 has none either: it was shaped as version 4 was, but a "people moved"
  * signal in it could come from a person who is on nobody's record since (lib/people/fromState.ts). Version 4 has none: it holds
  * students' and assistants' jobs as roles, and does not say whether a role is fractional, interim or full-time. Version 5 is
- * the next one without the facts beside a line (SigFacts), and a card without them says the line: it reads as it is. Version 6 is
- * the next one with no company news in it (lib/news), and reads as it is too.
+ * the next one without the facts beside a line (SigFacts), and a card without them says the line: it reads as it is. Versions
+ * 6 and 7 have none: they were never live, could hold a company's job cuts, and did not mark a leader told by their title alone.
  */
 import { RADAR_KINDS } from "./types";
 import type { KeptPasses } from "./signals";
@@ -58,7 +58,6 @@ function read5(p: unknown): KeptPasses | null {
 
 export const READERS: Readonly<Record<string, PassReader>> = {
   "2.5": { shape: "438443d5f8716cd7", read: read5 },
-  "2.6": { shape: "cae2c9d58886ab85", read: read5 },
-  "2.7": { shape: "cb1988c4eda908cf", read: read5 },
+  "2.8": { shape: "0d706b327dbd6d6b", read: read5 },
 };
 export const readerOf = (format: unknown): PassReader | null => (typeof format === "string" && Object.hasOwn(READERS, format) ? READERS[format] : null);

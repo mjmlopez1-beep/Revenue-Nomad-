@@ -82,6 +82,7 @@ import { PRICE_ASKED_MS, sayContactPrice, wasToldContactPrice } from "../contact
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
 import { movesFor } from "../movesView";
+import { noteShown } from "../picks/learn";
 import { readOf, readWire } from "../read/theRead";
 import { closestCase, resultWords } from "../evidence/closest";
 import { workOn } from "../evidence/onRecord";
@@ -96,6 +97,7 @@ import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
 import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
+import { asksForSite } from "../siteNeeded";
 import { DraftProblem, cleanSetupDraft, draftRows } from "../setupDraft";
 // Your pipeline (lib/pipeline.ts, lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees.
 import { CHANNEL_WORDS, MOVE_STAGES, STAGE_WORDS, monthWords, pipe2On, rateText, whoWords, type MoveStage, type PipelineView } from "../pipeline";
@@ -109,6 +111,10 @@ export interface Ctx {
   app?: string;
   /** Approve and send is on for this member (lib/send sendFor): the tool that queues a note is offered, and the words say how it goes. */
   send?: boolean;
+  /** The two-page case studies are on for this member (lib/table.ts casesFor): their tool and fields are offered. */
+  cases?: boolean;
+  /** The tools this request calls: an app that still holds a tool the member hasn't got hears a plain answer. */
+  calls?: string[];
   /** The connected app is ChatGPT: the instructions name no plan, price or trial (OpenAI's plugin guidelines, 5.1). */
   openai?: boolean;
   /** Which of the two apps is calling, when it says (oauth.ts appOf): the people it saves for Warm paths wait under its name. */
@@ -1545,6 +1551,9 @@ export async function addMySeat(ctx: Ctx, a: SeatArgs): Promise<ToolOut> {
     newEngagement: true,
     engagementFields: { ...fields, operator: me.name },
     operatorMemberId: "me",
+    askSite: true,
+  }).catch((e) => {
+    throw e instanceof ToolProblem && asksForSite(e.message) ? new ToolProblem(`${e.message} Ask the member for it, then send it in website.`) : e;
   });
   const intro = r.id ? await saveIntro(r.id) : null;
   const bench = r.id ? await shareBench(r.id) : null;
@@ -1912,6 +1921,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
   const base = publicBase() ?? ctx.origin;
   // The read at each move's company: the same lines as the company page (readOut).
   const view = await memberView(ctx.member).catch(() => null);
+  noteShown(ctx.member.token, mv.moves.map((m) => m.id));
   const moves = mv.moves.map((m, k) => {
     const row = mv.wire.list[k].row;
     const ci = view?.byId.get(m.id) ?? null;

@@ -137,6 +137,8 @@ async function main() {
   neg("leader-change-all (90 days ago)", of(world({}, (s, id) => (s.leaderArrivals = [{ companyId: id, fn: "Executive", kind: "full-time", level: "C-level", at: ago(90) }])), "lchange"));
 
   pos("second-raise", of(world({}, (s, id) => (s.funding = { raises: [raise(id, 300, 3_000_000), raise(id, 20, 4_000_000)] })), "fund2"));
+  pos("second-raise (20 months after the first)", of(world({}, (s, id) => (s.funding = { raises: [raise(id, 620, 3_000_000), raise(id, 20, 4_000_000)] })), "fund2"));
+  neg("second-raise (more than 24 months after)", of(world({}, (s, id) => (s.funding = { raises: [raise(id, 760, 3_000_000), raise(id, 20, 4_000_000)] })), "fund2"));
   neg("second-raise (one raise)", of(world({}, (s, id) => (s.funding = { raises: [raise(id, 20, 4_000_000)] })), "fund2"));
 
   const about = (s: Any, id: string, text: string, st: Any = {}) => {

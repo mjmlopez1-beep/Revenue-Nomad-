@@ -360,7 +360,7 @@ function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
     return part("Strong", `A fractional ${fn} seat ended${when}. No replacement is on file.`);
   }
   if (!filled && kinds.includes("gap")) return part("Strong", `No ${fn ? `${fn} ` : ""}leader is on the team page.`);
-  if (!filled && kinds.includes("departure")) return part("Strong", `The ${fn ? `${fn} ` : ""}leader is no longer on the team page. No new one is on file.`);
+  if (!filled && kinds.includes("departure")) return part("Strong", `${fn === "Executive" ? "No longer lists its CEO." : `The ${fn ? `${fn} ` : ""}leader is no longer on the team page.`} No new one is on file.`);
   const soft = besideOf(x) ?? (x.row?.sigs ?? []).find((g) => !NEED_STRONG.includes(g.kind)) ?? (x.row?.sigs ?? [])[0];
   if (soft) return part("Some", `${upper(soft.line.split(" · ")[0].replace(/\.$/, ""))}.`);
   const other = [...new Set((x.c.engagements ?? []).filter((e) => !openRoleSeat(e) && !e.yours).map((e) => cellV(e.cells.function)).filter((f): f is string => !!f && f !== fn))];
@@ -375,14 +375,17 @@ const upper = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
 function newest(x: OppIn, s: SeatState): { ms: number; what: string; month: string | null } | null {
   let best: { ms: number; what: string; month: string | null } | null = null;
   const take = (v: string | null | undefined, what: string) => {
-    const ms = dayMs(v);
+    let ms = dayMs(v);
+    // Known only by its month: it counts from the month's last day, never later than today, as in Crystal Ball (sigRuleAge).
+    if (ms !== null && v!.length === 7 && ms <= x.now) ms = Math.min(x.now, Date.UTC(Number(v!.slice(0, 4)), Number(v!.slice(5, 7)), 0, 12));
     // A month on file is said as the month ("in Nov 2026"), never as a count of days it cannot know.
     if (ms !== null && ms <= x.now + DAY && (!best || ms > best.ms)) best = { ms, what, month: v!.length <= 7 ? v! : null };
   };
   if (s.open) take(s.open.posted ?? s.open.opened, "The role was posted");
   if (!s.open && s.need) take(s.need.newest, "The newest role was posted");
   if (s.ended && !s.lead && !s.held) take(cellV(s.ended.cells.end), "The seat ended");
-  for (const g of x.row?.sigs ?? []) take(g.at ?? g.seen, g.at ? "The newest signal is from" : "Merlin first saw the signal");
+  // A signal on a month's 1st stands for the month. A job's posting day is its own.
+  for (const g of x.row?.sigs ?? []) take(g.at ? (g.kind !== "role" && g.at.slice(8, 10) === "01" ? g.at.slice(0, 7) : g.at) : g.seen, g.at ? "The newest signal is from" : "Merlin first saw the signal");
   return best;
 }
 function timingPart(x: OppIn, s: SeatState): OppPart {

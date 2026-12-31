@@ -26,7 +26,7 @@ const OF_NEWS: Partial<Record<NewsKind, Sig>> = { joined: "bought", market: "mar
  * `role`: the card is about an open role in the member's function. `opp`: it is one of their Opportunities, so it is there for
  * something: with no signal of its own that is the fit and the way in. So the kinds add up to the tab. Null: nothing there.
  */
-export const sigOf = (role: boolean, said: Pick<RadarSigView, "kind" | "say"> | null | undefined, opp: boolean): Sig | null => (role ? "hiring" : (said && (said.say?.news ? OF_NEWS[said.say.news] : OF_KIND[said.kind])) || (opp ? "fit" : null));
+export const sigOf = (role: boolean, said: Pick<RadarSigView, "kind" | "say"> | null | undefined, opp: boolean): Sig | null => (role ? "hiring" : (said && !said.say?.vague && (said.say?.news ? OF_NEWS[said.say.news] : OF_KIND[said.kind])) || (opp ? "fit" : null));
 
 export const KNOWS = ["there", "frac", "none"] as const;
 /** there: somebody the member knows works there. frac: a fractional they know does. none: no way in on file. */
@@ -113,7 +113,19 @@ export const IN_A_ROW = 2;
  * with something dated leads, a fit alone only when there is nothing else (the big card). The same rows, each once, in one order for the
  * cards and the table. `xs` comes best first.
  */
-export function mixed<T>(xs: readonly T[], sig: (x: T) => Sig | null, fit: (x: T) => number): T[] {
+export function mixed<T>(all: readonly T[], sig: (x: T) => Sig | null, fit: (x: T) => number, rank?: (x: T) => number): T[] {
+  if (!rank) return mixedOne(all, sig, fit);
+  // Ranked by Merlin's picks (lib/picks): only companies of the same rank take turns. `all` comes in that order.
+  const out: T[] = [];
+  for (let k = 0; k < all.length; ) {
+    let j = k + 1;
+    while (j < all.length && rank(all[j]) === rank(all[k])) j++;
+    out.push(...(j - k > 1 ? mixedOne(all.slice(k, j), sig, fit) : [all[k]]));
+    k = j;
+  }
+  return out;
+}
+function mixedOne<T>(xs: readonly T[], sig: (x: T) => Sig | null, fit: (x: T) => number): T[] {
   const lines = new Map<Sig | null, { of: number[]; at: number }>();
   xs.forEach((x, k) => {
     const s = sig(x);

@@ -15,6 +15,8 @@
  *             of 5" is never the best move)
  * Fewer than three pass: fewer show. Nothing pads the list with weaker ones.
  *
+ * One of Merlin's whole picks (RN_NEED) passes the last two gates by its own six parts, and leads.
+ *
  * Order (owner, Dec 21, 2026, the daily loop: "ICP fit, a signal and a warm path is the perfect pick, then walk back"):
  * every company here fits and shows a signal (the gates), so one with a warm path too comes first (F3In.warm), then one
  * without. Inside each: a leadership opening, then a leadership need, then the rest; inside those, a dated signal (Timing), someone
@@ -46,6 +48,8 @@ export interface F3In<X = unknown> {
   k: number;
   /** A warm path in: someone the member knows, from any of their own sources (lib/movesView.ts). Fit and a signal are the gates; this is the third check. */
   warm?: boolean;
+  /** One of Merlin's whole picks (lib/picks/engine.ts): higher is better. Its six parts are the evidence and the floor. */
+  pick?: number;
   /** Anything the caller carries along (the move it builds). */
   x?: X;
 }
@@ -77,6 +81,7 @@ export function f3Gate(x: F3In, icp: Icp | null | undefined): F3Verdict {
   if ((x.rec.engagements ?? []).some((e) => e.yours)) return { ok: false, why: "own", kind };
   if (x.opp.skip) return { ok: false, why: "skip", kind };
   if (!minFitOk(icp, x.facts)) return { ok: false, why: "fit", kind };
+  if (x.pick) return { ok: true, why: null, kind };
   if (!kind) return { ok: false, why: "support", kind };
   if (x.opp.strong < FLOOR_STRONG || (lv(x.opp, "fit") < 2 && lv(x.opp, "need") < 2)) return { ok: false, why: "floor", kind };
   return { ok: true, why: null, kind };
@@ -108,7 +113,7 @@ function wayScore(w: OppWay): number {
 /** The order key, more is better. */
 export function f3Order(x: F3In, icp: Icp | null | undefined, kind: F3Verdict["kind"]): number[] {
   const p = practiceFit(icp, x.facts);
-  return [x.warm ? 1 : 0, kind ? KIND_RANK[kind] : 0, lv(x.opp, "timing"), wayTier(x.way), BAND_RANK[x.row?.band ?? ""] ?? 0, wayScore(x.way), lv(x.opp, "why"), x.opp.strong, p.matched, -x.k];
+  return [x.pick ?? 0, x.warm ? 1 : 0, kind ? KIND_RANK[kind] : 0, lv(x.opp, "timing"), wayTier(x.way), BAND_RANK[x.row?.band ?? ""] ?? 0, wayScore(x.way), lv(x.opp, "why"), x.opp.strong, p.matched, -x.k];
 }
 
 /**

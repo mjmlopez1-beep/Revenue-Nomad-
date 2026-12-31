@@ -109,7 +109,12 @@ import { jobsWide, offBoards } from "./scan/wide";
 import { onFeed, onPosting, onSources, wideDaily, wideRun } from "./scan/run";
 import { listingWords, NO_LINK_DAYS } from "./noLink";
 import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type PostingFetch } from "./scan/posting";
+import { nearFirst, putFirst } from "./picks/near";
 import { DISCOVER_PER_RUN_WIDE, GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
+import { jobKey } from "./past/facts";
+import { namesOf as leaderNames, pageLooks, seatLook } from "./past/looks";
+import { dropJobs, noteLooks } from "./past/store";
+import { historyOn, type Look } from "./past/types";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, clinicalLead, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, securityLead, functionOf, openFunction, roleByFunction, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
@@ -141,6 +146,8 @@ import { NO } from "./moneyWords";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
 import { casesOn } from "./cases/flag";
+import { casesOpen } from "./cases/who";
+import { pulsePageOn } from "./pulse/flags";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
@@ -273,7 +280,7 @@ import type { StoredDocument } from "./documents/types";
 // inside the same change that sends, signs or declines. Registered once, when the server loads this module.
 import { proposalToPipeline, setPipelineHook } from "./proposals/pipelineHook";
 import { proposals2On } from "./proposals/flag";
-import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, soonOf, type SoonKey } from "./soon";
+import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, soonFor, soonOf, type SoonKey } from "./soon";
 import { ui2Me, ui2Setting } from "./ui2";
 import { comm3On, crystalMenuOn, msg2On, ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
@@ -6971,6 +6978,16 @@ export const home4For = (seed: Seed, s: State, m: Member | null): boolean => !!m
 export const look5For = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!look5Env() && look5On(ownersOwn(seed, s, m));
 /** How Pipeline and Money begin (RN_PIPE_START, lib/pipeStart.ts), the same way. */
 export const pipeStartFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && !!pipeStartEnv() && pipeStartOn(ownersOwn(seed, s, m));
+/** Whether the two-page case studies may be this member's (lib/cases/who.ts), whatever RN_CASES says. */
+export const casesMay = (s: { grow?: State["grow"] }, m: Member, nowMs = Date.now()): boolean => casesOpen({ admin: isAdmin(m), soon: soonFor("evidence", m.email), agreed: s.grow?.agreed?.[m.id] }, process.env, nowMs);
+/** The two-page case studies (RN_CASES) are on for this member. Ask this for anything done to or kept about one, whoever's turn it runs in; casesOn alone says only that the switch is on. */
+export function casesFor(s: State, memberId: string): boolean {
+  if (!casesOn() || !seedCache) return false;
+  const m = memberIndex(seedCache.seed, s).byId.get(memberId);
+  return !!m && casesMay(s, m);
+}
+/** The case study page and the links for each buyer (RN_PULSE_CASE), or the two-page case studies, which stand on them, are on for this member. */
+export const pulseCaseFor = (s: State, memberId: string): boolean => pulsePageOn() || casesFor(s, memberId);
 /** Whether this member has the look their start pages are drawn on: RN_BI, for everyone, or for the owner and the test members the owner made. */
 const biFor = (seed: Seed, s: State, m: Member | null): boolean => !!m && byTheirRules(m.id, getsOwners(seed, s, m), biOn);
 /** Whether they ever saved anything in Money: its start page is behind them. Only that, never what. */
@@ -8119,9 +8136,9 @@ const openedBy = (g: Graph, s: State, me: Member, companyId: string): boolean =>
  * out each time and written nowhere: the case never holds which company it is. Only while the record is no more than what they
  * typed: nobody's by name, the same name, no other website, and no seat or person on it.
  */
-export function caseCompanies(s: Pick<State, "evidence" | "companies" | "values" | "engagements" | "contacts">, memberId: string): Map<string, string> {
+export function caseCompanies(s: State, memberId: string): Map<string, string> {
   const out = new Map<string, string>();
-  const told = casesOn() ? (s.evidence?.[memberId] ?? []).filter((c) => c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && !c.drive && c.clientName?.trim()) : [];
+  const told = s.evidence?.[memberId]?.length && casesFor(s, memberId) ? s.evidence[memberId].filter((c) => c.status === "ready" && !c.review && c.clientNamed && !c.companyId && !c.seatId && !c.drive && c.clientName?.trim()) : [];
   if (!told.length) return out;
   const nobodys = s.companies.filter((c) => c.by === UNNAMED_MEMBER);
   for (const c of told) {
@@ -11249,7 +11266,7 @@ async function fullView(
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
       // The two-page case studies (RN_CASES, lib/cases): left out while it is off.
-      ...(casesOn() ? { cases: true as const } : {}),
+      ...(casesFor(s, me.id) ? { cases: true as const } : {}),
       ...(s.proof?.by[me.id]?.leads?.length ? { pageLeads: true as const } : {}),
       // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, until Revenue Nomad's site was first heard from, and for someone Revenue Nomad
       // has no profile for. An admin's Data page has its card, with the site's line, from the switch on.
@@ -13956,8 +13973,10 @@ export async function perform(
           if ([...stripInvisible(String(typedName ?? "")).trim()].length > COMPANY_NAME_MAX) throw new ActionError(`Keep the company's name to ${COMPANY_NAME_MAX} characters.`);
           const name = pickedCo ? tidy(typedName, COMPANY_NAME_MAX) : withoutLinkNote(tidy(typedName, COMPANY_NAME_MAX));
           if (name.length < 2) throw new ActionError("What's the company called?");
-          // In Add a deal, "123" is told what a person's name is told: their website says who they are.
-          if (!keyOfCompany(name) && !a.deal) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
+          // The shared list's rules (lib/clientNames.ts), whichever form it comes from: a person's name, a number or half a web address waits for
+          // the website. A seat of the member's own goes in as they name it (CLAUDE.md), unless whoever sends it can ask for the website.
+          const asksSite = !!a.askSite || a.operatorMemberId !== "me";
+          if (!keyOfCompany(name) && !asksSite) throw new ActionError("That doesn't read as a company name. Type the name the company goes by.");
           if (name.toLowerCase() === HIDDEN_COMPANY.toLowerCase() || name.toLowerCase() === "hidden company") throw new ActionError("That's Merlin's placeholder for a company you haven't unlocked. Type the real name.");
           // Validate everything up front so a bad field never leaves a half-made record.
           const pick = (entity: Entity, raw: Record<string, string> | undefined) =>
@@ -14008,8 +14027,7 @@ export async function perform(
           const revealed = company && !blindPick ? revealFor(s, me.id, [company.id], lockedFor, nowMs) : 0;
           const isNew = !company;
           if (!company) {
-            // A deal's company by the rules of a client typed in Money: never a person's name, a number or half a web address.
-            const as = a.deal ? sharedName(name, site) : name;
+            const as = asksSite ? sharedName(name, site) : name;
             if (!as || !keyOfCompany(as)) throw new ActionError(siteSay(siteTyped));
             const id = newId("c", as);
             s.companies.push({ id, name: as, by: me.id, at: now });
@@ -19940,16 +19958,17 @@ async function careerCompanies(seed: Seed, s: State): Promise<AtsCompany[]> {
   const seats = new Map<string, number>();
   for (const e of g.engagements.values()) seats.set(e.companyId, (seats.get(e.companyId) ?? 0) + 1);
   const hiring = hiringCompanies(s);
-  const out: { c: AtsCompany; n: number; now: number }[] = [];
+  const out: { c: AtsCompany; n: number; now: number; id: string }[] = [];
   for (const c of g.companies.values()) {
     if (due()) await breathe();
     const site = live(c, s, "website");
     const host = hostOf(site);
     // A host many companies share (a LinkedIn page) is no company's own site.
     if (!host || siteKey(site) !== host || !c.name || companyFirm(c.name)) continue;
-    out.push({ c: { name: c.name, domain: host }, n: seats.get(c.id) ?? 0, now: Number(hiring.has(c.id)) });
+    out.push({ c: { name: c.name, domain: host }, n: seats.get(c.id) ?? 0, now: Number(hiring.has(c.id)), id: c.id });
   }
-  return out.sort((a, b) => b.now - a.now || b.n - a.n || a.c.name.localeCompare(b.c.name)).map((x) => x.c);
+  out.sort((a, b) => b.now - a.now || b.n - a.n || a.c.name.localeCompare(b.c.name));
+  return putFirst(out, (x) => x.id, (await nearFirst()).at.jobs).map((x) => x.c);
 }
 
 /** The first company on file at each website's host: worked out once for a scan's save, before it changes anything. */
@@ -20134,13 +20153,18 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const others = new Map<string, RawRole[]>();
   const sources = atsSources(boards, { fetch: feed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), firstRead: (d) => jobsWide() && !!fresh[d]?.board, roles: (d, j) => roles.set(d, j), others: (d, j) => others.set(d, j) });
   const save = async () => {
+    const looks: Look[] = [];
+    const never: string[] = [];
     // Everything read before the change: who is on file where, and what each posting says (18,000 postings of a few pages each).
     await warmSiteNames();
     const due = graphDue();
     for (const jobs of roles.values()) for (const j of jobs) if ((readPosting(j), due())) await breathe();
-    return mutate((d, seedD) => {
+    const done = await mutate((d, seedD) => {
       const at = new Date(now).toISOString();
       const ids = hostsOnFile(seedD, d);
+      looks.length = never.length = 0;
+      if (historyOn()) for (const [x, jobs] of roles) if (ids.has(x)) looks.push({ id: ids.get(x)!, day: at, names: d.leaders?.[ids.get(x)!] ? leaderNames(d.leaders[ids.get(x)!]) : [], k: "job", jobs, known: Object.fromEntries((readOf(d.careerRoles?.[ids.get(x)!])?.roles ?? []).map((r) => [jobKey(r.t, r.u), r.s])) });
+      for (const x of notTheirs.keys()) if (ids.has(x)) never.push(ids.get(x)!);
       const g = notTheirs.size ? readGraph(seedD, d) : null;
       const ats = (d.scan.ats ??= {});
       Object.assign(ats, fresh);
@@ -20153,6 +20177,10 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
       if (others.size) noteOthersRoles(d, others, ids);
       return { found: Object.values(fresh).filter((e) => e.board).length, tried: Object.keys(fresh).length, gone: gone.size };
     }, { graph: true });
+    // The dated history (lib/past), once the state has it.
+    await dropJobs(never);
+    await noteLooks(looks);
+    return done;
   };
   return { sources, save };
 }
@@ -20958,7 +20986,8 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   // With tiers, tier 1 first, then each tier never read first and longest ago next.
   const inOrder = tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
   // Companies hiring now that nobody has read yet (a scan's new ones) go before the backlog, whatever their tier.
-  return first.size ? [...inOrder.filter((t) => first.has(t.companyId)), ...inOrder.filter((t) => !first.has(t.companyId))] : inOrder;
+  const led = first.size ? [...inOrder.filter((t) => first.has(t.companyId)), ...inOrder.filter((t) => !first.has(t.companyId))] : inOrder;
+  return putFirst(led, (t) => t.companyId, (await nearFirst(nowMs)).at.site);
 }
 /** Companies with a role a board lists as open, as the last scan left them. */
 export const hiringCompanies = (s: State): Set<string> => new Set(Object.values(s.scan.roles).flatMap((r) => (r.closedAt ? [] : [r.companyId])));
@@ -21060,8 +21089,9 @@ export type AboutSaved = "filled" | "unchanged" | "kept" | "skipped" | "failed";
 export const saveAbout = viaWeb("saveAbout", saveAboutHere);
 async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | null, nowIso?: string): Promise<AboutSaved[]> {
   if (outcomes.some((o) => o.s === "filled")) await readySelfDescribed(breathe);
-  return mutate((s, seed) => {
-    const now = nowIso ?? new Date().toISOString();
+  const day = nowIso ?? new Date().toISOString();
+  const saved = await mutate((s, seed) => {
+    const now = day;
     const about = (s.about ??= { companies: {}, lastRun: null });
     const g = readGraph(seed, s);
     const out: AboutSaved[] = [];
@@ -21182,6 +21212,10 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
       }
     }
   }, { graph: true });
+  // The menu, the software and the plans those pages showed, in the dated history (lib/past), once the state has the read.
+  const led = (await loadState()).leaders ?? {};
+  await noteLooks(outcomes.flatMap((o, i) => (saved[i] === undefined ? [] : pageLooks(o.companyId, day, o.past, led[o.companyId] ? leaderNames(led[o.companyId]) : []))));
+  return saved;
 }
 
 /** Pilot metrics: the run under way (or the last one), and every company's status on file. */
@@ -22237,7 +22271,8 @@ export async function leadersTargets(nowIso?: string): Promise<LeadersTarget[]> 
   );
   // With tiers, tier 1 first, then each tier in the order above.
   const ordered = tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
-  return ordered.map(({ w: _w, ...t }) => t);
+  // One team page away from being somebody's pick (RN_NEED): before every tier, inside the day's same number.
+  return putFirst(ordered, (t) => t.companyId, (await nearFirst(nowMs)).at.team).map(({ w: _w, ...t }) => t);
 }
 
 /** The daily leadership read claims its UTC day (State.leadersDaily): true once a day, false when today's has started. */
@@ -22261,6 +22296,8 @@ export interface LeaderDeparture {
   at: string;
   /** The earlier read that listed them on the same page. */
   seenAt?: string;
+  /** Told by the title alone (lib/leaders/late.ts), the CEO among them: only members with RN_NEED hear of it, and never when somebody was last listed. */
+  late?: 1;
 }
 
 const leadersHash = (fns: LeadersRecord["functions"]) =>
@@ -22368,8 +22405,10 @@ function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord 
 export const saveLeaders = viaWeb("saveLeaders", saveLeadersHere);
 function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | null, nowIso?: string): Promise<number> {
   const told = noneTold();
+  const looks: Look[] = [];
   return mutate((s, seed) => {
     Object.assign(told, noneTold());
+    looks.length = 0;
     const now = nowIso ?? new Date().toISOString();
     const all = (s.leaders ??= {});
     const g = readGraph(seed, s);
@@ -22402,6 +22441,12 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         // Only what one reader read twice is a change, so a new rule never makes news by itself.
         const by = prev?.by ?? 1;
         const sameReader = by === leadersReader();
+        if (historyOn()) {
+          // Seats by title and place only (lib/past): the names are compared there and not kept.
+          const seats = seatLook(now, o, prev, !!prev && sameReader && leadersReadOk(prev) && !!prev.team && teamEvidence(prev));
+          if (seats) looks.push(seats);
+          looks.push(...pageLooks(o.companyId, now, o.past, [...leaderNames(o), ...(prev ? leaderNames(prev) : [])]));
+        }
         // A leader on file is gone: only when the last read and this one both read the site (a failure keeps what was on
         // file), the leader was read on a team page, and that same page was read again and showed people without them.
         // A page cut short or drawn by script shows nobody (lib/leaders/run.ts), so it never makes a leader "leave".
@@ -22413,7 +22458,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         if (needEnv() && prev && sameReader && leadersReadOk(prev) && o.team) {
           const there = everyLeader({ functions: o.functions, top: o.top, more: o.more });
           for (const x of lateGone(everyLeader(prev), there, Object.keys(functions), (o.more?.length ?? 0) >= LEADERS_MORE_MAX, samePage, sameName))
-            if (x.seenAt < now && !s.leaderDepartures.some((d) => d.companyId === o.companyId && d.fn === x.fn)) s.leaderDepartures.push({ companyId: o.companyId, ...x, at: now });
+            if (x.seenAt < now && !s.leaderDepartures.some((d) => d.companyId === o.companyId && d.fn === x.fn)) s.leaderDepartures.push({ companyId: o.companyId, ...x, at: now, late: 1 });
           // Somebody has the job again: the news that nobody does goes.
           const led = lateLed(there);
           if (led.length) s.leaderDepartures = s.leaderDepartures.filter((d) => d.companyId !== o.companyId || !led.includes(d.fn));
@@ -22518,7 +22563,8 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     offPaidBack(s, seed, now, new Set(outcomes.map((o) => o.companyId)));
     if (run) s.leadersRun = { ...run };
     return n;
-  }, { graph: true }).then((n) => {
+  }, { graph: true }).then(async (n) => {
+    await noteLooks(looks);
     if (!told.aside && !told.customers && !told.starts && !told.credits) return n;
     for (const k of Object.keys(told) as (keyof LeadersTold)[]) toldSoFar[k] += told[k];
     console.log(`leaders read again: ${toldLine(told)}. Since the start: ${toldLine(toldSoFar)}`);

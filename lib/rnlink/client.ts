@@ -91,11 +91,12 @@ export function resetLimits() {
 
 const say = (o: Outcome) => console.log(`rnlink outcome=${o}`);
 
-/** Look up one verified email of the signed-in member. Never throws, never logs the email or the answer. */
+/** Look up one verified email of the signed-in member. `reviewCount`: ./model.ts readLookup. Never throws, never logs the email or the answer. */
 export async function lookupEmail(
   email: string,
   f: typeof fetch = fetch,
   nowMs = Date.now(),
+  reviewCount = false,
 ): Promise<LookupResult> {
   const k = key();
   if (!rnLinkOn() || !k) return { outcome: "error" };
@@ -128,7 +129,7 @@ export async function lookupEmail(
       say("error");
       return { outcome: "error" };
     }
-    const data = readLookup(ownKeys(await res.json().catch(() => null)));
+    const data = readLookup(ownKeys(await res.json().catch(() => null)), reviewCount);
     if (!data) {
       say("none");
       return { outcome: "none" };

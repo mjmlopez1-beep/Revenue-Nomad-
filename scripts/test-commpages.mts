@@ -256,7 +256,11 @@ try {
   if (PORT) await browser();
   else console.log("SKIP the pages in Chromium: set COMMPAGES_PORT (after a build)");
 } finally {
-  rmSync(dir, { recursive: true, force: true });
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* the server that just stopped may still be writing there */
+  }
 }
 
 /* ---------- 7. the pages, in Chromium ---------- */

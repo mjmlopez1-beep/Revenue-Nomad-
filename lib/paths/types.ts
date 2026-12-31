@@ -322,6 +322,8 @@ export interface PathsView {
   signs?: string[];
   /** The companies the member said Not now to (RN_NEED): the same number leaves them out. */
   off?: string[];
+  /** Where Merlin's picks put a company (RN_NEED): a number that orders Opportunities and is never shown. */
+  picks?: Record<string, number>;
 }
 export type PathsAnswer = PathsView | { on: false };
 

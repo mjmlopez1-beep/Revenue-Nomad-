@@ -19,6 +19,7 @@ import { ProposalProblem, linkProposal, lookUpCompany } from "./store";
 import { normaliseSite, properCase } from "./startCall";
 import type { ProposalRec } from "./types";
 import { notOnce } from "../once";
+import { listedName } from "../clientNames";
 
 /** How long reading the site's name may take. */
 export const SITE_NAME_MS = 3500;
@@ -96,5 +97,5 @@ export async function addCompanyFor(token: string | null, a: { proposalId?: unkn
   }
   if (!pub) throw new ProposalProblem("Merlin couldn't add that company. Check its name and website.");
   const proposal = typeof a.proposalId === "string" && a.proposalId ? await linkProposal(token, a.proposalId, { companyId: pub }, origin, nowMs) : null;
-  return { proposal, companyId: pub, name, added };
+  return { proposal, companyId: pub, name: added ? listedName(name, website) : name, added };
 }

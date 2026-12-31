@@ -1672,8 +1672,11 @@ export type Action =
   | {
       type: "add";
       company: string;
-      /** Typed in Add a deal: the shared list takes it by the rules a client typed in Money goes by (lib/clientNames.ts). */
-      deal?: boolean;
+      /**
+       * A new company goes on the shared list by the rules a client typed in Money goes by (lib/clientNames.ts): a person's name or a
+       * number waits for the website. A seat the member held goes in as they name it, unless whoever sends it can ask for the website.
+       */
+      askSite?: true;
       /**
        * The company on file the member picked in the company field (its public id): the Add goes there, whatever
        * `company` says (a locked one's is how it reads without its name). Only with a seat of their own

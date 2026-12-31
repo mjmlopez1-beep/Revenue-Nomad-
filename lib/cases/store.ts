@@ -153,7 +153,7 @@ const pageOf = (c: EvidenceCase): CaseStudy => c.page ?? {};
 
 export function rowOf(s: State, memberId: string, c: EvidenceCase, locked: boolean, nowMs: number): CaseRow {
   const links = (s.caseShare?.[memberId] ?? []).filter((l) => l.caseId === c.id);
-  const seen = links.map((l) => ({ l, v: linkView(l) })).filter((x) => x.v.lastAt).sort((a, b) => b.v.lastAt!.localeCompare(a.v.lastAt!))[0];
+  const seen = links.map((l) => ({ l, v: linkView(l, undefined, undefined, true) })).filter((x) => x.v.lastAt).sort((a, b) => b.v.lastAt!.localeCompare(a.v.lastAt!))[0];
   const page = pageOf(c);
   return {
     id: c.id,

@@ -24,6 +24,8 @@ import { Avatar } from "../../../ui/Avatar";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { goBack, openHere, toTop, usePlace } from "../../../ui/place";
 import { useToast } from "../../../ui/shared";
+import { SiteAsk } from "../../../ui/SiteAsk";
+import { sharedName, siteSay } from "@/lib/clientNames";
 import { startGoogle } from "../../network/googleStart";
 import { WAY_EVENT, useWayIn } from "../../network/useWays";
 import { TeamSheet } from "../../PeerSheets";
@@ -693,29 +695,35 @@ function WatchCard({ co, name, nav, meet }: { co: { id: string } | null; name: s
   const toast = useToast();
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
-  const watch = async () => {
+  /** A person's name or a number is on no list: the website says which company it is (lib/clientNames.ts). */
+  const [asks, setAsks] = useState(false);
+  const watch = async (theirs?: string): Promise<string | null | void> => {
     if (busy) return;
+    if (!co && !theirs && !sharedName(name, null)) return setAsks(true);
+    if (!co && theirs && !sharedName(name, theirs)) return siteSay(theirs);
     setBusy(true);
     let id = co?.id ?? null;
     if (!id) {
       // A company Merlin doesn't have yet: the member says it exists, so it is added, then watched.
-      const site = /\.[a-z]{2,}$/i.test(name);
-      const r = await c.act({ type: "add", company: name, ...(site ? { website: name } : {}) }, { quiet: true, silentError: true });
+      const site = theirs ?? (/\.[a-z]{2,}$/i.test(name) ? name : null);
+      const r = await c.act({ type: "add", company: name, ...(site ? { website: site } : {}) }, { quiet: true, silentError: true });
       id = r.id ?? null;
       if (!id) {
         setBusy(false);
+        if (theirs) return r.message || "That didn't go through. Try again.";
         return toast(r.message || "That didn't go through. Try again.", true);
       }
     }
     const f = await follow(id, true);
     setBusy(false);
-    if (f.ok !== false) (setOn(true), staleW2());
+    if (f.ok !== false) (setOn(true), setAsks(false), staleW2());
   };
   return (
     <section className="m-panel m-panel-b w2-src" data-w2-watch={on ? "on" : "off"}>
       <h2 className="m-h3">{on ? "You'll hear when a way in opens." : "Hear about the first way in."}</h2>
+      {asks && !on && <SiteAsk name={name} autoFocus onSave={watch} />}
       <div className="w2-btns">
-        {on ? null : (
+        {on || asks ? null : (
           <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={() => void watch()}>
             {`Watch ${name}`}
           </button>

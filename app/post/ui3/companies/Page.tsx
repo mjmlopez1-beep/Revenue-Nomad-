@@ -80,9 +80,10 @@ function saysOf(r: TRow, tab: CoTab, icp: Me["icp"]): Says {
   const team = r.role ? /^(\d+) .+ roles$/.test(r.role.title) : false;
   const hiring = !r.role ? null : `Hiring ${team ? r.role.title : hireSay(r.role.title, r.role.work, (t) => aAn(t).split(" ")[0])}`;
   if (r.hire && r.role) return { head: hiring, sig: "hiring", day, frac: !team && /fractional/i.test(`${r.role.title} ${r.role.work ?? ""}`), line: null };
-  if (r.said) return { head: sigHead(r.said), sig, day, frac: false, line: null };
+  const match = () => W.matches(icp ? metOn(icp, coFitFacts(r.i.c)) : []);
+  if (r.said) return { head: sigHead(r.said) || match(), sig, day, frac: false, line: null };
   // Only somebody the member knows who is there now, by the way in Merlin has.
-  if (sig === "fit") return { head: r.ways?.at ? W.fits : hiring ?? W.matches(icp ? metOn(icp, coFitFacts(r.i.c)) : []), sig, day, frac: false, line: null };
+  if (sig === "fit") return { head: r.ways?.at ? W.fits : hiring ?? match(), sig, day, frac: false, line: null };
   if (hiring) return { head: hiring, sig: null, day, frac: false, line: null };
   if (h.n) return { head: hiredSay(h.n), sig: null, day: null, frac: false, line: null };
   return { head: null, sig: null, day: null, frac: false, line: null };
@@ -589,6 +590,13 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
   const friendlyAsk = useMemo(() => targetsAsk({ tab: "friendly", f: {} }), []);
   const oppIds = useMemo(() => new Set(rows.map((r) => r.i.c.id)), [rows]);
   const empty = !loading && !pg.failed && !rows.length ? emptySay(tab, on) : null;
+  // Beside Columns (Sort, on cards), where the other ways to see the list are.
+  const barred = !(empty && !on);
+  const full = (
+    <button type="button" className="cg3-f cg3-desk" onClick={onTable}>
+      {W.full}
+    </button>
+  );
   const tabName = CO_TABS.find((x) => x.k === tab)!.l;
   const repeat = !!ask.hired?.repeat && n !== null && !ask.hired.fn && !ask.hired.kind && !ask.hired.months && !narrows(ask.f) && !ask.q;
 
@@ -661,7 +669,7 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
       )}
 
       {repeat && <h2 className="cg3-title">{repeatHead(n!)}</h2>}
-      {!(empty && !on) && (
+      {barred && (
       <div className="cg3-filters">
         {tab === "friendly" && (
           <>
@@ -684,7 +692,10 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
         )}
         <span className="cg3-rt">
           {face === "cards" ? (
-            <One always end label={W.sort} of={SORT_SAY} on={sort} set={(x) => set({ sort: x === "fit" || !x ? undefined : x, rev: undefined })} />
+            <>
+              <One always end label={W.sort} of={SORT_SAY} on={sort} set={(x) => set({ sort: x === "fit" || !x ? undefined : x, rev: undefined })} />
+              {full}
+            </>
           ) : (
             <>
               <Pop end label={W.columns}>
@@ -696,6 +707,7 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
                   </div>
                 )}
               </Pop>
+              {full}
               {views.length ? (
                 <Pop end label={W.save}>
                   {(close) => (
@@ -769,7 +781,8 @@ export function CompaniesPage({ onTable }: { onTable: () => void }) {
             </button>
           </span>
         )}
-        <button type="button" className="cg3-ln" onClick={onTable}>
+        {/* On a phone the row above runs off the side, so the link stays here, where a thumb finds it. */}
+        <button type="button" className={`cg3-ln${barred ? " cg3-phone" : ""}`} onClick={onTable}>
           {W.full}
         </button>
       </div>

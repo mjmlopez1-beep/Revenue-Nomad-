@@ -13,7 +13,7 @@ import { raisedWithin } from "@/lib/funding/types";
 import { HIRE_KINDS, fracHires, hiredLike, type HireKind } from "@/lib/fracHires";
 import { FUNCTIONS } from "@/lib/tableFields";
 import type { RadarSigView } from "@/lib/radar/types";
-import { coFitFacts, icpFitCount, isFirm, roleDay, type CoInfo } from "../model";
+import { coFitFacts, icpEmpty, icpFitCount, isFirm, roleDay, type CoInfo } from "../model";
 import { byOrder, choicesOf, coFactsOf, coFilters, dayOf, mixed, narrows, passesFacts, sigOf, SIGS, type CoChoices, type CoFilters, type Sig } from "./companies/filters";
 import { fit7, isGoodFit, isWarm, numWord, openRole, type Fit7, type OpenRole } from "./model";
 
@@ -49,6 +49,10 @@ export interface TRow {
    * but it counts as a way in (Companies' "Ways in"), and the row says to open it.
    */
   lockedWay: boolean;
+  /** Where Merlin's picks put it (TargetsInput.picks). */
+  rank?: number;
+  /** One of the best fits, there because too little else is (OPPS_LEAST). */
+  fill?: true;
   saved: boolean;
   hidden: boolean;
   inPipe: boolean;
@@ -67,6 +71,8 @@ export interface TargetsInput {
   said?: ReadonlyMap<string, RadarSigView> | null;
   /** The companies they said Not now to (RN_NEED). */
   off?: readonly string[] | null;
+  /** Where Merlin's picks put a company (lib/needSigns.ts readNeed): higher first, 0 for the rest, -1 for one they put away. Null while RN_NEED is off. */
+  picks?: Readonly<Record<string, number>> | null;
   inPipe: ReadonlySet<string>;
   /** Of those, the ones whose deal is open. Left out: every one of them. */
   open?: ReadonlySet<string>;
@@ -94,8 +100,9 @@ export function targetRows(base: ReturnType<typeof baseRows>, me: MeLike, x: Tar
   const lockedAt = new Set(x.lockedAt ?? []);
   const signs = new Set(x.signs ?? []);
   const off = new Set(x.off ?? []);
-  return base.map((b) => ({
+  const rows: TRow[] = base.map((b) => ({
     ...b,
+    ...(x.picks?.[b.i.c.id] ? { rank: x.picks[b.i.c.id] } : {}),
     // The sign is Crystal Ball's; the ideal client is the lists' own, as for a company hiring now.
     ...(signs.has(b.i.c.id) && !b.own && !isFirm(b.i.c) && hiringFit(me.icp, coFitFacts(b.i.c)) === "fit" ? { sign: true as const, ...((v) => (v ? { said: v } : {}))(x.said?.get(b.i.c.id)) } : {}),
     ...(off.has(b.i.c.id) ? { notNow: true as const } : {}),
@@ -107,7 +114,16 @@ export function targetRows(base: ReturnType<typeof baseRows>, me: MeLike, x: Tar
     inPipe: x.inPipe.has(b.i.c.id),
     open: (x.open ?? x.inPipe).has(b.i.c.id),
   }));
+  if (x.picks && !icpEmpty(me.icp)) {
+    const n = rows.filter(TAB_HAS.opps).length;
+    if (n < OPPS_LEAST)
+      for (const r of rows.filter((r) => !TAB_HAS.opps(r) && !r.hidden && !r.fit.client && !r.own && !r.notNow && !((r.rank ?? 0) < 0) && !r.inPipe && !isFirm(r.i.c) && hiringFit(me.icp, coFitFacts(r.i.c)) === "fit").sort(byFit).slice(0, OPPS_LEAST - n)) r.fill = true;
+  }
+  return rows;
 }
+/** Opportunities never holds fewer than this while companies fit the member's ideal client (owner, Dec 31, 2026: 3 to 5 always stand out). */
+export const OPPS_LEAST = 5;
+const byFit = (a: TRow, b: TRow) => b.fit.order - a.fit.order || Number(!!b.role) - Number(!!a.role) || a.i.c.name.localeCompare(b.i.c.name);
 
 /** The four lists, each in its own order. */
 export function targetLists(rows: TRow[]) {
@@ -122,8 +138,8 @@ export function targetLists(rows: TRow[]) {
     // The member's own client is not an opportunity to win: it shows under All companies, marked as theirs.
     .filter(TAB_HAS.opps)
     // Best fit first, then hiring in the member's own function (owner audit 2026-12-03: the top row is a top fit).
-    .sort((a, b) => b.fit.order - a.fit.order || Number(b.hire) - Number(a.hire) || (b.ways?.n ?? 0) - (a.ways?.n ?? 0) || a.i.c.name.localeCompare(b.i.c.name));
-  const all = [...visible].sort((a, b) => b.fit.order - a.fit.order || Number(!!b.role) - Number(!!a.role) || a.i.c.name.localeCompare(b.i.c.name));
+    .sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0) || b.fit.order - a.fit.order || Number(b.hire) - Number(a.hire) || (b.ways?.n ?? 0) - (a.ways?.n ?? 0) || a.i.c.name.localeCompare(b.i.c.name));
+  const all = [...visible].sort(byFit);
   // Saved is folded into the pipeline (competitive audit section 7: one "keep this" list): the In pipeline tab lists the
   // pipeline's companies and any saved before the fold (Profile ui3Saved is kept as it was, nothing is moved or lost).
   const saved = rows.filter(TAB_HAS.saved);
@@ -145,7 +161,7 @@ export const hasWayIn = (r: Pick<TRow, "ways" | "warm" | "lockedWay"> | null | u
  * What every row of a tab has, whatever chip, question or search is on (QA audit FUNC-6): a tab applies its own scope
  * first, then the filters, so no filter can put a row under a tab it does not belong to.
  *   opps      not the member's own, and hiring for their expertise or a good fit with a way in, or (RN_NEED) a dated sign there
- *             that they need the member's function, hired a fractional before or not
+ *             that they need the member's function, hired a fractional before or not; the best fits when fewer than OPPS_LEAST are left
  *   all       not hidden from the lists
  *   saved     an open deal in the pipeline, or saved before Saved was folded into it. A won client left the targets: it is
  *             the member's own now, never in this list (owner's experience audit, Dec 22, 2026)
@@ -154,7 +170,7 @@ export const hasWayIn = (r: Pick<TRow, "ways" | "warm" | "lockedWay"> | null | u
  *   hiring    hiring for their expertise now
  */
 export const TAB_HAS: Record<TabK, (r: TRow) => boolean> = {
-  opps: (r) => !r.hidden && !r.fit.client && !r.own && !r.notNow && (r.hire || !!r.sign || (isGoodFit(r.fit) && hasWayIn(r))),
+  opps: (r) => !r.hidden && !r.fit.client && !r.own && !r.notNow && (r.hire || !!r.sign || !!r.fill || (isGoodFit(r.fit) && hasWayIn(r))),
   all: (r) => !r.hidden,
   saved: (r) => r.open || (r.saved && !r.own),
   watching: (r) => !!r.i.c.following,
@@ -329,7 +345,7 @@ export function targetsList(l: TargetLists, a: TargetsAsk, nowMs = Date.now()) {
       : f.sort === "name" ? (x: TRow, y: TRow) => turn * x.i.c.name.localeCompare(y.i.c.name)
       : byOrder<TRow>(f.sort, !!f.rev, { day: rowDay, facts: (r) => coFactsOf(r.i.c) })!;
     rows = [...rows].sort(by);
-  } else if (f && a.tab === "opps" && !f.sig) rows = mixed(rows, rowSig, (r) => r.fit.order);
+  } else if (f && a.tab === "opps" && !f.sig) rows = mixed(rows, rowSig, (r) => r.fit.order, (r) => r.rank ?? 0);
   return { base: xs, rows };
 }
 /** The kind of signal a row's card is about, and its day. */

@@ -7,11 +7,11 @@
  * to <Workbench sorter>. `extra` and `ctx` should be stable (a module constant or useMemo).
  */
 import { useMemo } from "react";
-import { useSort, type SortCol, type SortKind, type SortVal, type Sorter } from "@/app/ui/sortable";
+import { useSort, type SortCol, type Sorter } from "@/app/ui/sortable";
 import type { Row } from "../model";
 import { rowSortSpec, type RowSortCtx } from "../rowSort";
 
-export type ExtraSorts = Record<string, { kind?: SortKind; get: (r: Row) => SortVal } | null>;
+export type ExtraSorts = Record<string, (Pick<SortCol<Row>, "kind" | "blank" | "says"> & Required<Pick<SortCol<Row>, "get">>) | null>;
 
 export function workbenchSortCols(cols: readonly { id: string; label: string }[], extra?: ExtraSorts | null, ctx?: RowSortCtx): SortCol<Row>[] {
   const out: SortCol<Row>[] = [];
@@ -19,7 +19,7 @@ export function workbenchSortCols(cols: readonly { id: string; label: string }[]
     // A page's own drawing of a column sorts by what it draws (null in extra: this column doesn't sort).
     const own = extra && c.id in extra ? extra[c.id] : undefined;
     const s = own === undefined ? rowSortSpec(c.id, ctx) : own;
-    if (s) out.push({ key: c.id, label: c.label, kind: s.kind ?? "text", get: s.get });
+    if (s) out.push({ key: c.id, label: c.label, ...s, kind: s.kind ?? "text" });
   }
   return out;
 }

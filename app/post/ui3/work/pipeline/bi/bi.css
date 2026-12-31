@@ -64,6 +64,8 @@
 .ui3 .bi-k > div:first-child { border-left: 0; }
 .ui3 .bi-k b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; margin: 2px 0 9px; font: 700 var(--m-fs-28)/1.25 var(--m-f-display); letter-spacing: -.025em; }
 .ui3 .bi-k b i { font: 500 var(--m-fs-14)/1.4 var(--m-f-text); letter-spacing: 0; color: var(--bi-mut); }
+.ui3.ui3 .bi .bi-k.four small { color: var(--bi-ink); font-weight: 600; }
+.ui3.ui3 .bi .bi-k small i { font-style: normal; font-weight: 500; color: var(--bi-mut); white-space: nowrap; }
 .ui3 .bi-k .bad b { color: var(--bi-bad); }
 .ui3 .bi-bar { position: relative; height: 5px; margin-top: auto; border-radius: 3px; background: #eaefec; overflow: hidden; }
 .ui3 .bi-bar i { display: block; height: 100%; border-radius: 3px; }
@@ -96,6 +98,7 @@
 @media (hover: hover) { .ui3.ui3.ui3 .bi .bi-mark button:hover { background: #2b4038; } }
 .ui3.ui3 .bi-page .bi-mark small, .ui3.ui3 .bi-page .bi-half { font-size: var(--m-fs-14); color: var(--bi-mut); }
 .ui3 .bi-half { display: block; margin-top: 4px; }
+.ui3.ui3 .bi .bi-setgoal { position: absolute; z-index: 1; min-height: 22px; }
 .ui3.ui3 .bi .bi-morerow { position: absolute; left: 0; z-index: 1; min-height: 22px; }
 .ui3 .bi-tip { position: absolute; top: 34px; z-index: 2; display: grid; gap: 3px; min-width: 176px; padding: 10px 12px; border: 1px solid var(--bi-line); border-radius: 11px; background: #fff; box-shadow: 0 8px 24px rgba(16, 32, 27, .14); font-size: var(--m-fs-14); pointer-events: none; }
 .ui3 .bi-tip span { display: flex; align-items: center; gap: 7px; color: var(--bi-mut); }
@@ -319,6 +322,9 @@ html.u3-railed .ui3 .bi-halves, .ui3.tp-navbar .bi-halves { display: flex; gap: 
   .ui3 .bi-pd { padding: 14px; }
   .ui3 .bi-k > div { padding: 12px 14px; }
   .ui3 .bi-k b { font-size: var(--m-fs-20); }
+  /* The time a number is about goes under its name, and the four stay in line. */
+  .ui3.ui3 .bi .bi-k small i { display: block; }
+  .ui3 .bi-k.four small { min-height: 2.8em; }
   .ui3 .bi-act { width: 100%; }
   .ui3.ui3 .bi .bi-act .bi-btn { flex: 1 1 auto; padding: 0 12px; }
   /* A table's row is a short card of its own. */

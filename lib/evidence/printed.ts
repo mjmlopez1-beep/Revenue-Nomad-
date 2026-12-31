@@ -145,6 +145,7 @@ function clientsOff(s: State, memberId: string, doc: FrozenDoc, to: Client): Fro
  * for the company the proposal is to (its own people read their own words there). `to` is that company.
  */
 export function docAsPrinted(seed: Seed, s: State, memberId: string, sent: FrozenDoc, to: Client = {}): FrozenDoc {
+  // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
   const doc = casesOn() ? clientsOff(s, memberId, sent, to) : sent;
   const cases = s.evidence?.[memberId] ?? [];
   const same = (c: Client) => (!!to.companyId && c.companyId === to.companyId) || (!!to.name?.trim() && c.name?.trim().toLowerCase() === to.name.trim().toLowerCase());

@@ -6113,6 +6113,17 @@ button.tp-fsheet-row:disabled {
   min-width: 0;
   max-width: 100%;
 }
+/* A real name (the trial reads every one) is plain letters, not a cloud: too long for its cell, it ends in dots, never under the price beside it. */
+.tp-hidden-name > .locked-name-shown {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The name and the line under it, as one link to the company (People). */
+.tp-co-link {
+  display: grid;
+  min-width: 0;
+}
 /* The record's header clamps a long name to two lines; a locked one is one line of cloud, which must not be cut. */
 .tp-dname:has(> .locked-name) {
   display: block;

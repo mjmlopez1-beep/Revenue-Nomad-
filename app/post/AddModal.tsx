@@ -19,6 +19,8 @@ import {
   cleanValue, fieldDef, COMPANY_NAME_MAX, NAME_HIDDEN, seatNameWho,
 } from "@/lib/tableFields";
 import { benchRead } from "@/lib/rates";
+import { listedName, sharedName, siteSay } from "@/lib/clientNames";
+import { asksForSite } from "@/lib/siteNeeded";
 import type { ActionResult, Cell, EngagementRec } from "@/lib/tableTypes";
 import { CompanyLogo, IconCheck, IconPlus, IconSearch, IconX, fmtMonth, monoTint, initials, post, useToast, val } from "../ui/shared";
 import { trySave } from "../ui/tryAgain";
@@ -219,6 +221,8 @@ function NewCompany({
       const { error } = cleanValue(fieldDef("company", linkedin ? "linkedin" : "website")!, website);
       if (error) return fail({ key: "website", text: error });
     }
+    const theirs = linkedin ? null : website.trim();
+    if (!sharedName(name.trim(), theirs)) return fail({ key: "website", text: siteSay(theirs) });
     setErr(null);
     setBusy(true);
     const companyFields: Record<string, string> = {};
@@ -232,7 +236,7 @@ function NewCompany({
     setBusy(false);
     if (r.ok && r.id) {
       const rows = [
-        { label: "Company name", value: name.trim() },
+        { label: "Company name", value: listedName(name.trim(), theirs) },
         ...(website.trim() ? [{ label: linkedin ? "LinkedIn page" : "Website", value: website.trim() }] : []),
         ...Object.entries(companyFields)
           .filter(([k]) => k !== "linkedin")
@@ -243,6 +247,7 @@ function NewCompany({
     // A company on file that is still locked for the member, with nothing new sent: the server names nothing and says what opens it.
     if (r.ok) return fail({ key: "name", text: r.message });
     if (!r.ok) {
+      if (asksForSite(r.message)) return fail({ key: "website", text: r.message });
       const e = fromServer(r.message, "company", ["website", "industry", "employees", "revenue", "linkedin"]);
       fail(
         e?.key === "linkedin"

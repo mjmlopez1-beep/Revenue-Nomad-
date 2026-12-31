@@ -14,7 +14,7 @@
  *   migration         postings naming an ERP, a CRM or a data platform (titles only: Merlin keeps no posting text)
  *   leader-change     a new CEO on the company's own team page (State.leaderArrivals, function Executive, saveLeaders), and
  *                     the arrival pairs Crystal Ball's arrival kind has no prior for (a new CRO brings Partnerships...)
- *   second-raise      a second raise in 18 months, or an amended Form D, $5M or more in all (State.funding)
+ *   second-raise      a second raise in 24 months, or an amended Form D, $5M or more in all (State.funding)
  *   regulated         regulated work in the company's own About text (a state); High for Legal with a raise or a jump
  *                     in size in 90 days and no general counsel on the team page
  *   trust             the first security or compliance role in 60 days (an event); a SOC 2, ISO 27001 or trust claim in
@@ -46,7 +46,7 @@ import { aboutAmount } from "../funding/sec";
 import { RN_REVENUE } from "../tableFields";
 import { coKey } from "../notify/known";
 import { SIZE_BANDS, stableHash, type Gap } from "./predict";
-import { NEWS_MONTHS, newsSaid, newsWork } from "../news/proof";
+import { NEWS_MONTHS, newsFacts, newsSaid, newsWork } from "../news/proof";
 import { NEWS_DAYS, newsOn, type NewsKind } from "../news/types";
 import type { SigFacts, WaveKind } from "./types";
 import type { SignalLeads } from "./signals";
@@ -78,7 +78,7 @@ export const RAPID_SHARE = 0.5;
 export const PUSH_SALES = 5;
 /** A second raise: this much in all, the raises within this many months. */
 export const SECOND_RAISE_USD = 5_000_000;
-export const SECOND_RAISE_MONTHS = 18;
+export const SECOND_RAISE_MONTHS = 24;
 /** A senior sales posting open this long, or reposted this long after Merlin first saw it: a failed search. */
 export const STALE_DAYS = 60;
 export const REPOST_DAYS = 30;
@@ -103,7 +103,7 @@ export interface WaveInfo {
   /** The why-now's first part, never a title or a name: "Finance leader role posted Dec 12". */
   short: string;
   /** Facts of the finding a page says in its own words (types.ts SigFacts), beside the function and the title. */
-  say?: Pick<SigFacts, "n" | "first" | "again" | "to" | "gone" | "none" | "news">;
+  say?: Pick<SigFacts, "n" | "first" | "again" | "to" | "gone" | "none" | "news" | "more" | "office" | "vague">;
   /** Where it was read and when: "From their careers page, read Dec 3". */
   src: string;
   /** When the event happened (ms): what the timing reads, for a standing copy too. */
@@ -196,7 +196,7 @@ const dayOf = (r: CareerRole) => r.p ?? r.s;
 const named = (fn: string | null | undefined) => (fn && fn !== "Other" ? fn : null);
 
 /** A company's career feed, when it was read lately enough to say what is listed now. */
-function careersOf(s: State, companyId: string, nowMs: number): CareerRec | null {
+export function careersOf(s: State, companyId: string, nowMs: number): CareerRec | null {
   const rec = s.careerRoles?.[companyId];
   if (!rec || !rec.roles.length) return null;
   const at = Date.parse(rec.at);
@@ -210,7 +210,7 @@ const NOT_A_MANAGER = /\b(?:account|product|project|program|success|community|of
 export const managerTitle = (t: string) => MANAGER.test(t) && !NOT_A_MANAGER.test(t) && !leaderTitle(t);
 export const GTM_AI = /\b(?:gtm engineer(?:ing)?|go[- ]to[- ]market engineer(?:ing)?|ai sdr|ai bdr|gtm automation|revenue automation|sales automation|gtm systems engineer|growth engineer)\b/i;
 export const GRC = /\b(?:grc|governance,? risk|compliance (?:manager|analyst|lead|engineer|officer|specialist)|security (?:engineer|analyst|manager|lead|architect|officer)|information security|infosec|soc 2|iso 27001|ciso)\b/i;
-const MIGRATION_WORD = /\b(?:migration|migrate|implementation|implement|transition|rollout|cutover|replatform)\b/i;
+export const MIGRATION_WORD = /\b(?:migration|migrate|implementation|implement|transition|rollout|cutover|replatform)\b/i;
 /**
  * What the postings say the company is moving to: the system by name where a title says "to" it or its rollout, else its kind
  * ("CRM"). Null where they only name a tool the company may have had for years.
@@ -222,7 +222,7 @@ export function movingTo(xs: readonly { t: string }[], sys: { fam: "erp" | "crm"
   return name?.[1] ?? { erp: "ERP", crm: "CRM", data: "data platform" }[sys.fam];
 }
 const SYSTEM_NAMES: [string, string][] = [["salesforce", "Salesforce"], ["hubspot", "HubSpot"], ["netsuite", "NetSuite"], ["sage intacct", "Sage Intacct"], ["dynamics 365", "Dynamics 365"], ["snowflake", "Snowflake"], ["databricks", "Databricks"], ["bigquery", "BigQuery"], ["redshift", "Redshift"]];
-const SYSTEMS: { fam: "erp" | "crm" | "data"; re: RegExp; say: string }[] = [
+export const SYSTEMS: { fam: "erp" | "crm" | "data"; re: RegExp; say: string }[] = [
   { fam: "erp", re: /\b(?:netsuite|sap\b|s\/4hana|erp\b|oracle (?:fusion|financials|cloud erp)|sage intacct|dynamics 365|workday financials)/i, say: "an ERP" },
   { fam: "crm", re: /\b(?:salesforce|hubspot|crm\b|dynamics crm|cpq\b)/i, say: "a CRM" },
   { fam: "data", re: /\b(?:snowflake|databricks|data warehouse|bigquery|redshift|dbt\b|data platform)/i, say: "a data platform" },
@@ -356,7 +356,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       add({
         key: `mgr:${pub(companyId)}:${second.s}`, kind: "first-managers", companyId, fn: null, title: null, atMs: seenMs(second), happened: dayOf(second), until: noon(dayOf(mgrNew[0])) + FIRST_ROLE_DAYS * DAY,
         w: {
-          what: `posted ${mgrNew.length} first manager roles since ${dayWords(dayOf(mgrNew[0]))}`, alt: "", short: `${mgrNew.length} first manager roles posted since ${dayWords(dayOf(mgrNew[0]))}`, src, on: noon(dayOf(second)),
+          what: `posted ${mgrNew.length} first manager roles since ${dayWords(dayOf(mgrNew[0]))}`, alt: "", short: `${mgrNew.length} first manager roles posted since ${dayWords(dayOf(mgrNew[0]))}`, src, say: { n: mgrNew.length }, on: noon(dayOf(second)),
           per: {
             People: W(0.35, [0, 4], "a first layer of managers usually needs people help", ppl),
             Enablement: W(0.15, [0, 6], "new managers usually need enablement"),
@@ -376,7 +376,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       add({
         key: `gtm:${pub(companyId)}:${hashOf(r.u)}`, kind: "gtm-ai", companyId, fn: "AI GTM", title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + POSTING_DAYS * DAY,
         w: {
-          what: `posted {at} role on ${day}`, alt: "GTM engineer", short: `First GTM engineer role posted ${day}`, src, on: noon(dayOf(r)),
+          what: `posted {at} role on ${day}`, alt: "GTM engineer", short: `First GTM engineer role posted ${day}`, src, ...(r.c?.first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
           per: {
             "AI GTM": W(0.45, [0, 3], "a first GTM engineer usually needs an AI GTM lead to shape the work", knowsLead(lead, "AI GTM") !== "full-time"),
             RevOps: W(0.2, [0, 6], "RevOps help often comes with GTM automation"),
@@ -418,7 +418,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       add({
         key: `trust:${pub(companyId)}:${hashOf(r.u)}`, kind: "trust", companyId, fn: null, title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + FIRST_ROLE_DAYS * DAY,
         w: {
-          what: `posted {at} role on ${day}, its first security or compliance hire`, alt: "security", short: `First security or compliance role posted ${day}`, src, on: noon(dayOf(r)),
+          what: `posted {at} role on ${day}, its first security or compliance hire`, alt: "security", short: `First security or compliance role posted ${day}`, src, ...(r.c?.first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
           per: { Technology: W(0.45, [0, 4], "a first compliance program usually needs a security lead", high), Legal: W(0.18, [0, 6], "compliance work usually needs legal review") },
         },
       });
@@ -433,7 +433,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       add({
         key: `partner:${pub(companyId)}:${hashOf(r.u)}`, kind: "partner-program", companyId, fn: "Partnerships", title: r.t, atMs: seenMs(r), happened: dayOf(r), until: noon(dayOf(r)) + FIRST_ROLE_DAYS * DAY,
         w: {
-          what: `posted {at} role on ${day}, its first partnerships hire`, alt: "partnerships", short: `First partnerships role posted ${day}`, src, on: noon(dayOf(r)),
+          what: `posted {at} role on ${day}, its first partnerships hire`, alt: "partnerships", short: `First partnerships role posted ${day}`, src, ...(r.c?.first ? { say: { first: 1 as const } } : {}), on: noon(dayOf(r)),
           per: { Partnerships: W(0.45, [0, 4], "a first partner hire usually needs a partnerships lead", know === "none" || (!!r.c?.first && know !== "full-time")), Sales: W(0.15, [0, 6], "a partner program often needs sales help") },
         },
       });
@@ -523,7 +523,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     });
   }
 
-  // 8. A second raise in 18 months, or an amended Form D: $5M or more in all, no CFO on the team page.
+  // 8. A second raise in 24 months, or an amended Form D: $5M or more in all, no CFO on the team page.
   for (const companyId of raisesOf.keys()) { if ((++step & STEP_EVERY) === 0) yield;
     const sr = secondRaise(raisesOf, companyId, nowMs, hiMs);
     if (!sr) continue;
@@ -531,7 +531,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
     add({
       key: `fund2:${pub(companyId)}:${sr.day}`, kind: "second-raise", companyId, fn: null, title: null, atMs: sr.atMs, happened: sr.day, until: noon(sr.day) + CHANGE_DAYS * DAY,
       w: {
-        what: sr.n >= 2 ? `raised again: ${sr.total} across ${sr.n} raises since ${dayWords(sr.first)}` : `added to its raise: ${sr.total} in all (${dayWords(sr.day)})`, alt: "",
+        what: sr.n >= 2 ? `raised again: ${sr.total} across ${sr.n} raises since ${dayWords(sr.first)}` : `added to its raise: ${sr.total} in all (${dayWords(sr.day)})`, say: sr.n >= 2 ? { again: 1 } : {}, alt: "",
         short: sr.n >= 2 ? `A second raise in ${SECOND_RAISE_MONTHS} months, ${sr.total} in all` : `An amended raise, ${sr.total} in all`, src: `From SEC filings, ${dayWords(sr.day)}`, on: sr.atMs,
         per: { Finance: W(0.45, [0, 6], "a second raise usually brings investor reporting", fin) },
       },
@@ -744,14 +744,15 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       const lead = c.leadsOf(companyId);
       const roles = careersOf(s, companyId, nowMs)?.roles ?? [];
       for (const e of rec.ev) {
-        if (Date.parse(e.read) > hiMs) continue;
+        // Job cuts are for the picks' rules alone (lib/picks/facts.ts): no member is told of them.
+        if (e.k === "cut" || Date.parse(e.read) > hiMs) continue;
         const work = newsWork(e, { all: rec.ev, roles, nobody: (fn) => knowsLead(lead, fn) === "none", nowMs });
         if (!work.length) continue;
         const said = newsSaid(e, dayWords(e.on), e.ends?.length === 10 ? dayWords(e.ends) : monthOnly(e.ends ?? ""));
         add({
           key: `news:${pub(companyId)}:${e.k}:${e.about}${e.signed ? ":signed" : ""}`, kind: "news", companyId, fn: null, title: null, atMs: Date.parse(e.read), happened: e.on, until: noon(e.on) + NEWS_DAYS[e.k] * DAY,
           w: {
-            what: said, say: { news: e.k === "site" && e.place ? "market" : e.k }, alt: "", short: said[0].toUpperCase() + said.slice(1), src: `From their news page, read ${dayWords(e.read)}`, on: noon(e.on),
+            what: said, say: newsFacts(e), alt: "", short: said[0].toUpperCase() + said.slice(1), src: `From their news page, read ${dayWords(e.read)}`, on: noon(e.on),
             per: Object.fromEntries(work.map((x) => [x.fn, W(NEWS_P, NEWS_MONTHS[e.k], x.why)])),
             news: { k: e.k, help: Object.fromEntries(work.map((x) => [x.fn, { led: x.led.join(" "), open: x.open.join(" ") }])) },
           },
@@ -770,7 +771,7 @@ function staleOf(r: CareerRole, nowMs: number): { atMs: number; days: number; re
   return SENIOR_SALES.test(r.t) && (!r.f || r.f === "Sales") && postingFullTime(r.t) ? searchOf(r, nowMs) : null;
 }
 /** The same of any leader posting. */
-function searchOf(r: CareerRole, nowMs: number): { atMs: number; days: number; reposted: boolean } | null {
+export function searchOf(r: CareerRole, nowMs: number): { atMs: number; days: number; reposted: boolean } | null {
   const first = noon(r.s);
   if (!Number.isFinite(first) || first > nowMs) return null;
   const reposted = !!r.p && noon(r.p) - first >= REPOST_DAYS * DAY && noon(r.p) <= nowMs;
@@ -780,15 +781,15 @@ function searchOf(r: CareerRole, nowMs: number): { atMs: number; days: number; r
 }
 
 /** Each company's raises (State.funding). */
-function raisesByCompany(s: State) {
+export function raisesByCompany(s: State) {
   const raises = raisesInState(s.funding);
   const out = new Map<string, typeof raises>();
   for (const r of raises) out.set(r.companyId, [...(out.get(r.companyId) ?? []), r]);
   return out;
 }
 
-/** A second raise in 18 months, or an amended one, $5M or more in all, the latest in the last 90 days. */
-function secondRaise(raisesOf: ReturnType<typeof raisesByCompany>, companyId: string, nowMs: number, hiMs: number) {
+/** A second raise in 24 months, or an amended one, $5M or more in all, the latest in the last 90 days. */
+export function secondRaise(raisesOf: ReturnType<typeof raisesByCompany>, companyId: string, nowMs: number, hiMs: number) {
   const inWin = (raisesOf.get(companyId) ?? []).filter((r) => Date.parse(r.at) <= hiMs && daysAgo(raiseDay(r), nowMs) <= SECOND_RAISE_MONTHS * 30.44).sort((a, b) => raiseDay(a).localeCompare(raiseDay(b)));
   const amended = inWin.some((r) => r.accessions.length > 1 || (!!r.lastFiled && r.lastFiled !== r.filed));
   const sum = inWin.reduce((a, r) => a + (r.sold ?? 0), 0);
@@ -807,7 +808,7 @@ function rapid(c: WaveCtx, companyId: string, from: number, to: number, atMs: nu
     {
       key: `rapid:${T.pubId(companyId)}:${day}`, kind: "rapid-hiring", companyId, fn: null, title: null, atMs, happened: day, until: noon(day) + 30 * DAY,
       w: {
-        what: `lists ${to} open roles, up from ${from} in 30 days`, alt: "", short: `Open roles up from ${from} to ${to} in 30 days`, src, on: atMs,
+        what: `lists ${to} open roles, up from ${from} in 30 days`, say: { more: 1 }, alt: "", short: `Open roles up from ${from} to ${to} in 30 days`, src, on: atMs,
         per: {
           People: W(0.4, [0, 4], "recruiting and people help usually follows fast hiring", ppl),
           Operations: W(0.18, [0, 6], "operations help usually follows fast hiring"),
@@ -998,7 +999,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   // Medium parts.
   const salesMgr = roles.filter((r) => /\bsales manager\b/i.test(r.t) && managerTitle(r.t));
   if (salesMgr.length && salesMgr.every((r) => fresh(r, FIRST_ROLE_DAYS))) parts.push({ path: "first-managers", high: false, say: "posted its first sales manager role", short: "First sales manager role posted", ms: dayBy(salesMgr[0].s), src: "" });
-  const gone = departuresAt(s, companyId, history).filter((x) => x.fn === "RevOps" && Date.parse(x.at) <= hiMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
+  const gone = departuresAt(s, companyId, history).filter((x) => x.fn === "RevOps" && !x.late && Date.parse(x.at) <= hiMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
   if (gone) parts.push({ path: "revops-departure", high: false, say: `no longer lists its RevOps leader (${dayWords(gone.at)})`, short: `RevOps leader gone from their team page (${dayWords(gone.at)})`, ms: Date.parse(gone.at), src: `their team page, read ${dayWords(gone.at)}` });
   const partner = roles.find((r) => r.f === "Partnerships" && fresh(r, FIRST_ROLE_DAYS));
   const about = s.values[`${companyId}.about`];
@@ -1034,7 +1035,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
 }
 
 /** Regimes named in a company's own About text. */
-const REGIMES: { id: string; re: RegExp; say: string }[] = [
+export const REGIMES: { id: string; re: RegExp; say: string }[] = [
   { id: "hipaa", re: /\b(?:hipaa|protected health information)\b/i, say: "HIPAA" },
   { id: "fda", re: /\b(?:fda[- ](?:cleared|approved|regulated|registered)|510\(k\)|medical device)\b/i, say: "FDA" },
   { id: "lending", re: /\b(?:licensed lender|lending license|consumer lending|nmls)\b/i, say: "lending" },
@@ -1048,7 +1049,7 @@ const CLAIMS: { id: string; re: RegExp; say: string }[] = [
   { id: "iso", re: /\biso[ /]?27001\b/i, say: "ISO 27001" },
   { id: "trust", re: /\btrust (?:center|centre|portal)\b/i, say: "a trust center" },
 ];
-const PARTNER_WORDS = /\b(?:partner program|partner programme|become a partner|partner portal|reseller program|our marketplace|app marketplace|integration partners)\b/i;
+export const PARTNER_WORDS = /\b(?:partner program|partner programme|become a partner|partner portal|reseller program|our marketplace|app marketplace|integration partners)\b/i;
 /** A decision maker's title: a leader's (lib/read/careers.ts leaderTitle), a founder, an owner, a partner at a firm. */
 export const decisionTitle = (t: string | null | undefined) => !!t && (leaderTitle(t) || /\b(?:founder|co-founder|ceo|owner|president|managing (?:director|partner))\b/i.test(t));
 
