@@ -245,7 +245,7 @@ export function HomeCard({ v, card, notNow, quiet = false }: { /** The page's li
   const thin = (head: string, line: string | null, go: ReactNode) => (
     <section className="hc hc-thin" aria-labelledby="hc-h" data-home-card={card.is}>
       <div>
-        <span className="hc-tab">Who&apos;s looking</span>
+        <span className="hc-tab">Visitors</span>
         <h2 id="hc-h">{head}</h2>
         {line ? <p>{line}</p> : null}
       </div>
@@ -314,7 +314,7 @@ function CompanyCard({ v, row: r, step, see }: { v: HomeNews; row: LookingRow; s
     <>
       <section className="hc" aria-labelledby="hc-h" data-home-card="company">
         <div className="hc-l">
-          <span className="hc-tab">Who&apos;s looking</span>
+          <span className="hc-tab">Visitors</span>
           <div className="hc-co">
             <Logo r={r} i={i} s={44} />
             <h2 id="hc-h">

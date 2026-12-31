@@ -426,6 +426,13 @@ export const openedLook = (): { id: string | null; write: boolean; /** What the 
   const v = q.get("look");
   return v ? { id: v === "1" ? null : v, write: q.get("write") === "1", show: q.get("show") ?? "" } : null;
 };
+/** Back from Slack on Who's looking, not connected (?lookSlack=failed). Said once. */
+let lookSlackSaid = false;
+export const takeLookSlack = (): boolean => {
+  const no = !lookSlackSaid && new URLSearchParams(openedWith).get("lookSlack") === "failed";
+  lookSlackSaid = true;
+  return no;
+};
 export const lookOpenedDone = () => {
   lookDone = true;
 };

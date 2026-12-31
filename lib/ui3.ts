@@ -29,6 +29,9 @@ export function ui3Mode(): Ui3Mode {
 /** The look of Dec 28, 2026 for Community (RN_COMM3=1, on top of RN_UI3). Off, every Community page is as it was. */
 export const comm3On = (): boolean => ui3Mode() !== "off" && process.env.RN_COMM3 === "1";
 
+/** Signals, Lookalikes and Visitors under Crystal Ball in the menu (RN_CRYSTAL_MENU=1, on top of RN_UI3). Off, they are tabs on the page alone. */
+export const crystalMenuOn = (): boolean => ui3Mode() !== "off" && process.env.RN_CRYSTAL_MENU === "1";
+
 /**
  * The new Messages (RN_MSG2, on top of RN_COMM3). "1" is on for everyone. "owner" is on only while the owner's own work runs
  * (lib/ownerFirst.ts), so off anywhere else; lib/table.ts msg2For asks it for one member. Off, Messages is as it was.

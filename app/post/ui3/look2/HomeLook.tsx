@@ -46,7 +46,7 @@ export function HomeLook() {
     const later = (on: boolean) => c.act({ type: "settings", lookLater: on }, { quiet: true });
     return (
       <section className="lk-detail l2-home" aria-labelledby="l2-home-h" data-home-look="new">
-        <span className="lk-tab">Who&apos;s looking</span>
+        <span className="lk-tab">Visitors</span>
         <h2 id="l2-home-h">{v.rn ? "See which companies look at you." : "See which companies visit your website."}</h2>
         <div className="l2-home-go">
           <button type="button" className="m-btn m-btn-primary" onClick={see}>
@@ -72,7 +72,7 @@ export function HomeLook() {
   return (
     <>
       <section className="lk-detail l2-home" aria-labelledby="l2-home-h" data-home-look="companies">
-        <span className="lk-tab">Who&apos;s looking</span>
+        <span className="lk-tab">Visitors</span>
         <h2 id="l2-home-h">{v.n === 1 ? "1 company" : `${v.n} companies`} looked at you this week.</h2>
         <ul>
           {v.rows.map((r) => {

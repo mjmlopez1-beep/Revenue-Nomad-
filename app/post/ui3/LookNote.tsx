@@ -7,6 +7,8 @@
 import { createContext, useContext } from "react";
 
 export const FromVisit = createContext(false);
+/** The member's own website, for a note that sends it (look2/site/SendTo.tsx): every sheet that draws a note puts it under their name. */
+export const NoteSite = createContext<string | null>(null);
 export function DontMention() {
   return useContext(FromVisit) ? (
     <p className="lk-dont" data-dont-mention>

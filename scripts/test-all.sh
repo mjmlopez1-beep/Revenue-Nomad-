@@ -1261,6 +1261,11 @@ run look2 env LOOK2_PORT="$PORT" npx tsx scripts/test-look2.mts
 # nothing; a code goes out only for the same profile, with the same words either way; then a built server and Chromium at 1440 and 390.
 # Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run look-connect env LOOKC_PORT="$PORT" npx tsx scripts/test-look-connect.mts
+# A member's own website (scripts/test-look-site.mts, lib/visitors/live.ts, liveView.ts, siteFor.ts, app/post/ui3/look2/site, RN_LOOK_SITE,
+# off): what it is built with, one step on each screen, a test that says so, and its live page; the time of a visit in memory only and gone
+# when the day ends, the counts by day and kind of page deleted after 60 days, with the website and with the account; then a built server
+# and Chromium at 1440 and 390. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run look-site env LOOKS_PORT="$PORT" npx tsx scripts/test-look-site.mts
 # Who's looking on Home (scripts/test-look-home.mts, RN_LOOK_HOME, off): which card shows, the member's own visits left out, one Slack post
 # when a visitor to their public pages left, a lead told once by email and Slack, off as before; then a built server and Chromium at 1440
 # and 390 for every state. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.

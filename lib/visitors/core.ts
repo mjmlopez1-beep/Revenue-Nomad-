@@ -31,10 +31,15 @@ export const SITE_SETTLE_DAYS = 7;
 export const SITES_MAX = 3;
 /** What a plan holds here (plan.ts). The trial is Pro. */
 export type VisitorPlan = "free" | "pro" | "ultra";
-/** Companies named for one member in a calendar month (owner, Dec 25, 2026). Past it a new one is described, as on Free. */
-export const NAMES_MONTH_MAX: Record<VisitorPlan, number> = { free: 0, pro: 50, ultra: 200 };
-/** Firecrawl credits visits to one member's places may use in a calendar month, and never past a fifth of everyone's (store.ts memberLimits). */
-export const MEMBER_CREDITS_MAX: Record<VisitorPlan, number> = { free: 60, pro: 1_200, ultra: 4_800 };
+/** Companies named for one member in a calendar month by plan (owner, Dec 30, 2026: 75 on Pro). Past it a new one is described, as on Free. A member's own number is plan.ts namesMonth. */
+export const NAMES_MONTH_MAX: Record<VisitorPlan, number> = { free: 0, pro: 75, ultra: 200 };
+/** Firecrawl credits visits to a member's places may use in a calendar month on Free, where nothing is named (store.ts memberLimits). */
+export const FREE_CREDITS_MONTH_MAX = 60;
+/**
+ * The same for each name a member has in a month, when they have any: 75 names may use 1,950. A named company was estimated at 21 (about ten
+ * questions that cost 1 for each name, and half of the answers at 5 not sure enough), and this leaves a quarter more. RN_VISITORS_CREDITS_NAME changes it.
+ */
+export const NAME_CREDITS_MAX = 26;
 /** A company that is described and not named shares what is said of it with this many companies on Merlin, itself included. */
 export const FACTS_FLOOR = 5;
 /** The first day of the month `nowMs` is in, as the days here go (YYYY-MM-01). */
@@ -61,6 +66,8 @@ export interface Hit {
   slug: string;
   page: PageKind;
   zone: string;
+  /** The one-time mark of a member's own test (live.ts), read only while lookSiteEnv is on. */
+  mark?: string;
 }
 export const KEY_RE = /^v_[A-Za-z0-9_-]{16,40}$/;
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,99}$/;
@@ -68,12 +75,12 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,99}$/;
 /** The body a site sends, or null. Any other field is not read. */
 export function cleanHit(raw: unknown): Hit | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const { k, p, t, z } = raw as Record<string, unknown>;
+  const { k, p, t, z, m } = raw as Record<string, unknown>;
   if (typeof k !== "string" || !KEY_RE.test(k)) return null;
   const slug = p === undefined ? "" : typeof p === "string" && SLUG_RE.test(p.toLowerCase()) ? p.toLowerCase() : null;
   if (slug === null) return null;
   const page = slug ? "profile" : t === "home" || t === "pricing" || t === "about" ? t : "other";
-  return { key: k, slug, page, zone: typeof z === "string" ? z.slice(0, 60) : "" };
+  return { key: k, slug, page, zone: typeof z === "string" ? z.slice(0, 60) : "", ...(typeof m === "string" && !slug ? { mark: m.slice(0, 60) } : {}) };
 }
 
 /** Merlin's own public pages, by kind (RN_VISITORS_SELF): what is kept of the page someone opened. */

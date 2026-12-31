@@ -249,7 +249,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
           {S.visitors && (
             <section className="df-sec" aria-labelledby="df-looked">
               <h2 className="df-h" id="df-looked">
-                Inside Merlin: who&apos;s looking
+                Inside Merlin: your visitors
               </h2>
               <p className="cl-p">
                 Merlin tells a fractional which company looked at them, never which person. <a href="/privacy#visitors">What it keeps, who sees it and how to turn it off</a>.
