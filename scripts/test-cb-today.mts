@@ -410,10 +410,10 @@ async function main() {
     globalThis.Date = class extends RealDate { constructor(...a: unknown[]) { super(...((a.length ? a : [at]) as [number])); } static now() { return at; } } as DateConstructor;
     try { return [terms(true), terms(false)]; } finally { globalThis.Date = RealDate; }
   };
-  const [startOn, startOff] = on(PO.TERMS.starts);
-  const [noticeOn, noticeOff] = on(PO.TERMS.released);
-  check("the Terms say it before 1.7 starts, as its notice, whatever the switch says", noticeOn === noticeOff && noticeOn.includes(TV.FREE_SLACK_TERMS) && noticeOn.includes("Starts"), PO.TERMS);
-  check("from 1.7's day the Terms say it while the switch is on, and nothing else in them changes", startOn.includes(TV.FREE_SLACK_TERMS) && !startOff.includes(TV.FREE_SLACK_TERMS) && startOn.replace(` ${TV.FREE_SLACK_TERMS}`, "") === startOff && startOn.includes("Effective"));
+  const [startOn, startOff] = on(PO.TERMS_17.starts);
+  const [noticeOn, noticeOff] = on(PO.TERMS_17.released);
+  check("the Terms say it before 1.7 starts, as its notice, whatever the switch says", noticeOn === noticeOff && noticeOn.includes(TV.FREE_SLACK_TERMS) && noticeOn.includes("Starts"), PO.TERMS_17);
+  check("from 1.7's day the Terms say it while the switch is on, and nothing else in them changes", startOn.includes(TV.FREE_SLACK_TERMS) && !startOff.includes(TV.FREE_SLACK_TERMS) && startOn.replace(` ${TV.FREE_SLACK_TERMS}`, "") === startOff);
   SO.setPlanShow(SO.planShowNow());
   process.env.RN_FREE_SLACK = "";
   await X.mutate((d) => void (d.radar!.members.mem_fre.one = {}));

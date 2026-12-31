@@ -8,6 +8,7 @@ import { visitorsSeen } from "@/lib/visitors/env";
 import { lookingCount, lookingHome, lookingView } from "@/lib/visitors/read";
 import { clientAddress } from "@/lib/rateLimit";
 import { addWebsite, noteOwn, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
+import { ownFor } from "@/lib/visitors/siteFor";
 import { liveView, saidBuilt, saidTold, siteAdded, startTest } from "@/lib/visitors/liveView";
 import { SITES_MAX, hostOf } from "@/lib/visitors/core";
 import { companySiteWords, notTheirsWords } from "@/lib/visitors/words";
@@ -49,8 +50,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const me = await member(req);
   if (me instanceof Response) return me;
   if (limited(`looking:${me.id}`, 120, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
-  // Where the member uses Merlin from: their own visits are nobody's news.
-  noteOwn(me.id, clientAddress(req));
+  // Where the member uses Merlin from: their own visits are nobody's news. Only once Privacy says so for them.
+  if (await ownFor(me)) noteOwn(me.id, clientAddress(req));
   if (req.nextUrl.searchParams.get("count") === "1") return lookingCount(me).then((n) => NextResponse.json({ n }, { headers: NO_STORE }), () => err(AGAIN, 503));
   const live = req.nextUrl.searchParams.get("live");
   if (live !== null) return liveView(me, live).then((v) => (v ? NextResponse.json(v, { headers: NO_STORE }) : new Response(null, { status: 404, headers: NO_STORE })), () => err(AGAIN, 503));

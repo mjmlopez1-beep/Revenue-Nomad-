@@ -491,7 +491,10 @@ export function PlanCards({ plan, from, looking = false, onDone, chargeSaid }: {
                 )
               )}
               <div className="pc-act">
-                {label && offered ? (
+                {label && offered && paying && !mine && plan.renewing ? (
+                  // The invoice on its way names the plan they have: a move waits for it (the server refuses it too).
+                  <p className="bl-plan-note pc-note" data-move-waits>You can change your plan once your payment goes through.</p>
+                ) : label && offered ? (
                   <button
                     type="button"
                     className={`btn bl-plan-btn${isLead && !mine ? " btn-pine" : ""}`}
@@ -1183,10 +1186,14 @@ export function Status({ plan }: { plan: PlanView }) {
               ? `Cancelled before it started. Nothing is charged. You keep ${name} until ${day(plan.proStartsAt)}, then you're on Free.`
               : `Your trial runs to ${day(plan.proStartsAt)}, and ${name} carries straight on. The first charge comes that day, with your first ${plan.prices.proCredits} credits.`
             : plan.cancelAt
-            ? `Cancelled. You keep ${name} until ${day(plan.proUntil)}, then you're on Free. Nothing more is charged.`
+            ? plan.renewing
+              ? `Cancelled. This ${plan.interval === "year" ? "year" : "month"}'s payment is already on its way. You keep ${name} until ${day(plan.renewing.until)}, then you're on Free.`
+              : `Cancelled. You keep ${name} until ${day(plan.proUntil)}, then you're on Free. Nothing more is charged.`
             : plan.pause === "booked"
               ? `Paused from ${day(plan.pausedFrom)} to ${day(plan.pausedUntil)}: Free with no charge, then ${name} comes back.`
-              : `Renews on ${day(plan.proUntil)}. ${plan.prices.proCredits} credits come with each paid month.`}
+              : plan.renewing
+                ? `Your payment is on its way. ${plan.prices.proCredits} credits come with it.`
+                : `Renews on ${day(plan.proUntil)}. ${plan.prices.proCredits} credits come with each paid month.`}
         </p>
         {plan.founding && plan.interval !== "year" && plan.paidTier !== "close" && (
           <p className="bl-status-p" data-founding-status>
@@ -1303,6 +1310,14 @@ export function PlanStatusCard({ plan, refresh, art = true, className, cardsHere
  * full?"), the proposal pack, the top-up, and the card and invoices in Stripe's portal. `ai`: the
  * proposals-left card too (Credits and usage draws it on its Overview instead).
  */
+/** Before the cancel: what it costs and when it ends. With a payment on its way, the month (or year) being charged is said, and its last day. */
+export const cancelLine = (plan: PlanView): string => {
+  const name = paidOf(plan);
+  if (plan.renewing) return `This ${plan.interval === "year" ? "year" : "month"} is charged. You keep ${name} until ${day(plan.renewing.until)}, then you're on Free.`;
+  return `Pause instead of cancelling: you keep ${name} until ${day(plan.proUntil)}, then a month on Free with no charge, then ${name} comes back. Or cancel: ${name} runs to ${day(plan.proUntil)}, then Free.`;
+};
+export const cancelButton = (plan: PlanView): string => `Cancel at ${day(plan.renewing?.until ?? plan.proUntil)}`;
+
 export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; refresh: () => Promise<void>; ai?: boolean }) {
   const { busy, run } = useBilling();
   const [confirm, setConfirm] = useState(false);
@@ -1362,19 +1377,20 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
           </h2>
           {confirm ? (
             <>
-              <p className="cr-note">
-                Pause instead of cancelling: you keep {paidOf(plan)} until {day(plan.proUntil)}, then a month on Free with no charge, then {paidOf(plan)} comes back. Or cancel: {paidOf(plan)} runs to{" "}
-                {day(plan.proUntil)}, then Free.
+              <p className="cr-note" data-cancel-line>
+                {cancelLine(plan)}
               </p>
               <p className="cr-note" data-cancel-locks>
                 {LOCKS_AGAIN}
               </p>
               <div className="bl-acts">
-                <button type="button" className="btn btn-pine" disabled={!!busy} aria-busy={busy === "pause"} onClick={() => run("pause", {}, async () => (setConfirm(false), await refresh()))}>
-                  Pause for a month
-                </button>
+                {!plan.renewing && (
+                  <button type="button" className="btn btn-pine" disabled={!!busy} aria-busy={busy === "pause"} onClick={() => run("pause", {}, async () => (setConfirm(false), await refresh()))}>
+                    Pause for a month
+                  </button>
+                )}
                 <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "cancel"} onClick={() => run("cancel", {}, cancelled)}>
-                  Cancel at {day(plan.proUntil)}
+                  {cancelButton(plan)}
                 </button>
                 <button type="button" className="btn btn-ghost" onClick={() => setConfirm(false)}>
                   Keep {paidOf(plan)}
@@ -1383,13 +1399,21 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
             </>
           ) : (
             <>
-              <p className="cr-note">Pause {paidOf(plan)} for a month, at no charge.</p>
-              <HowThis>You are on Free meanwhile, and {paidOf(plan)} comes back on its own.</HowThis>
+              {plan.renewing ? (
+                <p className="cr-note" data-pause-waits>You can pause once your payment goes through.</p>
+              ) : (
+                <>
+                  <p className="cr-note">Pause {paidOf(plan)} for a month, at no charge.</p>
+                  <HowThis>You are on Free meanwhile, and {paidOf(plan)} comes back on its own.</HowThis>
+                </>
+              )}
               <div className="bl-acts">
-                <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "pause"} onClick={() => run("pause", {}, refresh)}>
-                  Pause for a month
-                </button>
-                <button type="button" className="btn btn-ghost" onClick={() => setConfirm(true)}>
+                {!plan.renewing && (
+                  <button type="button" className="btn" disabled={!!busy} aria-busy={busy === "pause"} onClick={() => run("pause", {}, refresh)}>
+                    Pause for a month
+                  </button>
+                )}
+                <button type="button" className={`btn${plan.renewing ? "" : " btn-ghost"}`} onClick={() => setConfirm(true)}>
                   Cancel {paidOf(plan)}
                 </button>
               </div>

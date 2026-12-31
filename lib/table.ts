@@ -153,7 +153,7 @@ import { healthStatsSliced } from "./health";
 import { freshness, usageFunnel, type Freshness } from "./funnel";
 import { readVisits } from "./visits";
 import {
-  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
+  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, renewingUntil, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
 import { foundingOn, isFounding } from "./billing/founding";
@@ -18281,9 +18281,11 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     trialExtended: !!rec?.trialExtended,
     hadTrial: !!rec?.trialStartedAt,
     ending,
-    proUntil: rec?.proUntil ?? null,
+    // Cancelled while a renewal was on its way: Pro runs to the end of the period that is being charged.
+    proUntil: (rec?.cancelAt && renewingUntil(rec, nowMs)) || (rec?.proUntil ?? null),
     interval: rec?.interval ?? null,
     cancelAt: rec?.cancelAt ?? null,
+    ...((until) => (until ? { renewing: { until } } : {}))(renewingUntil(rec, nowMs)),
     pause,
     pausedFrom: pause ? rec?.pausedFrom ?? null : null,
     pausedUntil: pause ? rec?.pausedUntil ?? null : null,
