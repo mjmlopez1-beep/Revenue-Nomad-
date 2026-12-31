@@ -34,20 +34,20 @@ import { HiringNow } from "../../hiring/HiringNow";
 import { ActNowPanel, MySignalsSheet } from "../ActNow";
 import { CO_ACT_WORDS } from "../coActs";
 import { setCrystalView, setLikeSeed, type CrystalView } from "../crystalView";
-import { KindChip, Strength, WhyPanel, usePipeAdd, type CRow } from "../Crystal";
+import { usePipeAdd, type CRow } from "../Crystal";
 import { useCoActs } from "../data";
 import { dealWord } from "../dealState";
 import { PageShell } from "../frames";
 import { Ic } from "../icons";
 import { useLookCount } from "../lookCount";
-import { coFacts, coLine, coTitle, plural } from "../model";
+import { coFacts, plural } from "../model";
 import { Av, CoLogo, RowMenu, Wait, type MenuItem } from "../parts";
 import { GROUP_HELP, GROUP_WORD, STRENGTHS, STRENGTH_HELP } from "../signalWords";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { Filter5 } from "./Filter5";
-import { NotForMe } from "./Out5";
+import { WhySide } from "./Why5";
 import { SourceLogo } from "../SourceLogo";
-import { Art5, Card5, Dates, FaceSwitch, L5_TONE, Side5, Strip, useFace5 } from "./parts";
+import { Art5, Card5, Dates, FaceSwitch, L5_TONE, Strip, useFace5 } from "./parts";
 import { StepButton, useStep5 } from "./step";
 
 const Table5 = onDemand((loading) => dynamic(() => import("./Table5").then((m) => m.Table5), { ssr: false, loading }), { wait: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
@@ -199,43 +199,6 @@ function CoCard({ r, p }: { r: CRow; p: Pass }) {
       {x.button("l5-bt")}
       {x.rest}
     </Card5>
-  );
-}
-
-/** Why a company is here, in the middle of the screen: what Merlin sees, how it fits, who leads there, its next step, and Not for me. */
-function WhySide({ r, p, onClose }: { r: CRow; p: Pass; onClose: () => void }) {
-  const { row, i } = r;
-  const { fn, today } = p;
-  const x = useCard(r, p);
-  const lead = fn ? i.leads.find((l) => l.fn === fn && l.kind === "full-time") : null;
-  const read = i.c.leads?.teamAt;
-  return (
-    <Side5
-      title={row.name ?? coTitle(i)}
-      onClose={onClose}
-      foot={
-        <>
-          {x.button("l5-go")}
-          {x.rest}
-        </>
-      }
-    >
-      <p className="l5-sub">{coLine(i)}</p>
-      <div className="l5-tags">
-        <Strength row={row} today={today} />
-        <KindChip group={r.group} />
-      </div>
-      <div className="l5-why">
-        <WhyPanel row={row} i={i} fn={fn} today={today} />
-      </div>
-      {fn && (lead || read) ? (
-        <section data-why-leads>
-          <h3>Who leads {fn} there</h3>
-          <p>{lead ? `${lead.how === "members" ? "Members say" : "Their team page shows"} a full-time ${lead.role ?? `${fn} leader`}.` : `Their team page names no full-time ${fn} leader.`}</p>
-        </section>
-      ) : null}
-      <NotForMe i={i} name={x.name} fn={fn} onDone={onClose} />
-    </Side5>
   );
 }
 

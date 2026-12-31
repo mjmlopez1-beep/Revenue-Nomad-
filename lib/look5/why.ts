@@ -82,6 +82,10 @@ function headOf(g: RadarSigView, x: WhyIn): string {
   }
 }
 
+/** The headline in a table's narrow column: places are counted there, and named one tap away. "Opening 2 offices". */
+export const shortHead = (head: string): string =>
+  head.replace(/^(Opening|Closing) (?:new )?(offices|locations|stores|sites|plants) in ([A-Z].*)$/, (whole, verb: string, what: string, where: string) => ((n) => (n > 1 ? `${verb} ${n} ${what}` : whole))(where.split(/, and |, | and /).length));
+
 /** The headline with the company in it. */
 export function withCompany(head: string, name: string | null): string {
   const who = name ?? "This company";

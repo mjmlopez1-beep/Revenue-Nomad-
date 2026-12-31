@@ -12,6 +12,7 @@ import { usePlace } from "../../../ui/place";
 import { CONTACT_PRICE } from "@/lib/priceWords";
 import { latestAt, newSince, sinceWords, whenWords, dateWords } from "../../crystal/crystalModel";
 import { rangeLabel, type RadarRange } from "@/lib/radar/types";
+import { shortHead } from "@/lib/look5/why";
 import { OUT_WORDS, type OutReason, type RadarOutRow } from "@/lib/radar/out";
 import type { UnlockQuote } from "@/lib/tableTypes";
 import { dayAt } from "@/lib/localDay";
@@ -106,7 +107,7 @@ function Line({ r, p, cols, mine, picked, pick }: { r: TRow; p: Pass; cols: read
       </td>
       <td>
         <button type="button" className="l5-rs" onClick={() => p.onWhy(row.id)} aria-haspopup="dialog" title={x.why?.head} data-reason>
-          <span className={news ? "lilac" : L5_TONE[group]}>{x.why?.head ?? "Fits your ideal client"}</span>
+          <span className={news ? "lilac" : L5_TONE[group]}>{x.why ? shortHead(x.why.head) : "Fits your ideal client"}</span>
         </button>
       </td>
       <td>{when ? when.charAt(0).toUpperCase() + when.slice(1) : null}</td>
@@ -141,18 +142,18 @@ const WHY_OUT: Record<string, { why: string; act: "anyway" | "icp" | null }> = {
   icp: { why: "Outside your ideal client", act: "icp" },
   anyway: { why: "You asked to see it", act: null },
 };
-/** Not in your ball: the companies the member took out and the ones Merlin held back, each with why and the way back. */
+/** Hidden: the companies the member took out and the ones Merlin held back, each with why and the way back. */
 function OutTable({ rows, p }: { rows: readonly RadarOutRow[]; p: Pass }) {
   const { c, today } = p;
   const act = useOut();
-  if (!rows.length) return <Strip k="out">No company is out of your Crystal Ball.</Strip>;
+  if (!rows.length) return <Strip k="out">No company is hidden.</Strip>;
   return (
     <div className="cg3-tw">
-      <div className="cg3-scroll" tabIndex={0} role="region" aria-label="Not in your ball">
+      <div className="cg3-scroll" tabIndex={0} role="region" aria-label="Hidden companies">
         <table className="l5-tb out">
           <thead>
             <tr>
-              {["Company", "Taken out by", "Why", "Date"].map((h) => (
+              {["Company", "Hidden by", "Why", "Date"].map((h) => (
                 <th key={h} scope="col">
                   {h}
                 </th>
@@ -338,7 +339,7 @@ export function Table5({ rows, all, p, ranges, range, out, onRemoved }: {
         )}
         <div className="cg3-rt">
           <button type="button" className={`cg3-f${mode === "out" ? " on" : ""}`} aria-pressed={mode === "out"} onClick={() => setMode(mode === "out" ? "in" : "out")} data-t-out>
-            Not in your ball <b>{out.length}</b>
+            Hidden <b>{out.length}</b>
           </button>
           <Pop label="Columns" on={cols.length > 0} end>
             {() => (

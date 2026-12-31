@@ -102,11 +102,11 @@ export function FaceSwitch({ face, set }: { face: Face5; set: (x: Face5) => void
 }
 
 /** A panel from the right; the whole screen on a phone. */
-export function Side5({ title, onClose, children, foot }: { title: string; onClose: () => void; children: ReactNode; foot?: ReactNode }) {
+export function Side5({ title, onClose, children, foot, className = "" }: { title: string; className?: string; onClose: () => void; children: ReactNode; foot?: ReactNode }) {
   const ref = useDialog(onClose);
   return (
     <div className="l5-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className="l5-side u3" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={ref} className={`l5-side u3 ${className}`} role="dialog" aria-modal="true" aria-label={title}>
         <header>
           <h2>{title}</h2>
           <button type="button" className="l5-x" aria-label="Close" onClick={onClose}>

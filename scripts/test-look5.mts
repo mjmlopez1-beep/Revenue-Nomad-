@@ -68,6 +68,7 @@ try {
   const jobs = { kind: "sales-build", line: "Hiring 4 salespeople", say: { fn: "Sales", n: 4 }, at: ago(13) };
   const w = why([gone, jobs]);
   check("a leader off the team page is never said to have left", !!w && !/\bleft\b|\bquit\b|has no/i.test(JSON.stringify(w)) && w.facts[0].say === "Took their VP of Sales off the team page", w);
+  check("a short headline counts the places, and leaves one place alone", W.shortHead("Opening offices in Boise and Tucson") === "Opening 2 offices" && W.shortHead("Opening offices in Boise, Reno, and Tucson") === "Opening 3 offices" && W.shortHead("Opening an office in Boise") === "Opening an office in Boise" && W.shortHead("New CEO") === "New CEO");
   check("two dated facts, the oldest first", w?.facts.length === 2 && w.facts[0].on === ago(22) && w.facts[1].on === ago(13) && w.facts[1].say === "Posted 4 sales jobs", w);
   check("one dated fact is fine", why([gone])?.facts.length === 1);
   check("a state with no day has no dated fact", why([{ kind: "gap", line: "No Sales leader on their team page", say: { fn: "Sales", none: 1 }, ongoing: true, checked: today }])?.facts.length === 0);
@@ -98,7 +99,7 @@ try {
   await T.perform(TOK5.PRO, { type: "move", id: b2, op: "snooze" } as never);
   const after = (await crystalPage(TOK5.PRO, null, "30d")) as Any;
   check("Not now takes it out of Crystal Ball, and Later does too", !after.rows.some((r: Any) => r.id === a || r.id === b2));
-  check("Not now is listed under Not in your ball, to bring back", after.out.some((r: Any) => r.id === a), after.out);
+  check("Not now is listed under Hidden, to bring back", after.out.some((r: Any) => r.id === a), after.out);
   const later = (await crystalPage(TOK5.PRO, null, "30d", Date.now() + 9 * DAY)) as Any;
   check("days later: Not now stays gone, Later is back", !later.rows.some((r: Any) => r.id === a) && later.rows.some((r: Any) => r.id === b2));
   await T.perform(TOK5.PRO, { type: "move", id: a, op: "undo" } as never);
@@ -106,10 +107,10 @@ try {
 
   console.log("\n5. Every function there today is on the new page (docs of where each went: the names below)");
   const src = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
-  const page = src("app/post/ui3/look5/Crystal5.tsx") + src("app/post/ui3/look5/Filter5.tsx") + src("app/post/ui3/look5/step.tsx") + src("app/post/ui3/look5/Table5.tsx") + src("app/post/ui3/look5/Out5.tsx");
+  const page = src("app/post/ui3/look5/Crystal5.tsx") + src("app/post/ui3/look5/Filter5.tsx") + src("app/post/ui3/look5/step.tsx") + src("app/post/ui3/look5/Table5.tsx") + src("app/post/ui3/look5/Why5.tsx") + src("app/post/ui3/look5/Out5.tsx");
   for (const [what, has] of Object.entries({
-    "Edit ideal client": /openProfile/, "Today, 7 and 30 days": /setRadarRange/, "What matters to you": /radarTune/, "the table": /<Table5 /, "sort by any heading": /<SortHeader/, "tick rows": /unlockMany/, "Write notes": /setNotes/, "added columns": /companyCell/, "where I know someone": /setRadarKnow/, "a day's link": /c\.toBase/, "Not in your ball": /OutRow/, "Not for me, and why": /OUT_WORDS\[k\]/, "a full-time leader": /<LeaderReport/, "say what matters": /tuneFromWords/, Reset: /data-tune-reset/, "email and Slack": /openPage\("notifications"\)/, "every kind": /setKind\(y\.k\)/, "Act now": /<ActNowPanel/, "My signals": /<MySignalsSheet/, "open roles": /<HiringNow embedded/,
-    Open: /label: "Open the company"/, "Add to pipeline": /CO_ACT_WORDS\.pipeline/, Refer: /<PassButton/, Watch: /acts\.follow/, "Why it matters": /<WhyPanel/, "Not now": /label: "Not now"/, "who leads": /whoLeadsAsk/, "how strong": /STRENGTH_LEGEND/, "how the days count": /RANGE_RULE/,
+    "Edit ideal client": /openProfile/, "Today, 7 and 30 days": /setRadarRange/, "What matters to you": /radarTune/, "the table": /<Table5 /, "sort by any heading": /<SortHeader/, "tick rows": /unlockMany/, "Write notes": /setNotes/, "added columns": /companyCell/, "where I know someone": /setRadarKnow/, "a day's link": /c\.toBase/, Hidden: /OutRow/, "Not for me, and why": /OUT_WORDS\[k\]/, "a full-time leader": /<LeaderReport/, "say what matters": /tuneFromWords/, Reset: /data-tune-reset/, "email and Slack": /openPage\("notifications"\)/, "every kind": /setKind\(y\.k\)/, "Act now": /<ActNowPanel/, "My signals": /<MySignalsSheet/, "open roles": /<HiringNow embedded/,
+    Open: /label: "Open the company"/, "Add to pipeline": /CO_ACT_WORDS\.pipeline/, Refer: /<PassButton/, Watch: /acts\.follow/, "Why it matters": /<WhySide/, "Not now": /label: "Not now"/, "who leads": /whoLeadsAsk/, "how strong": /STRENGTH_LEGEND/, "how the days count": /RANGE_RULE/,
     "Show more": /onMore/, "Free's strip": /openPlans\("crystal"\)/, "the trial's day": /TRIAL_OPENS_DAILY/, "nothing today": /NO_SIGNALS_TODAY/, "companies outside": /outsideSay/, Lookalikes: /data-crystal-lookalikes/, Visitors: /data-crystal-looking/,
   })) check(what, has.test(page));
 
@@ -249,11 +250,19 @@ async function pages() {
       check("the days filter it", (await tb.locator("tbody tr").count()) === 3, await tb.locator("tbody tr").count());
       await p.locator("[data-t-range='30d']").click();
       await p.waitForFunction((n: number) => document.querySelectorAll("[data-row]").length === n, was.length, { timeout: 10_000 }).catch(() => {});
+      const cut = await tb.locator("[data-reason] > span").evaluateAll((xs: HTMLElement[]) => xs.filter((x) => x.scrollWidth > x.clientWidth + 1 || /…/.test(x.innerText)).map((x) => x.innerText));
+      check("no reason is cut, and two offices are counted", cut.length === 0 && (await tb.locator("[data-reason]", { hasText: "Opening 2 offices" }).count()) === 1, cut);
+      await tb.locator("[data-reason]", { hasText: "Opening 2 offices" }).click();
+      check("the window names the cities", /Boise and Tucson/.test(await p.locator(".l5-side").innerText()));
+      await p.locator(".l5-side .l5-x").click();
       await tb.locator("[data-reason]").first().click();
       await p.locator(".l5-side").waitFor();
       const off = await p.locator(".l5-side").evaluate((x: HTMLElement) => ((r) => [Math.abs(r.left + r.width / 2 - innerWidth / 2), Math.abs(r.top + r.height / 2 - innerHeight / 2)])(x.getBoundingClientRect()));
       check("a row's reason opens why it is here, in the middle of the screen", off.every((n: number) => n <= 1) && /What Merlin sees/i.test(await p.locator(".l5-side").innerText()), off);
       await p.locator(".l5-side [data-step]:not([data-step=wait])").waitFor();
+      const win = await p.locator(".l5-side").innerText();
+      check("the window says the match and the proof plainly", /Matches your ideal client/.test(win) && /You raised Dunmere Freight’s win rate from 18% to 31% in 6 months\./.test(win) && !/parts match|Your proof/.test(win), win);
+      check("the whole window fits 1440 by 900", await p.locator(".l5-side-b").evaluate((x: HTMLElement) => x.scrollHeight <= x.clientHeight + 1), await p.locator(".l5-side-b").evaluate((x: HTMLElement) => [x.scrollHeight, x.clientHeight, innerHeight]));
       await shot(p, "crystal-table-why-1440");
       await p.locator("[data-not-for-me]").click();
       check("Not for me asks why", (await p.locator("[data-out]").count()) === 4);
@@ -263,7 +272,7 @@ async function pages() {
       check("and it leaves the table", (await p.locator(`[data-row="${gone}"]`).count()) === 0 && (await p.locator(".l5-side").count()) === 0);
       await p.locator("[data-t-out]").click();
       await p.locator(`[data-out-row="${gone}"]`).waitFor();
-      check("Not in your ball lists it with the reason", /Too small or too big/.test(await p.locator(`[data-out-row="${gone}"]`).innerText()));
+      check("Hidden lists it with the reason", /Too small or too big/.test(await p.locator(`[data-out-row="${gone}"]`).innerText()));
       await shot(p, "crystal-table-out-1440");
       await p.locator(`[data-out-row="${gone}"] button`, { hasText: "Bring it back" }).click();
       await p.locator(`[data-out-row="${gone}"]`).waitFor({ state: "detached" });

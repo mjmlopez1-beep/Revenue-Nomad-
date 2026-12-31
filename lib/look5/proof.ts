@@ -42,6 +42,13 @@ export function proofSay(c: Pick<ProofCase, "client" | "outcome">): ProofSay {
   const whole = who ? `You ${verb} ${who}${who.endsWith("s") ? "’" : "’s"} ${metric}.` : `You ${verb} ${metric}.`;
   return { head: whole.length <= 80 || !who ? whole : `You did this work for ${who}.`, result: { k: k.charAt(0).toUpperCase() + k.slice(1), before, after } };
 }
+/** The same in one sentence, with its numbers: "You raised Dunmere Freight's win rate from 18% to 31% in 6 months." */
+export function proofLine(c: Pick<ProofCase, "client" | "outcome" | "took">): string {
+  const { head, result } = proofSay(c);
+  if (!result || !head.startsWith("You ") || /^You did this work/.test(head)) return head;
+  const took = flat(c.took).replace(/^in\s+/i, "").replace(/\.$/, "");
+  return `${head.replace(/\.$/, "")} from ${result.before} to ${result.after}${took ? ` in ${took}` : ""}.`;
+}
 /** What the client and the company share, in one line: "Same size as Harborline Data". */
 export function sameSay(same: readonly string[], name: string | null): string | null {
   const who = name ?? "this company";
