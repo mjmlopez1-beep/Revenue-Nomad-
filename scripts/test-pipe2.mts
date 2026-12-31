@@ -127,7 +127,7 @@ console.log("Today");
   // Forty deals, twenty of them late.
   const many = Array.from({ length: 40 }, (_, i) => rec(`Company ${String(i + 1).padStart(2, "0")}`, i % 2 ? "sent" : "proposal", { who: "Tom Ash", due: i < 20 ? P.addDays(MONDAY, -1 - i) : P.addDays(MONDAY, 1 + (i % 5)), value: 1000 * (i + 1) }));
   const late = TD.todayCards(many, ctx());
-  check("forty deals, twenty late: twenty cards, the longest late first", late.length === 20 && late.every((c, i) => c.rank === 3 && c.label === `${20 - i} day${20 - i === 1 ? "" : "s"} late`), late.map((c) => c.label));
+  check("forty deals, twenty late: twenty cards, the longest late first", late.length === 20 && late.every((c, i) => c.rank === 3 && c.label === `${20 - i} day${20 - i === 1 ? "" : "s"} overdue`), late.map((c) => c.label));
 
   // Five hundred, of every kind: quick, in one order, and the same order whichever way they come in.
   const KINDS: ((i: number) => PipelineRec)[] = [

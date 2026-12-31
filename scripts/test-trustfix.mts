@@ -113,7 +113,7 @@ const TZS = ["America/New_York", "America/Los_Angeles", "Europe/London", "Asia/T
       const cards = deals.map((r) => PM.nextOf(r, today).due);
       const c = PM.dueCounts(deals, today);
       const sayToday = cards.filter((d) => d === "Due today").length;
-      const sayLate = cards.filter((d) => / late$/.test(d)).length;
+      const sayLate = cards.filter((d) => / overdue$/.test(d)).length;
       check(`2. ${tz} at ${iso}: the summary counts what the cards say`, c.today === sayToday && c.late === sayLate, { today, cards, c });
     }
   const ny = PM.memberToday(at("2026-12-04T01:00:00Z"), "America/New_York");
@@ -330,7 +330,7 @@ async function browser() {
       await pg.waitForTimeout(1500);
       const sub = await pg.locator("main .lt-head .lt-line").first().innerText({ timeout: 10_000 }).catch(() => "");
       const cards: string[] = await pg.locator(".pl-next small").allInnerTexts().catch(() => []);
-      const late = cards.filter((x) => / late$/.test(x)).length;
+      const late = cards.filter((x) => / overdue$/.test(x)).length;
       const dueToday = cards.filter((x) => x === "Due today").length;
       const saysToday = Number(/(\d+) next moves? (?:is|are) due today/.exec(sub)?.[1] ?? 0);
       const saysLate = Number(/(\d+) (?:next moves? )?(?:is|are) late/.exec(sub)?.[1] ?? 0);
