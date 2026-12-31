@@ -522,10 +522,13 @@ export function Crumbs({ crumbs, title }: { crumbs: Crumb[]; title: string }) {
   );
 }
 
-export function Ui3Top({ crumbs, title, search, actions, hosts }: { crumbs: Crumb[]; title: string; search?: ReactNode; actions?: ReactNode; hosts?: ReactNode }) {
+export function Ui3Top({ crumbs, title, pipeline, search, actions, hosts }: { crumbs: Crumb[]; title: string; /** Pipeline itself, not a view inside it: the bar names the half that is open, Deals or Money, as the menu does. */ pipeline?: boolean; search?: ReactNode; actions?: ReactNode; hosts?: ReactNode }) {
+  const { view } = usePipeline(false);
+  const half = useHalf();
+  const named = pipeline && view?.bi && view.money ? (half === "money" ? "Money" : "Deals") : title;
   return (
     <header className="m-top u3">
-      <Crumbs crumbs={crumbs} title={title} />
+      <Crumbs crumbs={crumbs} title={named} />
       <div className="m-sp" />
       {search && <div className="m-search u3-search">{search}</div>}
       {actions && <div className="u3-acts">{actions}</div>}

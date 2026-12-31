@@ -154,7 +154,7 @@ export function BiHome({ at }: { at?: Side }) {
           {money && (
             <section className="bi-card bi-pd" aria-label="The next 12 months">
               <Legend page={page} />
-              <BiChart page={page} add={add} onAdd={addDeal} nameGo={(r) => co(r.face)} sel={side?.k === "month" ? side.month : null} onMonth={(month) => open(side?.k === "month" && side.month === month ? null : { k: "month", month })} />
+              <BiChart page={page} add={add} onAdd={addDeal} onGoal={() => go({ k: "aim" })} nameGo={(r) => co(r.face)} sel={side?.k === "month" ? side.month : null} onMonth={(month) => open(side?.k === "month" && side.month === month ? null : { k: "month", month })} />
             </section>
           )}
           {none ? !numbers && <Nobody told={begun} /> : <Clients sel={client?.id} open={(id) => open({ k: "client", id })} />}
@@ -249,12 +249,18 @@ const Bar = ({ n, of, c, plus = 0 }: { n: number; of: number; c: string; plus?: 
     </div>
   );
 };
+/** A number of the twelve months the chart shows, this one first (owner, Dec 31, 2026): Earned YTD says its time by itself. */
+export const Ahead = ({ t }: { t: string }) => (
+  <>
+    {t} <i>next 12 months</i>
+  </>
+);
 /** Committed, Best case, Gap to goal and Earned YTD (owner, Dec 29, 2026). */
 function Numbers({ page }: { page: MoneyPage }) {
   const { go } = useMo();
   const n = aimNumbers(page);
   const { earned: e, gap } = n;
-  const cell = (label: string, value: ReactNode, bar: ReactNode, notes: ReactNode, bad = false) => (
+  const cell = (label: ReactNode, value: ReactNode, bar: ReactNode, notes: ReactNode, bad = false) => (
     <div className={bad ? "bad" : undefined}>
       <small>{label}</small>
       <b>{value}</b>
@@ -273,11 +279,11 @@ function Numbers({ page }: { page: MoneyPage }) {
   const need = e.need.length;
   return (
     <section className="bi-card bi-k four" aria-label="Your numbers">
-      {cell("Committed", usd(n.committed), <Bar n={n.committed} of={n.most} c="#0e6b4f" />, "Signed")}
-      {cell("Best case", usd(n.best), <Bar n={n.best - n.sign} of={n.most} c="#4fa583" plus={n.sign} />, n.sign ? <span className="sign">{usd(n.sign)} from proposals</span> : n.best ? "If everyone renews" : "No price yet")}
+      {cell(<Ahead t="Committed" />, usd(n.committed), <Bar n={n.committed} of={n.most} c="#0e6b4f" />, "Signed")}
+      {cell(<Ahead t="Best case" />, usd(n.best), <Bar n={n.best - n.sign} of={n.most} c="#4fa583" plus={n.sign} />, n.sign ? <span className="sign">{usd(n.sign)} from proposals</span> : n.best ? "If everyone renews" : "No price yet")}
       {gap
         ? cell(
-            "Gap to goal",
+            <Ahead t="Gap to goal" />,
             usd(gap.cents),
             <Bar n={gap.cents} of={n.most} c="#b8432f" />,
             <>
@@ -286,7 +292,7 @@ function Numbers({ page }: { page: MoneyPage }) {
             </>,
             gap.cents > 0,
           )
-        : cell("Gap to goal", link("Set your goal", () => go({ k: "aim" })), <Bar n={0} of={1} c="#b8432f" />, null)}
+        : cell(<Ahead t="Gap to goal" />, link("Set your goal", () => go({ k: "aim" })), <Bar n={0} of={1} c="#b8432f" />, null)}
       {cell(
         "Earned YTD",
         need && !e.cents ? link("Add start dates", toEarned) : `${usd(e.cents)}${need ? " or more" : ""}`,

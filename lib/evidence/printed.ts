@@ -10,11 +10,12 @@
  */
 import { everyText } from "./scrub";
 import { namesOff, withoutNames } from "../personName";
-import { casesFor, nameOffAt, tableInternals as T, type Seed, type State } from "../table";
+import { nameOffAt, tableInternals as T, type Seed, type State } from "../table";
 import { clientLabelOf } from "./label";
 import { toStandard } from "../industryMap";
 import type { FrozenDoc } from "../proposals/types";
 import type { EvidenceCase } from "./types";
+import { casesOn } from "../cases/flag";
 import { proofHidden, wordsHidden } from "../cases/hide";
 import type { PaperBlockData } from "../cases/paper";
 import type { CaseStudy } from "../cases/types";
@@ -144,7 +145,8 @@ function clientsOff(s: State, memberId: string, doc: FrozenDoc, to: Client): Fro
  * for the company the proposal is to (its own people read their own words there). `to` is that company.
  */
 export function docAsPrinted(seed: Seed, s: State, memberId: string, sent: FrozenDoc, to: Client = {}): FrozenDoc {
-  const doc = casesFor(s, memberId) ? clientsOff(s, memberId, sent, to) : sent;
+  // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
+  const doc = casesOn() ? clientsOff(s, memberId, sent, to) : sent;
   const cases = s.evidence?.[memberId] ?? [];
   const same = (c: Client) => (!!to.companyId && c.companyId === to.companyId) || (!!to.name?.trim() && c.name?.trim().toLowerCase() === to.name.trim().toLowerCase());
   const at: Client[] = [...cases.map((c) => ({ companyId: c.companyId, name: c.clientName, site: c.clientSite })), ...named(doc)].filter((c) => c.companyId || c.name || c.site);
