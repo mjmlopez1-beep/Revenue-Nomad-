@@ -242,7 +242,7 @@ function seatOf(i: CoInfo, fn: string | null): { line: string | null; taken: boo
   if (full) return { line: `They have a full-time ${fn} leader.`, taken: true };
   if (i.fnState.hired.includes(fn)) return { line: `They've had a fractional ${fn} leader before.`, taken: false };
   if (i.leads.some((l) => l.fn === fn && isFractionalLead(l))) return { line: `They have a fractional ${fn} leader now.`, taken: false };
-  if (i.hiringFns.includes(fn)) return { line: `They're hiring for ${fn} now.`, taken: false };
+  if (i.hiringFns.includes(fn)) return { line: `Hiring for ${fn} now`, taken: false };
   return { line: null, taken: false };
 }
 

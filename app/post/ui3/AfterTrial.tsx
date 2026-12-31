@@ -117,7 +117,7 @@ export function AfterTrialCard({ after, step = null, onNotNow }: { /** The new H
           {step === "network" ? null : (
           <div className="at-step" data-at="network">
             <h2>Connect your network</h2>
-            <p className="at-lead">See who can introduce you at each target.</p>
+            <p className="at-lead">See who can introduce you to each target.</p>
             <div className="at-acts">
               <button type="button" className="m-btn m-btn-primary" onClick={() => c.start.runJourney("network")}>
                 Connect your network

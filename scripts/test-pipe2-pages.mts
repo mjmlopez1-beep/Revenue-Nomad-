@@ -1066,7 +1066,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await o.locator("[data-intros]").click();
       await h1(o, "2 intro requests have no answer yet.");
       const asks = (await cards(o)).filter((k) => k.key.startsWith("intro:"));
-      check(T("an ask: when, who, and three answers"), same(asks.map((k) => [k.lab, k.t, k.taps]), [["Asked 9 days ago", "Did Bea Lund introduce you to anyone?", ["Bea did", "Bea said no"]], ["Asked 8 days ago", "Did Sam Whitlow introduce you at Juniper Field?", ["Nudge Sam", "Sam did", "Sam said no"]]]), asks);
+      check(T("an ask: when, who, and three answers"), same(asks.map((k) => [k.lab, k.t, k.taps]), [["Asked 9 days ago", "Did Bea Lund introduce you to anyone?", ["Bea did", "Bea said no"]], ["Asked 8 days ago", "Did Sam Whitlow introduce you to Juniper Field?", ["Nudge Sam", "Sam did", "Sam said no"]]]), asks);
       await tidy(o, "Two asks");
       await shot(o, "p-intros");
       await o.context().close();

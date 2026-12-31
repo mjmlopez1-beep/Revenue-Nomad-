@@ -92,13 +92,15 @@ try {
 
   console.log("\n3. The words");
   check("how people say it", P.sayWay("Marcus Bell decides there.") === "Marcus is the decision maker." && P.sayWay("You know the CRO directly.") === "You know the CRO directly." && P.followWords({ kind: "late", act: "note", title: "Marcus Bell", why: "Late by 6 days", co: null } as Any).p === "6 days late.");
+  const back = (why: string) => P.followWords({ kind: "replied", act: "deal", title: "Marcus Bell replied", why, co: null } as Any).p;
+  check("someone wrote back: Replied, and when", back("Replied 3 days ago") === "Replied 3 days ago" && back("Replied today") === "Replied today", back("Replied today"));
   const row = (level: string, direct = true) => ({ level, direct, via: "x" }) as Any;
   const own = { google: true, linkedin: true, csv: false };
   const map = (rows: Any[], locked = 0, o = own) => P.mapWords({ rows, locked, total: rows.length + locked, own: o });
   check("everyone counted has been in touch", map([row("warm"), row("warm"), row("warm")]).h === "You know people at 3 companies." && map([row("warm")]).button === "See who you know");
   check("one connection never in touch: connections, and the button too", map([row("warm"), row("cold"), row("warm")]).h === "You have connections at 3 companies." && map([row("cold")]).button === "See your connections");
   check("a locked one can't be checked: connections", map([row("warm")], 2).h === "You have connections at 3 companies.", map([row("warm")], 2));
-  check("someone who works somewhere else is never at the company", !/ at /.test(map([row("cold", false)]).h) && /introduce you at/.test(map([row("warm", false)]).h));
+  check("someone who works somewhere else is never at the company", !/ at /.test(map([row("cold", false)]).h) && /introduce you to/.test(map([row("warm", false)]).h));
   check("nothing connected: an example, and Google", map([], 0, { google: false, linkedin: false, csv: false }).kind === "example" && map([], 0, { google: false, linkedin: false, csv: false }).button === "Connect Google");
   check("Google is in: LinkedIn is what is left", map([], 0, { google: true, linkedin: false, csv: false }).button === "Add LinkedIn");
   check("the steps left", P.stepsHead(8, 11) === "Only 3 steps left." && P.stepsHead(10, 11) === "Only 1 step left." && P.stepsHead(5, 11) === "You've done 5 of 11 steps.");
