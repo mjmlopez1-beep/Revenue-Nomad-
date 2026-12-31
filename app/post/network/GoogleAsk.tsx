@@ -6,7 +6,8 @@
  * without it, and nothing else is said here.
  *
  * What comes and goes: their pods see names from Google, only while names pass (lib/policy/agree.ts googleLine), with a
- * switch: off, nothing from it shows by name until they turn it on in What you share. Google's warning
+ * switch: off, nothing from it shows by name until they turn it on in What you share, and it stays off in this tab (googleStart.ts
+ * keepPodsNo). A member whose no is on the server already starts with it off (podNo). Google's warning
  * page, until Google has checked Merlin (RN_GOOGLE_VERIFIED). And the LinkedIn file first when Google has no place left, or when
  * they came back from Google with nothing.
  */
@@ -17,7 +18,7 @@ import { ServiceIcon } from "../../ui/ServiceIcon";
 import { useLayer } from "../../ui/layer";
 import { IconX } from "../../ui/shared";
 import onDemand from "../onDemand";
-import { cameBack, closeGoogle, googleUrl, onGoogleAsk, startGoogle, wentToGoogle, type GoogleStart } from "./googleStart";
+import { cameBack, closeGoogle, googleUrl, keepPodsNo, onGoogleAsk, saidPodsNo, startGoogle, wentToGoogle, type GoogleStart } from "./googleStart";
 import { useNetwork } from "./useNetwork";
 import "./googleAsk.css";
 
@@ -41,7 +42,13 @@ export const GOOGLE_ASK = {
 export function GoogleAsk({ from = "", labelId, back = false, onFile }: { from?: GoogleStart["from"]; labelId?: string; back?: boolean; onFile?: () => void }) {
   const { view } = useNetwork();
   const line = !!view?.podLine;
-  const [show, setShow] = useState(true);
+  // Null: they haven't tapped it in this tab, and the server's word on it can still be on its way.
+  const [tapped, setTapped] = useState<boolean | null>(() => (saidPodsNo() ? false : null));
+  const show = tapped ?? !view?.podNo;
+  const turn = () => {
+    keepPodsNo(show);
+    setTapped(!show);
+  };
   const said = line && show;
   const [going, setGoing] = useState(false);
   const [returned, setReturned] = useState(back);
@@ -63,7 +70,7 @@ export function GoogleAsk({ from = "", labelId, back = false, onFile }: { from?:
   const pods = line ? (
     <div className="ga-pods" data-google-pods>
       <p id="ga-pods">{GOOGLE_POD_LINE}</p>
-      <button type="button" role="switch" aria-checked={show} aria-labelledby="ga-pods" onClick={() => setShow(!show)}>
+      <button type="button" role="switch" aria-checked={show} aria-labelledby="ga-pods" onClick={turn}>
         <i aria-hidden />
       </button>
     </div>

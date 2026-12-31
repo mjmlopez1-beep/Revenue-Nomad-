@@ -111,32 +111,41 @@ const list = (xs: Part[]): string => {
   const names = [...new Set(xs.map((x) => x.what))];
   return names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
 };
-let clearing: Promise<{ ok: boolean; line: string }> | null = null;
+let clearing: Promise<string | null> | null = null;
 /**
  * Before this browser leaves the account: every tap in every tab is saved first. `ok`: go, nothing more is taken here.
  * Else `line` says what didn't save, and asking again goes without it. `again`: how to, in the button's words.
  * One that then doesn't leave after all calls `stayHere`.
  * `gone`: the page is shut or left while this still waits. The tap that asked must not be lost with it: what waits goes out first
  * (`flush`), then `gone` sends the sign-out or the close, with keepalive. Nothing is asked of it after that.
+ * Asked for again meanwhile (Close my account, then Sign out): they wait together, and each one's `gone` is called.
+ * `last`: nobody asked after this one, so it alone may call the leaving off (`stayHere`).
  */
-export function clearTheWay(o: { slow: () => void; again: string; gone: () => void }): Promise<{ ok: boolean; line: string }> {
-  return (clearing ??= clear(o).finally(() => (clearing = null)));
+type Leaving = { slow: () => void; again: string; gone: () => void };
+const askers: Leaving[] = [];
+export async function clearTheWay(o: Leaving): Promise<{ ok: boolean; line: string; last: boolean }> {
+  askers.push(o);
+  const line = await (clearing ??= clear().finally(() => (clearing = null)));
+  const last = askers.at(-1) === o;
+  if (last) askers.length = 0;
+  return { ok: !line, line: line ? `${line} ${o.again}` : "", last };
 }
 export const stayHere = (): void => void (shut = false);
-async function clear({ slow, again, gone }: { slow: () => void; again: string; gone: () => void }): Promise<{ ok: boolean; line: string }> {
+/** Null: every tap is saved. Else what may not be, in a line. */
+async function clear(): Promise<string | null> {
   open();
   // After open(): its own listener sends what waits before this one.
   let wentOff = false;
   const left = () => {
     shut = true;
     wentOff = true;
-    gone();
+    for (const a of askers) a.gone();
     // Brought back as it was by the browser: it is no longer signed in.
     page?.addEventListener("pageshow", () => window.location.reload(), { once: true });
   };
   const page = typeof window === "undefined" ? null : window;
   page?.addEventListener("pagehide", left, { once: true });
-  const say = setTimeout(slow, SAY_MS);
+  const say = setTimeout(() => askers.at(-1)?.slow(), SAY_MS);
   const lost: Part[] = [];
   /** Tabs that have something on its way, and what. */
   const away = new Map<string, Part[]>();
@@ -174,10 +183,10 @@ async function clear({ slow, again, gone }: { slow: () => void; again: string; g
   const late = inTime ? [] : [...parts(), ...[...away.values()].flat()].filter((x) => !told.has(x.id));
   if (!lost.length && !late.length) {
     shut = true;
-    return { ok: true, line: "" };
+    return null;
   }
   for (const x of [...lost, ...late]) told.add(x.id);
-  return { ok: false, line: `${lost.length ? `${list(lost)} ${lost.some((x) => x.unsure) ? "may not have saved" : "didn't save"}.` : `${list(late)} ${new Set(late.map((x) => x.what)).size > 1 ? "haven't" : "hasn't"} saved yet.`} ${again}` };
+  return `${lost.length ? `${list(lost)} ${lost.some((x) => x.unsure) ? "may not have saved" : "didn't save"}.` : `${list(late)} ${new Set(late.map((x) => x.what)).size > 1 ? "haven't" : "hasn't"} saved yet.`}`;
 }
 /** What this page may lose as it leaves now, in one line. Null: nothing, or the member was told. */
 export function mayLose(): string | null {

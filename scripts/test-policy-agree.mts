@@ -349,6 +349,7 @@ async function main() {
     return r.outcome;
   };
   const googleIn = async (id: string) => A.googleCovered((await S()) as never, id);
+  const podNo = async (tok: string) => ((await G.networkView(tok)) as Any)?.podNo === true;
   const podLine = async (tok: string) => ((await G.networkView(tok)) as Any)?.podLine === true;
   await mutate((s) => {
     for (const id of [ID.LONG, ID.NEW]) if (s.network) delete s.network[id];
@@ -367,7 +368,20 @@ async function main() {
   check("and a Google connected then is not covered, even from a link that says so", !(await googleIn(ID.NEW)));
   process.env.RN_POD_REACH = "1";
   check("joined with 1.8: Connect Google says the line", await podLine(TOK.NEW));
+  check("a Google connected without it: the switch starts off", await podNo(TOK.NEW));
   await connect(TOK.NEW, true);
+  check("connected with it: it starts on again", (await podLine(TOK.NEW)) && !(await podNo(TOK.NEW)));
+  {
+    const was = structuredClone((await S()).pods);
+    const inPod = (m: object) => mutate((s) => void (s.pods = { ...(s.pods ?? { share: {} }), list: [{ id: "pod_no", name: "Harbor Five", leader: ID.LONG, members: [{ id: ID.LONG, at: "", share: null }, { id: ID.NEW, at: "", ...m }], invites: [], events: [], board: [], version: 1 }] }));
+    const starts: boolean[] = [];
+    for (const m of [{ share: null }, { share: true, named: true }, { share: true }, { share: true, named: false }, { share: false }]) {
+      await inPod(m);
+      starts.push(await podNo(TOK.NEW));
+    }
+    check("a pod they never answered, or said yes to: on. Just show how many, or nothing at all: off", starts.join() === "false,false,false,true,true", starts);
+    await mutate((s) => void (s.pods = was));
+  }
   check("connected from that button: covered", await googleIn(ID.NEW));
   await connect(TOK.NEW, false);
   check("connected again without the line: not covered, What you share reads it off, names stay on", !(await googleIn(ID.NEW)) && (await P.shareView(TOK.NEW)).google === false && (await me(TOK.NEW)).pods.names === true);

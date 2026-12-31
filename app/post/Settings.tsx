@@ -202,9 +202,9 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
   const close = async () => {
     kept.current = false;
     setBusy(true);
-    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Close your account again to go ahead without it.", gone: () => !kept.current && void send().catch(() => {}) });
+    const way = await clearTheWay({ slow: () => toast(SAVING, false, { ms: LEAVE_WAIT_MS, only: true }), again: "Close your account again to go ahead without it.", gone: () => !kept.current && !out.current && void send().catch(() => {}) });
     // Keep my account, tapped while it still waited: nothing was sent.
-    if (kept.current) return stayHere(), setBusy(false);
+    if (kept.current) return way.last && stayHere(), setBusy(false);
     if (!way.ok) return setBusy(false), toast(way.line, true, { ms: 12_000, only: true });
     try {
       const r = await send();
