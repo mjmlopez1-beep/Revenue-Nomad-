@@ -198,6 +198,8 @@ async function inProcess() {
     const at = st.evidence![VERA].find((c) => c.id === cid)!;
     check("  nor in a proposal, the connector or the outreach list", !/birchwel/i.test(text([E.proofItem(sd, st, at), E.safeText(at, told), S.blockFor(sd, st, VERA, cid)])), E.proofItem(sd, st, at));
     check("  what the member wrote is kept as it is", at.answers.problem === told);
+    await T.tableInternals.mutate((s) => void (s.evidence![VERA].find((c) => c.id === cid)!.clientWas = [{ name: "A client company" }]));
+    check("  an earlier name never stops a plain label from being saved", !(await refused(E.saveCase(V, { id: cid, clientLabel: "A client company" }, {}, NOW))));
     const { docAsPrinted } = await import("../lib/evidence/printed");
     const gone = docAsPrinted(sd, st, VERA, { blocks: [{ kind: "proof", title: "Proof", text: "Birchwel: win rate went from 18% to 31%.\nBirchwel had no forecast." }, { kind: "", title: "Why me", text: "I did this at Birchwel." }] } as never, { name: "Larkfield Energy" });
     check("  a proposal sent under the first spelling loses it too", !/birchwel/i.test(text(gone)), gone);

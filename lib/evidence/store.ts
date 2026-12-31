@@ -43,7 +43,7 @@ import { casesOn } from "../cases/flag";
 import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
-import { keepWas, spellingsOf } from "./scrub";
+import { clientSpellings, keepWas, spellingsOf } from "./scrub";
 import { clientChanged } from "../caseShare/store";
 import { dropPub, hidePub } from "../proof/core";
 import { rnLinkOn } from "../rnlink/client";
@@ -422,7 +422,8 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     const l = line(p.clientLabel, L.label);
     c.clientLabel = l || clientLabelOf(c);
   } else if (autoLabel) c.clientLabel = clientLabelOf(c);
-  if (scrubClient(c.clientLabel, spellingsOf(c), "the client", { near: false }) !== c.clientLabel) throw new EvidenceProblem(LABEL_NAMES);
+  // By the name it has now: an earlier client's ("Tools Company") must not keep a plain label from being saved.
+  if (scrubClient(c.clientLabel, clientSpellings(c.clientName, c.clientSite), "the client", { near: false }) !== c.clientLabel) throw new EvidenceProblem(LABEL_NAMES);
   // The text: the member's own words stay; otherwise it follows the answers.
   if (has("text")) {
     const t = cleanAnswer(p.text, L.text);

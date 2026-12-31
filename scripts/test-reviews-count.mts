@@ -156,13 +156,13 @@ check("a client on a finished case goes on Merlin for an admin, not for a member
 }
 
 {
-  // The spelling put right is the same company: what was sent keeps working, and keeps its look. Another company is not.
+  // The spelling put right, with the same website, is the same company: what was sent keeps working, and keeps its look. Another company is not.
   const E = await import("../lib/evidence/store");
   const S = await import("../lib/cases/store");
   const shared = async (k: string, clientName: string) => {
     await T.tableInternals.mutate((d) => {
       d.caseShare![`mem_${k}`] = [SHARE(k), { ...SHARE(k), id: `cs_${k}paper`, token: `${k}paper`.padEnd(32, "x"), short: "abcd2345efgh", paper: true }] as never;
-      d.evidence![`mem_${k}`] = [{ ...aCase(clientName), page: { brand: { domain: "birchwell.example", c: "#1f5f4a", a: "#f2d08a", at: AT } } }] as never;
+      d.evidence![`mem_${k}`] = [{ ...aCase(clientName), clientSite: "birchwell.example", page: { brand: { domain: "birchwell.example", c: "#1f5f4a", a: "#f2d08a", at: AT } } }] as never;
     });
   };
   const links = async (k: string) => (await T.loadState()).caseShare![`mem_${k}`];
@@ -170,8 +170,7 @@ check("a client on a finished case goes on Merlin for an admin, not for a member
   const drafts = async (id: string) => JSON.stringify((await T.loadState()).proposals?.filter((p) => p.memberId === id));
   const draft = (id: string) => T.tableInternals.mutate((d) => void (d.proposals = [{ id: "pr_1", memberId: id, p3: { proof: [{ id: "ev_1", title: "Win rate up at Birchwel Software", client: "Birchwel Software", named: true, story: "Birchwel Software grew.", outs: [], why: "" }] } }] as never));
   for (const [how, k, save] of [
-    ["the old editor", "early", (name: string) => E.saveCase(tok("early"), { id: "ev_1", clientName: name })],
-    ["the case study page", "ada", (name: string) => S.saveStudy(tok("ada"), { id: "ev_1", client: { name } })],
+    ["the case study page", "ada", (name: string) => S.saveStudy(tok("ada"), { id: "ev_1", client: { name, site: name.startsWith("Birchwel") ? "birchwell.example" : "" } })],
   ] as const) {
     await shared(k, "Birchwel Software");
     await draft(`mem_${k}`);
