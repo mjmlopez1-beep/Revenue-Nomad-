@@ -18,6 +18,7 @@ import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
 import { caseDates, winParts, type WinParts } from "../wins/caseOf";
 import { printer, whose, type Printer } from "../evidence/printed";
+import { labelOut } from "../evidence/label";
 import { bigOf, caseIn, quoteOut, reviewOf, safeText, staysSent, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
@@ -280,7 +281,7 @@ export async function removeLink(token: string | null, id: unknown): Promise<{ o
 }
 
 /** Home's Follow up now moves: links opened in the last MOVE_FRESH_MS and not dismissed since, newest first. */
-export function movesIn(s: State, memberId: string, nowMs = Date.now()): ShareMove[] {
+export function movesIn(s: State, memberId: string, nowMs = Date.now(), me = ""): ShareMove[] {
   if (!shareOpen(s, memberId, nowMs)) return [];
   const out: ShareMove[] = [];
   for (const l of mineIn(s, memberId)) {
@@ -294,14 +295,14 @@ export function movesIn(s: State, memberId: string, nowMs = Date.now()): ShareMo
     if (asked && s.proof?.by[memberId]?.leads?.some((x) => x.linkId === l.id && ((lookHomeOn() && !x.done) || replied(x.entry)))) continue;
     const c = caseIn(s, memberId, l.caseId);
     if (!c || !staysSent(c)) continue;
-    out.push({ linkId: l.id, caseId: l.caseId, name: l.to.name, company: l.to.company ?? null, email: l.to.email ?? null, opens: v.opens, secs: v.secs, lastAt: v.lastAt, newReaders: v.newReaders, caseTitle: titleOut(c, l.hideClient), ...(asked ? { asked: true as const } : {}) });
+    out.push({ linkId: l.id, caseId: l.caseId, name: l.to.name, company: l.to.company ?? null, email: l.to.email ?? null, opens: v.opens, secs: v.secs, lastAt: v.lastAt, newReaders: v.newReaders, caseTitle: titleOut(c, l.hideClient, me), ...(asked ? { asked: true as const } : {}) });
   }
   return out.sort((a, b) => b.lastAt.localeCompare(a.lastAt)).slice(0, MOVES_SHOWN);
 }
 export async function shareMoves(token: string | null, nowMs = Date.now()): Promise<{ moves: ShareMove[] }> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = meOf(seed, s, token);
-  return { moves: movesIn(s, me.id, nowMs) };
+  return { moves: movesIn(s, me.id, nowMs, me.name) };
 }
 
 /* ---------- the public page ---------- */
@@ -317,7 +318,7 @@ function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer, m
   const w = kit ? winParts(c) : null;
   return {
     title: t(c.title),
-    client: c.clientNamed ? c.clientName! : c.clientLabel,
+    client: c.clientNamed ? c.clientName! : labelOut(c),
     named: c.clientNamed,
     role: c.role,
     dates: caseDates(c),
@@ -332,7 +333,7 @@ function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer, m
   };
 }
 /** Its title as the page heads it, for the member's own lists and bell. */
-const titleOut = (c: EvidenceCase, hide: boolean) => safeText(c.page && !c.clientNamed ? c : { ...c, clientNamed: !hide && !!c.clientName }, c.title);
+const titleOut = (c: EvidenceCase, hide: boolean, me: string) => safeText(c.page && !c.clientNamed ? c : { ...c, clientNamed: !hide && !!c.clientName }, c.title, me);
 /** What the new page adds (RN_PULSE_CASE). `c` already names or hides the client as the link says; `said` is who the quote is from, as it may be printed. */
 function kitOf(c: EvidenceCase, t: (x: string) => string, w: WinParts | null, said: string): NonNullable<NonNullable<CasePage["case"]>["kit"]> {
   const big: { n: string; k: string; d?: string }[] = [
@@ -534,7 +535,7 @@ export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<Bea
     }
     r.last = now;
     if (alert) {
-      const title = titleOut(c, l.hideClient);
+      const title = titleOut(c, l.hideClient, whose(seed, s, c));
       const who = l.to.name;
       const head = alert.kind === "talk" ? `${who} wants to talk` : alert.kind === "first" ? `${who} opened your case study` : alert.kind === "reader" ? `Someone new opened ${who}'s link` : `${who} is back on your case study`;
       const sub = alert.kind === "reader" ? `Likely forwarded · ${title}` : alert.kind === "back" ? `Opened ${l.opens.length} times · ${title}` : title;

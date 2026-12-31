@@ -159,7 +159,7 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     picks: home4 ? openedBefore(seed, s, m, nowMs, full?.picks ?? news) : full?.picks ?? news,
     more: full?.more ?? mv.wire.more ?? 0,
     targets,
-    follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs), tz, answers }),
+    follow: followOf(pipe, raw, today, nowMs, { off: new Set(Object.keys(log?.off ?? {})), cases: soonFor("evidence", m.email) ? [] : caseReads(s, m.id, nowMs, m.name), tz, answers }),
     pipeline: stagesOf(pipe),
     market: { week: listed ? listed.total ?? listed.rows.length : 0, listed: listed ? listed.rows.length : 0 },
     network,

@@ -8,7 +8,7 @@
  *
  * Call these on the committed state (loadState()), not a draft inside mutate: they read the table's graph, built once for it.
  */
-import { everyText } from "./scrub";
+import { everyText, peopleOf } from "./scrub";
 import { namesOff, withoutNames } from "../personName";
 import { nameOffAt, tableInternals as T, type Seed, type State } from "../table";
 import { clientLabelOf } from "./label";
@@ -138,7 +138,7 @@ function clientsOff(seed: Seed, s: State, memberId: string, doc: FrozenDoc, to: 
   // By every name it had, so a proposal sent before the member put one right loses that one too.
   const off = hidden.flatMap((c) => [c.clientName!, ...(c.clientWas ?? []).map((x) => x.name ?? "")].filter((n, i, all) => n && !is(n, to.name) && all.indexOf(n) === i).map((clientName) => ({ ...c, clientName })));
   // Whoever the proposal is to and every client who shows keep their names, however near.
-  const near = { keep: [to.name ?? "", ...all.filter((c) => c.clientNamed).map((c) => c.clientName ?? "")], people: [nameIn(seed, s, memberId)] };
+  const near = { keep: [to.name ?? "", ...all.filter((c) => c.clientNamed).map((c) => c.clientName ?? "")], own: [nameIn(seed, s, memberId)], people: all.flatMap(peopleOf) };
   return off.reduce((d, c) => {
     const t = wordsHidden(c, near);
     return {

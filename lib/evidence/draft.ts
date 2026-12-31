@@ -22,6 +22,7 @@ import { twoEnds, wentWords } from "../cases/read";
 /* ---------- the client, hidden ---------- */
 
 // How a hidden client reads lives in ./label (pure, no outside package: lib/table.ts reads it through ./printed).
+import { labelOut } from "./label";
 export { clientLabelOf, industryWords, revenueWords, sizeWords } from "./label";
 
 // The client's spellings and the scrub live in ./scrub (pure, no outside package: lib/table.ts reads them too).
@@ -83,13 +84,14 @@ export function parseOutcomes(numbers: string): { outcomes: Outcome[]; unread: s
 export const outcomeSentence = (o: Outcome) => (twoEnds(o) ? `${o.k} went from ${o.before}${o.unit ? ` ${o.unit}` : ""} to ${o.after}${o.unit ? ` ${o.unit}` : ""}.` : `${wentWords(o)}.`);
 
 /** Who the case is about, as it reads: the name when named, else the label. */
-export const whoOf = (c: Pick<EvidenceCase, "clientNamed" | "clientName" | "clientLabel">) => (c.clientNamed && c.clientName ? c.clientName : c.clientLabel);
+type Read = Pick<EvidenceCase, "clientNamed" | "clientName" | "clientLabel"> & Partial<Pick<EvidenceCase, "clientSite" | "clientWas" | "industry" | "revenue" | "size">>;
+export const whoOf = (c: Read) => (c.clientNamed && c.clientName ? c.clientName : labelOut(c));
 
 /**
  * The case, joined from the answers by Merlin's template (no AI): who the client is, the problem,
  * what the member did, and the numbers as they typed them. Empty answers stay out.
  */
-export function caseText(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "clientLabel" | "answers" | "outcomes"> & { took?: string; wins?: readonly unknown[] }): string {
+export function caseText(c: Read & Pick<EvidenceCase, "answers" | "outcomes"> & { took?: string; wins?: readonly unknown[] }): string {
   const who = whoOf(c);
   // Built from wins: each is a line of its own, so each reads as a sentence of its own.
   const said = (t: string) => lowerFirst(c.wins?.length ? t.split("\n").map(sentence).filter(Boolean).join(" ") : sentence(t));

@@ -21,8 +21,9 @@ import { rnLinkOn } from "../rnlink/client";
 import { coFold } from "../rnlink/model";
 import { covered } from "../policy/agree";
 import { FUNCTIONS, currentValue } from "../tableFields";
-import { EvidenceProblem, asReviewed, caseParts, companyIdOf, evidenceOpen, forgetRead, reviewOf, usable } from "../evidence/store";
+import { EvidenceProblem, LABEL_NAMES, asReviewed, caseParts, companyIdOf, evidenceOpen, forgetRead, reviewOf, usable } from "../evidence/store";
 import { clientLabelOf } from "../evidence/draft";
+import { labelNames } from "../evidence/scrub";
 import { asPrinted, printer } from "../evidence/printed";
 import { EVIDENCE_LIMITS, FULL, NOT_YOURS, type EvidenceCase } from "../evidence/types";
 import { domainOf, readBrand } from "../proposals/p3/brand";
@@ -334,7 +335,8 @@ function put(seed: Seed, s: State, me: Member, c: EvidenceCase, p: Record<string
   if (has(p, "label")) {
     const l = words(p.label, EVIDENCE_LIMITS.label);
     c.clientLabel = l || clientLabelOf(c);
-  }
+    if (labelNames(c.clientLabel, c)) throw new EvidenceProblem(LABEL_NAMES);
+  } else if (labelNames(c.clientLabel, c)) c.clientLabel = clientLabelOf(c);
   compose(c);
   c.updatedAt = iso(nowMs);
 }
