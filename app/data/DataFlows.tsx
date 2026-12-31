@@ -31,7 +31,7 @@ const SERVICES: Service[] = [
   {
     who: "SEC EDGAR (sec.gov)",
     gets: "Requests for the day's Form D filings, with a User-Agent that names Merlin and a contact address. No member data.",
-    why: "Funding events for companies already on Merlin.",
+    why: "For funding events and to find new companies to add to Merlin.",
   },
   {
     who: "Google",

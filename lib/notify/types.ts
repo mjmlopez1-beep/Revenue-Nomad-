@@ -43,7 +43,7 @@ export interface StoredDest {
   channel?: string;
   team?: string;
   viaApp?: boolean;
-  /** Their own user id in that workspace, so a lead's post can say their name (RN_LOOK_HOME). */
+  /** Their own user id in that workspace, so a lead's post can say their name (RN_LOOK_HOME with RN_PROOF_LEADS). */
   user?: string;
 }
 
