@@ -11,10 +11,11 @@
  *   Close      just under half of it, or more;
  *   Different  less, or too little on file to compare.
  *
- * `strict` (RN_NEED, owner Dec 31, 2026): "Same" takes the work itself (the problem, founder-led work, or the function: an open seat in
- * it there, or one that ended) at the same kind of buyer (industry and size both on file, neither far off). Else Close at most.
- * "Close" takes a real reason too: the work and one more fact that is the same or similar, or three that are the same.
- * Similar is not the same, and founder-led sales said as how it sells and as the problem is one fact.
+ * `strict` (RN_NEED, owner Dec 31, 2026): "Same" takes the same problem (founder-led work is one) at the same kind of buyer (industry
+ * and size both on file, neither far off). A seat in the case's function, open or ended, is what the company needs and no problem they
+ * share, so it makes a case Close at most, and it isn't said as something that is the same. "Close" takes the work and the buyer (its
+ * industry or its size, the same or similar), or three facts that are the same. Similar is not the same, and founder-led sales said as
+ * how it sells and as the problem is one fact.
  */
 import { RN_EMPLOYEES, RN_REVENUE } from "../tableFields";
 import type { CaseMatch, EvidenceCase, MatchLabel, RankedCase } from "./types";
@@ -94,9 +95,9 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
   let max = 0;
   /** Facts that are the same, and of those the ones about the work. */
   let alike = 0;
-  /** Facts that are only similar. */
-  let near = 0;
   let work = 0;
+  /** The work is a problem both had. */
+  let problem = false;
   let farIndustry = false;
   let farSize = false;
 
@@ -109,7 +110,7 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
     else {
       const a = familyOf.get(ci.toLowerCase());
       const b = familyOf.get(ki.toLowerCase());
-      if (a !== undefined && a === b) (points += 1), near++, same.push("A related industry");
+      if (a !== undefined && a === b) (points += 1), same.push("A related industry");
       else (farIndustry = true), diff.push("A different industry");
     }
   }
@@ -120,7 +121,7 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
     max += 2;
     const d = cs - ks;
     if (d === 0) (points += 2), alike++, same.push("Same size");
-    else if (Math.abs(d) === 1) (points += 1), near++, same.push("Similar size");
+    else if (Math.abs(d) === 1) (points += 1), same.push("Similar size");
     else {
       farSize = true;
       diff.push(d > 0 ? (d >= 3 ? "A much larger client" : "A larger client") : d <= -3 ? "A much smaller client" : "A smaller client");
@@ -133,7 +134,7 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
     max += 2;
     const d = cr - kr;
     if (d === 0) (points += 2), alike++, same.push("Same revenue");
-    else if (Math.abs(d) === 1) (points += 1), near++, same.push("Similar revenue");
+    else if (Math.abs(d) === 1) (points += 1), same.push("Similar revenue");
     else diff.push(d > 0 ? "A client with more revenue" : "A client with less revenue");
   }
   // How it sells. A company that hired to move off founder-led sales reads as founder-led too.
@@ -141,8 +142,8 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
   const kms = new Set([caseMotionOf(co.motion), co.founderLed ? "Founder-led" : ""].filter(Boolean));
   if (cm && kms.size) {
     max += 2;
-    if (kms.has(cm)) (points += 2), alike++, (work += cm === "Founder-led" ? 1 : 0), same.push(cm);
-    else if (co.motion.trim().toLowerCase() === "plg to sales" && (cm === "Sales-led" || cm === "Product-led")) (points += 1), near++, same.push("Moving from product-led to sales");
+    if (kms.has(cm)) (points += 2), alike++, cm === "Founder-led" && (work++, (problem = true)), same.push(cm);
+    else if (co.motion.trim().toLowerCase() === "plg to sales" && (cm === "Sales-led" || cm === "Product-led")) (points += 1), strict || same.push("Moving from product-led to sales");
     else diff.push(`${cm}, not ${low([...kms][0])}`);
   }
   // Signals that fit the case: each adds 2.
@@ -152,14 +153,17 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
   const founders = same.includes("Founder-led");
   if (shared) (points += 2), (max += 2), same.push("Same problem");
   else if (founderCase && co.founderLed && !same.includes("Founder-led")) (points += 2), (max += 2), same.push("Same problem: founder-led sales");
-  if (shared ? !(founders && FOUNDER.test(shared)) : same.includes("Same problem: founder-led sales")) alike++, work++;
+  if (shared ? !(founders && FOUNDER.test(shared)) : same.includes("Same problem: founder-led sales")) alike++, work++, (problem = true);
   const fn = String(c.fn ?? "").trim();
-  if (fn && (co.openFns ?? []).includes(fn)) (points += 2), (max += 2), same.push(`Hiring ${fn} now`);
-  else if (fn && (co.endedFns ?? []).includes(fn)) (points += 2), (max += 2), same.push(`A ${fn} seat there ended`);
+  if (fn && (co.openFns ?? []).includes(fn)) (points += 2), (max += 2), strict || same.push(`Hiring ${fn} now`);
+  else if (fn && (co.endedFns ?? []).includes(fn)) (points += 2), (max += 2), strict || same.push(`A ${fn} seat there ended`);
   if (fn && ((co.openFns ?? []).includes(fn) || (co.endedFns ?? []).includes(fn))) alike++, work++;
 
   /** The same kind of buyer: its industry and its size are both on file on both sides, and neither is far off. */
   const buyer = !!ci && !!ki && !farIndustry && cs >= 0 && ks >= 0 && !farSize;
+
+  /** Something of the buyer is like it. */
+  const someBuyer = (!!ci && !!ki && !farIndustry) || (cs >= 0 && ks >= 0 && !farSize);
 
   let label: MatchLabel;
   if (max === 0) {
@@ -167,7 +171,7 @@ export function scoreCase(c: CaseFacts, co: CompanyFacts, strict = false): Score
     diff.push("Too little on file to compare");
   } else {
     const r = points / max;
-    label = r >= 0.8 && !(farIndustry && farSize) && (!strict || (work > 0 && buyer)) ? "Same" : r >= 0.45 && (!strict || (work > 0 && alike + near >= 2) || alike >= 3) ? "Close" : "Different";
+    label = r >= 0.8 && !(farIndustry && farSize) && (!strict || (problem && buyer)) ? "Same" : r >= 0.45 && (!strict || (work > 0 && someBuyer) || alike >= 3) ? "Close" : "Different";
     if (strict && label === "Different" && !diff.length) diff.push("Too little on file to compare");
   }
   return { match: { label, same, diff }, points, max };

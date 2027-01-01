@@ -111,6 +111,33 @@ async function main() {
   const kept = { kinds: ["sales-build"], lines: ["Posted its first full-time sales roles"], sigs: [{ kind: "sales-build", line: "Posted its first full-time sales roles", at: day(5) }] };
   check("  a line kept from before is said without it", !FIRST.test(told(read(null, { row: kept }))), told(read(null, { row: kept })));
 
+  console.log("\nLines delivered earlier, kept as text");
+  {
+    type Sent = Parameters<typeof PR.rowsOf>[0][number];
+    const kept: [string, string, string, string, string, Any?][] = [
+      // kind, the line, its reason, and both as they read now
+      ["first-seats", "Posted an Enterprise Account Executive role on Dec 16, its first Sales hire · On its careers page", "a first hire usually needs a fractional leader to set it up", "Posted an Enterprise Account Executive role on Dec 16 · On its careers page", "a team hiring often needs a fractional leader", { first: 1, fn: "Sales" }],
+      ["first-seats", "Posted a Marketing Manager role on Dec 3 for a new Marketing team · On its careers page", "RevOps usually follows the first sales hires", "Posted a Marketing Manager role on Dec 3 · On its careers page", "RevOps usually follows new sales hires"],
+      ["first-managers", "Posted 2 first manager roles since Dec 2 · On its careers page", "a first layer of managers usually needs people help", "Posted 2 manager roles since Dec 2 · On its careers page", "new managers usually need people help"],
+      ["first-managers", "Posted 3 first manager roles since Dec 2", "operations help usually follows a first management layer", "Posted 3 manager roles since Dec 2", "operations help usually follows new managers"],
+      ["gtm-ai", "First GTM engineer role posted Dec 4", "a first GTM engineer usually needs an AI GTM lead to shape the work", "GTM engineer role posted Dec 4", "a GTM engineer usually needs an AI GTM lead to shape the work"],
+      ["trust", "Posted a Compliance Manager role on Dec 5, its first security or compliance hire · On its careers page", "a first compliance program usually needs a security lead", "Posted a Compliance Manager role on Dec 5 · On its careers page", "compliance work usually needs a security lead"],
+      ["partner-program", "Posted a Partner Manager role on Dec 5, its first partnerships hire · On its careers page", "a first partner hire usually needs a partnerships lead", "Posted a Partner Manager role on Dec 5 · On its careers page", "partner work usually needs a partnerships lead"],
+      ["sales-build", "Posted its first full-time sales roles · A build like this needs a leader", "", "Posted full-time sales roles · A build like this needs a leader", ""],
+      ["seat-need", "Sells product-led and posted its first account executive roles (Dec 2)", "", "Sells product-led and posted account executive roles (Dec 2)", ""],
+    ];
+    const sent = kept.map(([kind, l, w, , , f], i): Sent => ({ c: `c_${i}`, kind: kind as Sent["kind"], l, ...(w ? { w, b: "High" as const } : {}), ...(f ? { f: f as Sent["f"] } : {}) }));
+    const now = PR.rowsOf(sent, (x) => x);
+    for (const [i, x] of kept.entries()) check(`${x[0]}: "${x[3]}"`, now[i]?.lines[0] === x[3] && now[i].sigs[0].line === x[3] && (now[i].sigs[0].whyNow ?? "") === x[4], now[i]);
+    check("nothing of them says first", !FIRST.test(JSON.stringify(now.map((r) => [r.lines, r.notes, r.sigs.map((g) => [g.line, g.whyNow, Object.keys(g.say ?? {})])]))), now);
+    const said = PR.rowsOf(sent.slice(0, 3), (x) => x, () => ["Sales"]);
+    check("where the post says it today, that line stands as it was", said[0].lines[0] === kept[0][1] && said[0].sigs[0].whyNow === kept[0][2] && !!said[0].sigs[0].say?.first, said[0]);
+    check("  a count of managers is not called first even there", !FIRST.test(said[2].lines[0]), said[2].lines);
+    check("  and a job in another function says nothing of it", !FIRST.test(PR.rowsOf(sent.slice(0, 1), (x) => x, () => ["Marketing"])[0].lines[0]));
+    const other = "Raised $4 million in its first round on Dec 3";
+    check("other words are left alone", PR.rowsOf([{ c: "c_r", kind: "funding", l: other } as Sent], (x) => x)[0].lines[0] === other);
+  }
+
   console.log("\nNames and advice");
   check("no name of a signal says first", ["first-seats", "first-managers", "gtm-ai", "trust", "partner-program", "sales-build"].every((k) => !FIRST.test(CM.kindLabel(k as never, "Sales")) && !FIRST.test(TY.SIGNAL_NAMES[k as "trust"].name)), TY.SIGNAL_NAMES);
   console.log(`\n${fail ? "FAILED" : "passed"}: ${pass} passed, ${fail} failed`);

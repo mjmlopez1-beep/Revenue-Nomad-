@@ -25,6 +25,8 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const shortDay = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}` : "");
 /** A departure's earlier sighting: " it listed Oct 3", so the line carries both reads (the signal's own day is the later one). */
 const listedOn = (sig: { gone?: { seenAt?: string } }) => (sig.gone?.seenAt ? ` it listed ${shortDay(sig.gone.seenAt)}` : "");
+/** The day a read of the page had them no longer, beside the last day it had them. */
+const goneBy = (sig: { happened?: string; gone?: { seenAt?: string } }) => (sig.gone?.seenAt && sig.happened ? `, gone by ${shortDay(sig.happened)}` : "");
 import { withCommas } from "../withCommas";
 import { dayWords } from "../investors/types";
 
@@ -267,7 +269,7 @@ export function signalWords(sig: MemberSignal, title: string): string {
     case "sales-build":
       return `Posted ${salesRoles(sig)}`;
     case "departure":
-      return sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`;
+      return sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}${goneBy(sig)}` : `No longer lists a ${gone}`;
     case "tenure":
       return `Its fractional ${fn} seat is ${sig.tenure?.months ?? 12} months in`;
     case "rehire":
@@ -324,7 +326,7 @@ export function viewLine(sig: MemberSignal): string {
     case "sales-build":
       return `Posted ${salesRoles(sig)} · ${sig.why}`;
     case "departure":
-      return `${sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`} on its website · A seat like yours may need cover`;
+      return `${sig.fn === "Executive" ? "No longer lists its CEO" : sig.gone?.seenAt ? `No longer lists the ${gone}${listedOn(sig)}` : `No longer lists a ${gone}`} on its website${goneBy(sig)} · A seat like yours may need cover`;
     case "tenure":
     case "rehire":
     case "arrival":
@@ -390,12 +392,60 @@ const BAND_RANK: Record<RadarBand, number> = { High: 0, Medium: 1, Low: 2 };
  * What a day's view lists, from the kept rows: one entry a company, in the order they came (most
  * likely first), its lines in order, each with its note (band and why-now), and the company's best band.
  */
+/**
+ * A line delivered earlier is kept as text, so what it says of a "first" is put right as it is read (scripts/test-first-claims.mts).
+ * A count of open jobs is never called first. One job is, only while its own post says so (`may`: the functions where one does today,
+ * lib/read/careers.ts saysFirst).
+ */
+const NEVER_FIRST: readonly [RegExp, string][] = [
+  [/\bposted (\d+|several) first (manager roles)/gi, "posted $1 $2"],
+  [/(\d+|several) first (manager roles posted)/gi, "$1 $2"],
+  [/\bposted its first ((?:full-time )?(?:sales|account executive|manager) roles)\b/gi, "posted $1"],
+  [/\bposted its first sales manager role\b/gi, "posted a sales manager role"],
+  [/\bfirst sales manager role posted\b/gi, "sales manager role posted"],
+  [/\bfirst (account executives posted|(?:full-time )?sales roles posted|managers posted)/gi, "$1"],
+  [/ for a new [^·,.]{2,40}? team(?= ·|[,.]|$)/gi, ""],
+  [/ for a new team posted\b/gi, " posted"],
+  [/\ba first layer of managers usually needs\b/gi, "new managers usually need"],
+  [/\ba first management layer\b/gi, "new managers"],
+  [/\bfollows the first (sales|marketing) hires\b/gi, "follows new $1 hires"],
+];
+const FIRST_IF_SAID: readonly [RegExp, string][] = [
+  [/, its first ([^·,.(]{2,60}?) hire\b/gi, ""],
+  [/\bfirst ([^·,.]{2,40}?) hire posted\b/gi, "$1 role posted"],
+  [/\bfirst ((?:GTM engineer|security or compliance|partnerships) role posted)\b/gi, "$1"],
+  [/\ba first hire usually needs a fractional leader to set it up\b/gi, "a team hiring often needs a fractional leader"],
+  [/\ba first GTM engineer usually\b/gi, "a GTM engineer usually"],
+  [/\ba first compliance program usually\b/gi, "compliance work usually"],
+  [/\ba first partner hire usually\b/gi, "partner work usually"],
+];
+/** The function a first job was said of, in the words a line has for it. */
+const FIRST_OF: readonly [RegExp, string][] = [[/^GTM engineer/i, "AI GTM"], [/^(?:security|compliance)/i, "Technology"], [/^partnerships/i, "Partnerships"]];
+export function firstPutRight(text: string, may: readonly string[] = []): string {
+  if (!/\bfirst\b|\bfor a new\b/i.test(text)) return text;
+  let out = text;
+  for (const [re, by] of NEVER_FIRST) out = out.replace(re, by);
+  for (const [re, by] of FIRST_IF_SAID)
+    out = out.replace(re, (all: string, of: string | number) => {
+      // A reason names no function: it stands where any job there says it is the first.
+      const fn = typeof of === "number" ? null : (FIRST_OF.find(([x]) => x.test(of))?.[1] ?? of);
+      return (fn === null ? may.length > 0 : may.some((x) => x.toLowerCase() === fn.toLowerCase())) ? all : by.replace("$1", String(of));
+    });
+  return out === text ? text : out[0].toUpperCase() === text[0] ? out[0].toUpperCase() + out.slice(1) : out;
+}
+
 export function rowsOf(
   sent: { c: string; kind: RadarKind; l: string; f?: SigFacts; b?: RadarBand; w?: string; a?: string; o?: 1; h?: [number, number]; seen?: string; chk?: string; i?: 1; q?: 1; sd?: 1; bs?: 1 }[],
   pub: (companyId: string) => string,
+  /** The functions where a job there says today that it is the first. Unknown reads as none. */
+  mayFirst: (companyId: string) => readonly string[] = () => [],
 ): { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number]; live?: true; whole?: true }[] {
   const by = new Map<string, { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number]; live?: true; whole?: true; morning?: true }>();
-  for (const x of sent) {
+  for (const x0 of sent) {
+    const may = mayFirst(x0.c);
+    const l = firstPutRight(x0.l, may);
+    const { first, ...said } = x0.f ?? {};
+    const x = { ...x0, l, ...(x0.w ? { w: firstPutRight(x0.w, may) } : {}), ...(first && (!may.length || l !== x0.l) ? { f: said as SigFacts } : {}) };
     let r = by.get(x.c);
     if (!r) by.set(x.c, (r = { id: pub(x.c), c: x.c, kinds: [], lines: [], notes: [], sigs: [] }));
     // Arrived during the day (radarInstant) and not in the morning's list too: a new move for Pro and the trial.

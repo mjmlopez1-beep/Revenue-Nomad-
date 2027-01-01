@@ -396,6 +396,7 @@ run radar-ranges npx tsx scripts/test-radar-ranges.mts
 run signal-coverage npx tsx scripts/test-signal-coverage.mts
 run signals-wave1 npx tsx scripts/test-signals-wave1.mts
 run first-claims npx tsx scripts/test-first-claims.mts
+run pick-order npx tsx scripts/test-pick-order.mts
 # What was written this hour shows this hour (lib/radar/signals.ts hourEnd): each kind written half past the hour is in the hour's pass, dated as at that moment; dated in the next hour, it waits for it.
 run signals-now npx tsx scripts/test-signals-now.mts
 # Today before the table (GET ?today=1, lib/today.ts): the view's own Me, Crystal Ball's top 4, today's moves with records exactly as the table builds them (its locks with them), under 20 KB, the "Since Tuesday" counts. In process.

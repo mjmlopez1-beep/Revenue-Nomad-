@@ -35,6 +35,8 @@ export interface Beside {
 export type Change = "leader" | "money" | "deal" | "owner" | "launch" | "cut" | "hiring";
 export type Help = "asked" | "hired" | "part-leader" | "small" | "long-open";
 
+// "owner" has little to fire on: a deal read on an investor's page is not in the history (lib/past/looks.ts), so only a company's own
+// news that it was bought counts.
 // RULE two-1 >>>
 export function twoFacts(xs: readonly PastLine[], b: Beside, nowMs: number): { changes: Change[]; help: Help[]; pick: boolean } {
   const within = (d: string | undefined, days: number) => !!d && nowMs - Date.parse(d) <= days * DAY && Date.parse(d) <= nowMs + DAY;

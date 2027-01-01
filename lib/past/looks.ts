@@ -5,7 +5,6 @@ import { stackOf } from "../about/stack";
 import type { State } from "../table";
 import { raiseDay } from "../funding/types";
 import { raisesInState } from "../funding/raises";
-import { companyOf } from "../investors/types";
 import type { LeaderFn, LeadersOutcome, LeadersRecord } from "../leaders/types";
 import { LEADERS_MORE_MAX } from "../leaders/types";
 import { sameName } from "../personName";
@@ -77,18 +76,17 @@ export function seatLook(day: string, o: Pick<LeadersOutcome, "companyId" | "sta
 }
 
 /** A release's address is its headline, so only its site is kept. */
-const siteOf = (u: string): string | undefined => {
-  try { return `${new URL(u).origin}/`; } catch { return undefined; }
-};
-/** The dated news, raises and deals already on file, a look for each company that has any. The other company of a deal is not named. */
-export function eventLooks(s: Pick<State, "news" | "funding" | "investors">, day: string): Look[] {
+/**
+ * A company's own dated news and the raises it filed, already on file, a look for each company that has any. The other company of a deal
+ * is not named. A deal read on an investor's own page stays out: the company did not publish it (Privacy 1.18). Opportunities reads those
+ * from the investors' records (lib/picks/facts.ts).
+ */
+export function eventLooks(s: Pick<State, "news" | "funding">, day: string): Look[] {
   const by = new Map<string, (Look & { k: "event" })["events"]>();
   const add = (id: string | null | undefined, e: (Look & { k: "event" })["events"][number]) => {
     if (id && /^\d{4}-\d{2}-\d{2}$/.test(e.p) && e.p <= day.slice(0, 10)) by.set(id, [...(by.get(id) ?? []), e]);
   };
   for (const [id, r] of Object.entries(s.news ?? {})) for (const e of r.ev ?? []) add(id, { t: [e.k, e.side, e.place].filter(Boolean).join(" "), p: e.on, about: `${e.k}|${e.about}`, ...(r.page ? { u: r.page } : {}) });
   for (const r of raisesInState(s.funding)) add(r.companyId, { t: `raise ${r.band}`.trim(), p: raiseDay(r), about: `raise|${r.fileNum || r.accessions[0]}` });
-  for (const f of Object.values(s.investors?.firms ?? {}))
-    for (const c of f.companies) if (c.acquired && !c.scrap) add(companyOf(s.investors!, c.companyId), { t: c.stake === "minority" ? "stake" : ["owner", c.deal].filter(Boolean).join(" "), p: c.acquired, about: `owner|${f.id}`, u: c.source.kind === "press" ? siteOf(c.source.url) : c.source.url });
   return [...by].map(([id, events]) => ({ id, day, k: "event", events }));
 }

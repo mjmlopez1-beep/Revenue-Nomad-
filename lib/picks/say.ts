@@ -125,10 +125,12 @@ function viewOf(c: FactsCtx, id: string, f: PickFact, may: MayName): Sign | null
     default: return null;
   }
 }
-export function pickSign(c: FactsCtx, id: string, m: Moment, may: MayName, nowMs: number): RadarSigView | null {
+export const pickSign = (c: FactsCtx, id: string, m: Moment, may: MayName, nowMs: number): RadarSigView | null => factSign(c, id, m.a.on >= m.b.on ? [m.a, m.b] : [m.b, m.a], may, nowMs);
+/** The line for the first of these changes that has one. They come newest first. */
+export function factSign(c: FactsCtx, id: string, facts: readonly PickFact[], may: MayName, nowMs: number): RadarSigView | null {
   // One job says the least of all: only where the other change has no line.
   const least = (x: { f: PickFact; v: Sign }) => +(/^(?:job|sec-job|words)\b/.test(x.f.k) || !!x.v.say?.title);
-  const both = (m.a.on >= m.b.on ? [m.a, m.b] : [m.b, m.a]).flatMap((f) => ((v) => (v ? [{ f, v }] : []))(viewOf(c, id, f, may)));
+  const both = facts.flatMap((f) => ((v) => (v ? [{ f, v }] : []))(viewOf(c, id, f, may)));
   for (const { f, v } of both.sort((x, y) => least(x) - least(y))) {
     const g: RadarSigView = { at: f.on, ...v, line: "" };
     const said = may.locked ? bare(g) : g;

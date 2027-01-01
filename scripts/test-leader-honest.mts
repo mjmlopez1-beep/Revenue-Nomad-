@@ -227,7 +227,8 @@ check("Crystal Ball's departure carries the earlier sighting's day", sigs.length
 const words = P.signalWords({ ...sigs[0], co: { name: "Brindlecove" } } as never, "");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const d40 = new Date(t0 - 40 * DAY);
-check("its line says when the leader was listed", words === `No longer lists the Operations leader it listed ${MON[d40.getUTCMonth()]} ${d40.getUTCDate()}`, words);
+const d3 = new Date(t0 - 3 * DAY);
+check("its line says the last day the leader was listed, and the day it was gone", words === `No longer lists the Operations leader it listed ${MON[d40.getUTCMonth()]} ${d40.getUTCDate()}, gone by ${MON[d3.getUTCMonth()]} ${d3.getUTCDate()}`, words);
 await t.saveLeaders([{ ...read3 }], null, day(2));
 check("read again the same way: no second departure", ((await t.loadState()).leaderDepartures ?? []).length === 1);
 

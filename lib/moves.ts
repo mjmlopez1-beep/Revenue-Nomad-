@@ -945,6 +945,8 @@ export interface MoveCandidate {
   warm?: boolean;
   /** One of Merlin's whole picks (lib/firstThree.ts F3In.pick). */
   pick?: number;
+  /** Where it stands in every list (F3In.place). */
+  place?: number;
 }
 
 /**
