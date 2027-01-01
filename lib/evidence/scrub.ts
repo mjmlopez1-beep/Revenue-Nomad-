@@ -12,8 +12,14 @@ const LEGAL = /\s*,?\s+(inc|inc\.|llc|l\.l\.c\.|ltd|ltd\.|limited|co|co\.|corp|c
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A name of two letters ("GE") counts only written as it is, so "ge" in small letters is none. */
 const asIs = (x: string) => x.length < 3;
-/** A result's typed words, all of them: what it is, before, after and when. */
-export const outcomeAs = <O extends { k: string; before: string; after: string; unit?: string }>(o: O, t: (x: string) => string): O => ({ ...o, k: t(o.k), before: t(o.before), after: t(o.after), ...(o.unit ? { unit: t(o.unit) } : {}) });
+/** Two capitals everybody writes: "AI" alone is not AI Inc. */
+const EVERYDAY = new Set("AI IT HR PR TV US UK EU UI UX QA PM VP ID OK".split(" "));
+/** "$3M", "$1.3M" and "$2-3M" are amounts, and "31% in Q2" is when: no client called 3M or Q2. */
+const AMOUNT = /(?:[$€£¥]\s?|\d[.,]|[$€£¥][\d.,]+[kmb]?\s*(?:-|–|to)\s*)$/i;
+const QUARTER = /^Q[1-4]$/;
+const AT = /(?:^|[^\p{L}])(?:at|with|joined|left|helped)\s+$/iu;
+/** A result's typed words, all of them: what it is, before, after and when. A unit of ordinary words ("hours") is only that. */
+export const outcomeAs = <O extends { k: string; before: string; after: string; unit?: string }>(o: O, t: (x: string) => string): O => ({ ...o, k: t(o.k), before: t(o.before), after: t(o.after), ...(o.unit ? { unit: o.unit === o.unit.toLowerCase() && allPlain(o.unit) ? o.unit : t(o.unit) } : {}) });
 /** The spellings of a client that must not show while it is hidden: its name, without "The" or "Inc.", and its website. */
 export function clientSpellings(name?: string, site?: string): string[] {
   const out = new Set<string>();
@@ -37,7 +43,7 @@ export function clientSpellings(name?: string, site?: string): string[] {
   }
   // Each distinctive word of the name on its own ("Northwind" in Northwind Clinics), but not a word any company might use.
   for (const w of n.replace(/^the\s+/i, "").replace(LEGAL, "").split(/[\s,&/+-]+/)) if (w.length >= 4 && /^[A-Z0-9]/.test(w) && !GENERIC.has(w.toLowerCase())) out.add(w);
-  return [...out].filter((x) => x.length >= 2).sort((a, b) => b.length - a.length);
+  return [...out].filter((x) => x.length >= 2 && !EVERYDAY.has(x)).sort((a, b) => b.length - a.length);
 }
 /**
  * What shows beside a hidden client. `keep`: companies. `own`: the member's name and firm. `people`: whoever the case quotes; one who has the client's name
@@ -71,7 +77,7 @@ export function labelNames(label: string, c: Client & Said): boolean {
     const n = String(was.name ?? "").replace(/\s+/g, " ").trim();
     const host = clientSpellings("", was.site)[0];
     return [n, n.replace(/^the\s+/i, "").replace(LEGAL, "").trim(), host ?? ""].some((x) => {
-      if (x.length < 2) return false;
+      if (x.length < 2 || EVERYDAY.has(x)) return false;
       const plain = allPlain(x);
       if (!plain && names([x], true)) return true;
       // The first word of a sentence has a capital anyway: of two words or more, the rest says whether it is a name.
@@ -186,7 +192,8 @@ export function scrubClient(text: string, spellings: string[], as: "the client" 
       const word = said === said.toLowerCase() && ((ORDINARY.has(said) && !THERE.test(before)) || (A_WORD.test(before) && allPlain(said)));
       // "Go live took a week", with a client called Go.
       const opens = asIs(s) && said !== said.toUpperCase() && (said === "Go" || isWord(said)) && /(?:^|[.!?:]\s+)$/.test(before);
-      return word || opens || shown(from, from + said.length, t) ? m : `${pre}${as}`;
+      const figure = (/^\d/.test(said) && AMOUNT.test(before)) || (QUARTER.test(said) && !AT.test(before) && !/^['’]s(?![\p{L}\p{N}])/u.test(t.slice(from + said.length)));
+      return word || opens || figure || shown(from, from + said.length, t) ? m : `${pre}${as}`;
     });
   if (o.near !== false && spellings.length) t = scrubNear(t, spellings, as, shown, [...own, ...people]);
   // "the client's" stays; a sentence that now starts with "the client" starts with a capital.

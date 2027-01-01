@@ -390,7 +390,7 @@ function Home({ files, v, top, full, sure, setSure, ask, go, onRow, openRow, fin
     </section>
   ) : null;
   const ways = (
-    <div className={`cst-ways${files || rn ? "" : free ? " two plan" : " two"}`}>
+    <div className={`cst-ways${files || rn ? "" : " two"}`}>
       {files}
       {free ? null : (
         <section className="cst-card" data-way="app">
@@ -417,7 +417,7 @@ function Home({ files, v, top, full, sure, setSure, ask, go, onRow, openRow, fin
         </div>
       </section>
       {rn}
-      {free ? <PlanCard line="Claude or ChatGPT can build your case studies on Pro" /> : null}
+      {free ? <PlanCard line="Claude or ChatGPT can build your case studies on Pro" pic /> : null}
     </div>
   );
   if (!v.cases.length || adding)

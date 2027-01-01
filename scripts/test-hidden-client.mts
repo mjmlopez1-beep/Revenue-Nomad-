@@ -31,6 +31,8 @@ interface Row {
   yes?: string;
   /** Beside a client who shows, what differs where that client is named (a proposal to them, a public page about them). */
   beside?: { no?: RegExp; yes?: string };
+  /** The unit of a result: an ordinary word, kept wherever the result is. */
+  unit?: string;
   /** The same, as how the client reads: refused, or saved. */
   reads: Cell;
 }
@@ -48,6 +50,13 @@ const ROWS: Row[] = [
   { what: "a name of two letters", is: "GE", typed: "At GE we doubled sales in a year.", no: /\bGE\b/, reads: "hidden" },
   { what: "  and Inc. after it", is: "GE, Inc.", typed: "At GE we doubled sales in a year.", no: /\bGE\b/, reads: "hidden" },
   { what: "  and a word that is it", is: "Go", typed: "Go live took a week, then we go on.", yes: "Go live took a week, then we go on", reads: "kept" },
+  { what: "a name like an amount", is: "3M", typed: "At 3M we doubled sales in a year.", no: /\b3M\b/, reads: "hidden" },
+  { what: "  and the amount", is: "3M", typed: "Revenue went from $1.3M to $3M.", yes: "Revenue went from $1.3M to $3M", reads: "kept" },
+  { what: "a name like a quarter", is: "Q2", typed: "At Q2 we doubled sales in a year.", no: /\bQ2\b/, reads: "hidden" },
+  { what: "  and the quarter", is: "Q2", typed: "The win rate came to 31% in Q2.", yes: "came to 31% in Q2", reads: "kept" },
+  { what: "an everyday word and Inc.", is: "AI Inc", typed: "At AI Inc we doubled sales in a year.", no: /\bAI Inc/i, reads: "hidden" },
+  { what: "  and the word", is: "AI Inc", typed: "We used AI to write every quote.", yes: "used AI to write every quote", reads: "kept" },
+  { what: "a result's unit that is it", is: "Points", unit: "points", typed: "The founder stopped closing deals.", yes: "The founder stopped closing deals", reads: "kept" },
   { what: "in another company's name, alone", is: "Alderbrook", other: "Alderbrook West", typed: "At Alderbrook we doubled sales in a year.", no: /alderbrook we doubled sales/i, reads: "hidden" },
   { what: "one word shared with another company", is: "Acme Health", other: "Acme Wealth", typed: "At Acme we doubled sales in a year.", no: /acme we doubled sales/i, reads: "hidden" },
   { what: "in another company's name, whole", is: "Alderbrook", other: "Alderbrook West", typed: "Alderbrook West grew too.", no: /alderbrook(?! west)/i, beside: { yes: "Alderbrook West grew too" }, reads: "hidden" },
@@ -124,7 +133,7 @@ async function read(r: Row): Promise<Record<string, unknown>> {
   await S.nameClient(V, cid, false, {}, NOW);
   // A result's before, after and when are typed too: "31% since Birchwell signed".
   // What the member wrote once it was hidden stays theirs: the words above are put back, as an older case holds them.
-  await on(cid, (c) => void Object.assign(c, { title: r.typed, outcomes: [{ k: "Win rate", before: `18%. ${r.typed}`, after: `31%. ${r.typed}` }] }));
+  await on(cid, (c) => void Object.assign(c, { title: r.typed, outcomes: [{ k: "Win rate", before: `18%. ${r.typed}`, after: `31%. ${r.typed}`, ...(r.unit ? { unit: r.unit } : {}) }] }));
   const out: Record<string, unknown> = {};
   const url = same((await CS.listLinks(V, cid, { origin: O }, NOW)).links.find((x) => x.id === link.id)!);
   const two = await CS.casePage(url, NOW);
@@ -172,6 +181,7 @@ try {
   for (const r of ROWS) {
     say(`\n${r.what}: ${r.is}${r.was ? `, once ${r.was}` : ""}${r.other ? `, beside ${r.other}` : ""}: "${r.typed}"`);
     const got = await read(r);
+    if (r.unit) for (const col of ["proposal, new", "the connector", "proof for a note"]) check(`${col}: its unit kept`, plain(got[col]).includes(`"unit":"${r.unit}"`), plain(got[col]).slice(0, 500));
     for (const [col, x] of Object.entries(got)) {
       if (col.startsWith("how it reads") && col !== "how it reads, saved before") {
         check(`${col}: ${r.reads === "hidden" ? "refused, with why" : "saved"}`, x === r.reads, x);

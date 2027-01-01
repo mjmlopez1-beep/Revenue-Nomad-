@@ -27,7 +27,7 @@
 
 .ui3 .cst-card { position: relative; margin-top: 40px; border: 1px solid var(--m-line); border-radius: 0 16px 16px 16px; background: var(--m-panel); }
 .ui3 .cst-card > div { padding: 20px; }
-.ui3 .cst-card > div > .m-btn { margin-top: 14px; }
+.ui3 .cst-card > div > .m-btn, .ui3 [data-plan] > div:not(.cst-wy) .m-btn { margin-top: 14px; }
 .ui3 .cst-card > div > .m-btn + .m-btn { margin-top: 10px; }
 .ui3 .cst-card > div > p { margin-top: 6px; }
 .ui3 .cst-card .cst-f { margin-top: 12px; }
@@ -80,7 +80,6 @@
   .ui3 .cst-ways.two .cst-wp > div { --w: min(47cqw, 60cqh); }
   .ui3 .cst-ways.two .cst-wp.questions > div { --w: min(62cqw, 62cqh); }
   .ui3 .cst-wq { left: 18px; bottom: 22px; }
-  .ui3 .plan .cst-wp.questions .cst-shot { top: calc(50% - var(--w) * 0.68); }
 }
 @container way (min-width: 700px) {
   .ui3 .cst .cst-ways .cst-card > .cst-wy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); padding: 28px 28px 28px 40px; }
@@ -269,7 +268,6 @@
   .ui3 .cst-st { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 48px; align-items: start; }
   .ui3 .cst-st:has(> .cst-ways.two) { align-items: stretch; }
   .ui3 .cst-ways.two { grid-template-rows: 1fr 1fr; align-content: stretch; }
-  .ui3 .cst-ways.two.plan { grid-template-rows: 1fr auto; }
   .ui3 .cst-ex { align-self: start; }
   .ui3 .cst-big { font-size: var(--m-fs-28) !important; letter-spacing: -0.7px !important; line-height: 1.18 !important; }
   .ui3 .cst-card > div { padding: 24px; }

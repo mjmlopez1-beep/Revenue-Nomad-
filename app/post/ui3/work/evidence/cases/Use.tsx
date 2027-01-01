@@ -3,6 +3,7 @@
  * Share a case study: a tracked link for one buyer, a PDF, a proposal, and the notes Merlin drafts. Merlin sends none of it: the
  * member copies a link, downloads a file, or presses Send in their own email.
  */
+import { WayPic } from "./WayPic";
 import { useCallback, useEffect, useState } from "react";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
 import { hasResult } from "@/lib/evidence/closest";
@@ -133,15 +134,19 @@ export function UseIt({ row: held, view, web, onRow, onLink }: { row: api.CaseRo
   );
 }
 
-export function PlanCard({ line }: { line: string }) {
+/** `pic`: on the start screen, beside the other ways in. */
+export function PlanCard({ line, pic }: { line: string; pic?: boolean }) {
   return (
     <section className="cst-card" data-plan>
       <span className="cst-tab">Pro</span>
-      <div>
-        <h2>{line}</h2>
-        <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("billing")}>
-          See the plans
-        </button>
+      <div className={pic ? "cst-wy" : undefined}>
+        <div>
+          <h2 className={pic ? "cst-big" : undefined}>{line}</h2>
+          <button type="button" className={`m-btn m-btn-primary${pic ? " cst-b1 full" : ""}`} onClick={() => openPlans("billing")}>
+            See the plans
+          </button>
+        </div>
+        {pic ? <WayPic of="pages" /> : null}
       </div>
     </section>
   );
