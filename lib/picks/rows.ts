@@ -74,8 +74,7 @@ const TABLE: readonly string[] = [
   // Sales
   "SA01|Sales|GONE|gone|job|-||IF",
   "SA02|Sales|SEARCH|search|job|-||IF",
-  // A deal, a launch, a new market or a raise as the second sign was counted on past asks (January 1, 2027): at 70 companies that asked and
-  // 70 like them that didn't, a new leader with one of those found 4 and 7. With an open job or new software it found 9 and 1. So they stay out.
+  // A deal, a launch, a new market or a raise as the second sign was tried (January 1, 2027) and told companies that ask from ones that don't worse. They stay out.
   "SA03|Sales|BOSS|boss,boss:Executive|job,sys:crm|-|PA|F",
   "SA04|Sales|FOUND|first|job:Marketing,raise,hiring,sys:crm|founder||FC",
   "SA05|Sales|FIRST|first|raise,hiring,job:Marketing,sys:crm|open|C|F",
