@@ -525,7 +525,11 @@ async function served() {
       /** Every paper on the page that does not fill the box it is in, with its look. */
       const narrow = (page: typeof g) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".pp-doc")].flatMap((x) => {
         const box = x.closest<HTMLElement>(".cst-shot, .cst-page");
+        // The start page's small pages are turned a few degrees, as the owner approved: measured straight, since a turned rectangle reads wider than it is.
+        const was = box?.style.transform ?? "";
+        if (box) box.style.transform = "none";
         const [a, b] = [x.getBoundingClientRect().width, box?.clientWidth ?? 0];
+        if (box) box.style.transform = was;
         return box && Math.abs(a - b) <= 2 ? [] : [`${x.className}: ${Math.round(a)} of ${b}`];
       }));
       /** The app's own rules that reach into a paper by a class it carries: none may. */

@@ -66,8 +66,8 @@
 .ui3 .cst-wp.pages .light { transform: translateX(calc(var(--fan, 0.6) * -1 * var(--w))) translateY(14px) rotate(-7deg); }
 .ui3 .cst-wp.pages .classic { transform: translateX(calc(var(--fan, 0.6) * var(--w))) translateY(14px) rotate(7deg); }
 .ui3 .cst-wp.questions .cst-shot { right: 28px; top: 14px; transform: rotate(3deg); }
-.ui3 .cst-wq { position: absolute; z-index: 1; left: 20px; bottom: 20px; display: grid; gap: 8px; width: max-content; padding: 16px; border-radius: 14px; background: #fff; box-shadow: 0 10px 26px #0b1d1833; color: #10261f; font: 600 13.5px/18px var(--m-f-text); white-space: nowrap; }
-.ui3 .cst-wq b { font: 700 17px/22px var(--m-f-text); }
+.ui3 .cst-wq { position: absolute; z-index: 1; left: 20px; bottom: 20px; display: grid; gap: 8px; width: max-content; padding: 16px; border-radius: 14px; background: #fff; box-shadow: 0 10px 26px #0b1d1833; color: #10261f; font: 600 var(--m-fs-14)/18px var(--m-f-text); white-space: nowrap; }
+.ui3 .cst-wq b { font: 700 var(--m-fs-16)/22px var(--m-f-text); }
 .ui3 .cst-wq span { padding: 8px 11px; border: 1.5px solid #cbd5d0; border-radius: 9px; background: #fff; }
 .ui3 .cst-wq span.on { border-color: #2f6b52; background: #e3efe9; }
 .ui3 .cst-wq span:last-child { display: none; }
@@ -83,15 +83,15 @@
 }
 @container way (min-width: 700px) {
   .ui3 .cst .cst-ways .cst-card > .cst-wy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); padding: 28px 28px 28px 40px; }
-  .ui3 .cst .cst-wy .cst-big { font-size: 44px !important; line-height: 50px !important; margin-bottom: 14px !important; }
-  .ui3 .cst .cst-wy .m-btn { min-height: 64px; font-size: 19px; }
+  .ui3 .cst .cst-wy .cst-big { font-size: var(--m-fs-40) !important; line-height: 46px !important; margin-bottom: 14px !important; }
+  .ui3 .cst .cst-wy .m-btn { min-height: 64px; font-size: var(--m-fs-20); }
   .ui3 .cst-wp > div { --w: min(52cqw, 184px); --fan: 0.33; }
   .ui3 .cst-ways.two .cst-wp > div { --w: min(52cqw, 62cqh); }
   .ui3 .cst-wp { min-height: 340px; }
   .ui3 .cst-ways:not(.two) .cst-wp > div { --w: min(52cqw, 210px); }
   .ui3 .cst-wp.questions .cst-shot { top: calc(50% - var(--w) * 0.68); transform: rotate(5deg); }
-  .ui3 .cst-wq { bottom: 46px; gap: 10px; padding: 22px; font-size: 16.5px; line-height: 22px; }
-  .ui3 .cst-wq b { font-size: 21px; line-height: 27px; }
+  .ui3 .cst-wq { bottom: 46px; gap: 10px; padding: 22px; font-size: var(--m-fs-16); line-height: 22px; }
+  .ui3 .cst-wq b { font-size: var(--m-fs-20); line-height: 27px; }
   .ui3 .cst-wq span { padding: 11px 14px; }
   .ui3 .cst-wq span:last-child { display: block; }
 }
