@@ -390,7 +390,7 @@ function Home({ files, v, top, full, sure, setSure, ask, go, onRow, openRow, fin
     </section>
   ) : null;
   const ways = (
-    <div className={`cst-ways${free || files || rn ? "" : " two"}`}>
+    <div className={`cst-ways${files || rn ? "" : free ? " two plan" : " two"}`}>
       {files}
       {free ? null : (
         <section className="cst-card" data-way="app">

@@ -134,6 +134,7 @@ async function served() {
       for (const [w, h] of [[1440, 1000], [2000, 1330], [390, 844]] as const) {
         await g.setViewportSize({ width: w, height: h });
         await g.waitForTimeout(500);
+        await g.evaluate("window.__name = (x) => x");
         const at = await g.evaluate(() => {
           const box = (x: string) => document.querySelector(x)!.getBoundingClientRect();
           const ways = [...document.querySelectorAll<HTMLElement>("[data-start] [data-way]")];
@@ -141,13 +142,15 @@ async function served() {
           const colors = ways.map((x) => getComputedStyle(x.querySelector(":scope > div")!).backgroundColor);
           const pics = ways.map((x) => x.querySelectorAll(".cst-wp .pp-doc").length);
           const cut = ways.some((x) => [...x.querySelectorAll<HTMLElement>("h2, .m-btn, .cst-tab, .cst-wq")].some((y) => y.scrollWidth > y.clientWidth + 1 || y.getBoundingClientRect().right > x.getBoundingClientRect().right + 1));
-          const clear = [...document.querySelectorAll("[data-start] [data-way] .m-btn")].every(over);
+          const clear = [...document.querySelectorAll("[data-start] [data-way] :is(.m-btn, h2:not(.pp-doc *))")].every(over);
+          const pages = [...document.querySelectorAll("[data-start] .cst-wp .cst-shot")].every((x) => x.getBoundingClientRect().width > 90);
+          const quote = [...document.querySelectorAll("[data-start] .pp-full blockquote p")].every((x) => getComputedStyle(x).color === "rgb(255, 255, 255)");
           const order = [box('[data-way="app"]').top, box('[data-way="questions"]').top, box(".cst-ex").top];
           scrollTo(0, 0);
-          return { h1: document.querySelector("[data-start] h1")!.textContent, colors, pics, cut, clear, order, end: box('[data-way="questions"]').bottom - box(".cst-ex").bottom };
+          return { h1: document.querySelector("[data-start] h1")!.textContent, colors, pics, cut, clear, pages, quote, order, end: box('[data-way="questions"]').bottom - box(".cst-ex").bottom };
         });
         const plain = ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)"];
-        check(`${name} at ${w}: its title, two color blocks with pictures, no word cut, every button clear`, at.h1 === title && at.colors.length === 2 && new Set(at.colors).size === 2 && !at.colors.some((x) => plain.includes(x)) && at.pics.join() === "3,1" && !at.cut && at.clear, at);
+        check(`${name} at ${w}: its title, two color blocks with pictures, no word cut, every button clear, the quote readable`, at.h1 === title && at.colors.length === 2 && new Set(at.colors).size === 2 && !at.colors.some((x) => plain.includes(x)) && at.pics.join() === "3,1" && !at.cut && at.clear && at.pages && at.quote, at);
         check(w === 390 ? "  on a phone the example comes after both" : "  the blocks end level with the example", w === 390 ? at.order[0] < at.order[1] && at.order[1] < at.order[2] : Math.abs(at.end) < 2, at);
         await shot(g, `${name}-${w}`);
       }
