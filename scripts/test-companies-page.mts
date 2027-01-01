@@ -183,6 +183,20 @@ try {
       if (now.tab !== "all") await tab(page, "all");
       await wait(400);
     }
+    // Two tabs tapped quickly, then Full table: Back is the second one, never the first.
+    await page.evaluate(async () => {
+      document.querySelector<HTMLElement>('.cg3-tabs [data-tab="watching"]')!.click();
+      await new Promise((r) => setTimeout(r, 40));
+      document.querySelector<HTMLElement>('.cg3-tabs [data-tab="all"]')!.click();
+      await new Promise((r) => setTimeout(r, 40));
+      [...document.querySelectorAll<HTMLElement>(".cg3 button")].find((x) => x.textContent === "Full table")!.click();
+    });
+    await page.goBack();
+    await till(isBack, 5000);
+    await wait(800);
+    const two = await page.evaluate(() => ({ tab: document.querySelector('.cg3-tabs [aria-selected="true"]')?.getAttribute("data-tab"), at: window.location.search }));
+    check("  two tabs tapped quickly, then Full table: Back is the second", two.tab === "all" && !two.at.includes("v=following"), two);
+    if (two.tab !== "all") await tab(page, "all");
     await ctx.close();
   }
   {

@@ -1783,9 +1783,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         // From one page or record to another (the sidebar, a company named on another's page): an entry of its own, so Back returns to the one before.
         writeSoon();
         window.history.pushState({ tpd: 1 }, "", urlRef.current);
-      } else if (here() !== urlRef.current && !replaceSoon.current) {
-        // Typing in search changes the place on every key: write it once the typing pauses.
+      } else {
+        // Typing in search changes the place on every key: write it once the typing pauses. The one waiting is always the latest.
         soonUrl.current = urlRef.current;
+        if (here() === urlRef.current || replaceSoon.current) return;
         replaceSoon.current = setTimeout(() => {
           replaceSoon.current = null;
           if (goingBack.current || here() === urlRef.current) return;

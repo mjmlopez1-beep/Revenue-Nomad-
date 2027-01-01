@@ -36,6 +36,7 @@ const check = (what: string, pass: boolean, got?: unknown) => {
 /** Every dialog in app/, by file and a word on its line. pop: centered. side: a side panel. menu: placed at its button, or in the page. phone: a phone's sheet. full: the whole screen. */
 type Kind = "pop" | "side" | "menu" | "phone" | "full";
 const CODE: [string, string, Kind][] = [
+  ["app/c/TalkForm.tsx", "ppt", "pop"],
   ["app/landing/SignIn.tsx", "lp-dialog", "pop"],
   ["app/onboard/FirstUnlock.tsx", "un-pop", "pop"],
   ["app/post/Activity.tsx", "ac-bell-panel", "menu"],
