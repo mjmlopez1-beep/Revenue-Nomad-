@@ -889,6 +889,12 @@ run rnlink npx tsx scripts/test-rnlink.mts
 # RN_CASES=1 member by member (scripts/test-reviews-count.mts, lib/cases/who.ts): the number of reviews on a Revenue Nomad profile, the menu,
 # the page and the rest only for an admin, or a member Privacy 1.12 holds for whose Evidence Bank is open. In process, on its own clock.
 run reviews-count npx tsx scripts/test-reviews-count.mts
+# What the owner saw on Dec 31, 2026, on case studies made before the two-page look (scripts/test-cases-look.mts): a quarter is when and never a number,
+# a blank in brackets is never sent, nobody else named under the title, labels as a list, Approve it with Undo, the own visit, and the form behind Talk to them.
+run cases-look env LOOK_PORT="$PORT" npx tsx scripts/test-cases-look.mts
+# A hidden client on everything somebody reads (scripts/test-hidden-client.mts): one table, each way a name gets into the member's words by each page,
+# link, PDF, proposal, bell and Home line they come out on. Every cell is "hidden" or "kept".
+run hidden-client npx tsx scripts/test-hidden-client.mts
 # The Revenue Nomad profile link pasted in set-up (scripts/test-rnpaste.mts, lib/rnlink/pasted.ts, RN_PROFILE_LINK): the page opened once, whose it is, one row a client, the daily limit, the one-word log, and the review in a real browser at 1440 and 390 (a build), in both set-ups.
 run rnpaste env WALK=1 PORT="$PORT" npx tsx scripts/test-rnpaste.mts
 # The card Revenue Nomad shows a member on its Overview page (scripts/test-rn-card.mts, lib/card, POST /api/v1/integrations/members/card, RN_CARD): off is
@@ -1094,6 +1100,10 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_PROPOSALS
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve overlays npx tsx scripts/test-overlays.mts
+# Pop-ups sit in the middle of the screen (scripts/test-popups.mts; owner, Dec 31, 2026): every dialog in app/ is on its list by kind, and
+# each window that opens over the page and dims it is measured at 1440x900, 2000x1125 and 1440x600, with more in it and back, on servers of
+# its own with made-up members: Pro, Free, set-up, a buyer's proposal and signing pages. The ones no made-up member can open: their style.
+run popups env POPUPS_PORT="$PORT" npx tsx scripts/test-popups.mts
 # Short cards (scripts/test-short-cards.mts, CLAUDE.md "Every interaction is easy, simple, foolproof and beautiful"; owner, Dec 6, 2026):
 # the main member screens for Free, the trial and Pro, at 390 and 1440, on the same made-up seed and state as the bar. Fails on a card
 # with more than one supporting line, a supporting line over 12 words, a sentence twice on one screen, or a "What this page is for" banner.

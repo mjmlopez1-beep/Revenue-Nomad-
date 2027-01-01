@@ -153,6 +153,10 @@ export interface EvidenceCase {
   wins?: CaseWin[];
   /** The two-page case study (RN_CASES, lib/cases/types.ts). Absent on a case made before it, which is drawn from the fields above. */
   page?: CaseStudy;
+  /** Every other name and website the client had on this case, before the member put them right. A hidden client is hidden by these too (./scrub.ts spellingsOf). Never shown. */
+  clientWas?: { name?: string; site?: string }[];
+  /** When its own member approved the page (Evidence Bank, "Approve it"). A case with a link counts as approved too. */
+  approved?: string;
   /** Outreach drafts this case went into: when, and the company's public id (one a company a day). The newest kept. */
   drafted?: { at: string; co: string }[];
   /** The case as it reads. */
@@ -201,6 +205,9 @@ export const BLANK = /\[[^\[\]\n]{2,80}\]/;
 const BLANKS = /\[[^\[\]\n]{2,80}\]/g;
 /** Every blank in these words, in order, as written. */
 export const blanksIn = (...texts: (string | undefined | null)[]): string[] => texts.flatMap((t) => String(t ?? "").match(BLANKS) ?? []);
+/** Only the blanks Merlin asks for ("[add your own part]"). Other words in brackets are the writer's: "They [the sales team] doubled it". */
+const ASKED = /^\[add\s/i;
+export const askedIn = (...texts: (string | undefined | null)[]): string[] => blanksIn(...texts).filter((x) => ASKED.test(x));
 /** The words of a case a blank may sit in. */
 export const caseWords = (c: Pick<EvidenceCase, "title" | "role" | "answers" | "took" | "quote" | "clientName" | "soldTo">): string[] => [
   c.title,

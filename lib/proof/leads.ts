@@ -26,7 +26,8 @@ import { isFreeMail } from "../starter/types";
 import { readsOf } from "../visitors/proofVisits";
 import { tellLead, tellWaiting } from "../visitors/tell";
 import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
-import { bookIn } from "./core";
+import { coFold } from "../rnlink/model";
+import { bookFor, bookIn } from "./core";
 import { VISIT, recordsOn } from "./seen";
 import { stampAge } from "./stamp";
 import { findAt, titleOf } from "./store";
@@ -58,7 +59,16 @@ export type Took = { is: "sent"; lead?: string; member?: string } | { is: "gone"
 export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Date.now(), many: () => boolean = () => false, crowd: () => boolean = () => false): Promise<Took> {
   const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
   const f = findAt(seed0, s0, member, c, nowMs);
-  if (!f) return { is: "gone" };
+  return f ? keep(s0, { m: f.m, caseId: f.p?.caseId ?? null }, x, nowMs, many, crowd) : { is: "gone" };
+}
+/** The same from a private link's page (lib/caseShare/store.ts takeTalk found it): `linkId`, and the company the member typed for whom they made it for. */
+export interface FromLink {
+  m: { id: string; name: string };
+  caseId: string | null;
+  linkId?: string;
+  company?: string;
+}
+export async function keep(s0: State, f: FromLink, x: Sent, nowMs: number, many: () => boolean, crowd: () => boolean): Promise<Took> {
   const had: Had = { name: line(x.name, 80), email: line(x.email, 160), note: line(x.note, 300) };
   // Only a program fills in what nobody sees. It hears what a person would.
   if (line(x.web, 10)) return { is: "sent" };
@@ -69,11 +79,12 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
   const past = doubt || many();
   const email = had.email!.toLowerCase();
   const id = `pl_${randomBytes(9).toString("base64url")}`;
-  const caseId = f.p?.caseId ?? null;
+  const caseId = f.caseId;
   const reads = recordsOn() && typeof x.v === "string" && VISIT.test(x.v) ? readsOf(x.v, f.m.id, (k) => titleOf(s0, f.m.id, k) || "Case study") : [];
   const got = await T.mutate(
     (s) => {
-      const b = bookIn(s, f.m.id);
+      // Someone with a private link and no public page has no book yet.
+      const b = f.linkId ? bookFor(s, f.m.id) : bookIn(s, f.m.id);
       if (!b) return "gone" as const;
       const all = (b.leads ??= []);
       const today = all.filter((l) => nowMs - Date.parse(l.at) < DAY);
@@ -82,7 +93,10 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
       // Doubtful ones never use up the day of the people who are not.
       const over = !past && today.filter((l) => !l.doubt).length >= L.leadsDay;
       const host = domainOf(email.split("@")[1]);
-      const site = host && !isFreeMail(host) ? host : null;
+      // A link was made for someone: with a private address, their company is the one the member typed.
+      const typed = f.company ? domainOf(f.company) : null;
+      const site = host && !isFreeMail(host) ? host : typed;
+      const named = f.company && !typed ? f.company : "";
       // Refused in words, so the sender knows. Nobody is thanked for a message that is not kept.
       const share = () => {
         const last = all.slice(0, L.leads - L.leadsDoubt);
@@ -93,8 +107,11 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
         pushInbox(s, f.m.id, [{ id: `leads-full:${iso(nowMs).slice(0, 10)}`, at: iso(nowMs), kind: "looking", line: "Your lead list is full", href: "/?p=evidence", alert: "looking" }]);
         return "full" as const;
       }
-      all.unshift({ id, at: iso(nowMs), name: had.name!, email, title: null, company: site ? { id: null, name: nameFromHost(site), website: site } : null, note: had.note || null, reads, caseId, ...(past ? { doubt: true as const } : {}), ...(over ? { over: true as const } : {}) });
+      all.unshift({ id, at: iso(nowMs), name: had.name!, email, title: null, company: site ? { id: null, name: nameFromHost(site), website: site } : named ? { id: null, name: named, website: "" } : null, note: had.note || null, reads, caseId, ...(f.linkId ? { linkId: f.linkId } : {}), ...(past ? { doubt: true as const } : {}), ...(over ? { over: true as const } : {}) });
       for (const l of all.slice(L.leadsWhole)) slim(l);
+      // Its link says they asked to talk, as a tap on Talk did.
+      const from = f.linkId ? s.caseShare?.[f.m.id]?.find((l) => l.id === f.linkId) : undefined;
+      if (from) from.asks = [...(from.asks ?? []), { at: iso(nowMs), r: 0 }].slice(-20);
       return "new" as const;
     },
     { durable: true },
@@ -163,6 +180,25 @@ function shutTo(seed: Seed, s: State, memberId: string): (companyId: string) => 
   return (id) => (kept.has(id) ? kept.get(id)! : (kept.set(id, !me || T.identityHidden(g, s, idx, tracks, me, id)), kept.get(id)!));
 }
 
+/** The link was made for someone at a company the member has a deal with: that deal is the one that moves, whatever address they wrote from. */
+async function toTheirDeal(memberId: string, leadId: string, nowMs: number): Promise<boolean> {
+  return T.mutate((s, seed) => {
+    const l = bookIn(s, memberId)?.leads?.find((x) => x.id === leadId);
+    const typed = s.caseShare?.[memberId]?.find((x) => x.id === l?.linkId)?.to.company;
+    if (!l || l.settled || l.entry || !typed || ownMail(s, seed, memberId, l)) return false;
+    const host = domainOf(typed);
+    const g = T.graph(seed, s);
+    const at = (host && T.sitesAndNames(seed, s).host.get(host)) || null;
+    const deals = (s.pipeline?.[memberId]?.entries ?? []).filter((e) => (P.isOpen(e.stage) || e.stage === "quiet") && (at ? e.companyId === at : coFold(g.companies.get(e.companyId)?.name ?? "") === coFold(typed)));
+    const ids = [...new Set(deals.map((e) => e.companyId))];
+    if (ids.length !== 1) return false;
+    l.settled = true;
+    const c = g.companies.get(ids[0]);
+    l.company = { id: null, name: c?.name ?? typed, website: (c && T.live(c, s, "website")) || l.company?.website || "" };
+    link(seed, s, memberId, l, ids[0], nowMs);
+    return true;
+  }, { graph: true });
+}
 /** What Merlin works out once the lead is kept: its company, their title, the deal. Its own site is asked for its name when it is not on file. */
 export async function settleLead(memberId: string, leadId: string, nowMs = Date.now()): Promise<void> {
   const s0 = await loadState();
@@ -170,6 +206,19 @@ export async function settleLead(memberId: string, leadId: string, nowMs = Date.
   if (!l0 || l0.settled) return;
   if (!l0.company) {
     await T.mutate((s) => void ((l) => l && (l.settled = true))(bookIn(s, memberId)?.leads?.find((x) => x.id === leadId)));
+    return tellLead(memberId, leadId);
+  }
+  if (l0.linkId && (await toTheirDeal(memberId, leadId, nowMs))) return tellLead(memberId, leadId);
+  if (!l0.company.website) {
+    await T.mutate((s, seed) => {
+      const l = bookIn(s, memberId)?.leads?.find((x) => x.id === leadId);
+      if (!l || l.settled) return;
+      l.settled = true;
+      if (!l.company || l.entry || ownMail(s, seed, memberId, l)) return;
+      // Only a company Merlin has, and only one of that name. Anything else is the member's to say (nameLead).
+      const hit = [...T.graph(seed, s).companies.values()].filter((c) => coFold(c.name) === coFold(l.company!.name));
+      if (hit.length === 1) link(seed, s, memberId, l, hit[0].id, nowMs);
+    }, { graph: true });
     return tellLead(memberId, leadId);
   }
   await T.warmSiteNames();

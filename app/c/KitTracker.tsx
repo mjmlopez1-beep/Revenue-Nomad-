@@ -25,7 +25,7 @@ const TALK = "cd-talk";
  * to its parts by their height, as nothing says which one is read. The foot (the button and who told it) is never a part.
  */
 function partsNow(): [string, number][] {
-  const els = [...document.querySelectorAll<HTMLElement>(".cd [data-sec], .pp [data-sec]")].map((el) => ({ id: el.dataset.sec ?? "", r: el.getBoundingClientRect() })).filter((x) => x.id && x.id !== "end" && x.r.height > 0);
+  const els = [...document.querySelectorAll<HTMLElement>(".cd [data-sec], .pp-doc [data-sec]")].map((el) => ({ id: el.dataset.sec ?? "", r: el.getBoundingClientRect() })).filter((x) => x.id && x.id !== "end" && x.r.height > 0);
   const room = document.documentElement.scrollHeight - window.innerHeight;
   if (room < 40) {
     const sum = els.reduce((n, x) => n + x.r.height, 0) || 1;

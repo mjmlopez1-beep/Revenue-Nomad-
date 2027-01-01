@@ -45,7 +45,7 @@ import { crystalView, lookView, onCrystalView, onLookView } from "./ui3/crystalV
 import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, leavePageToasts, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
-import { cameFrom, goBack, openFresh, seenHere, ownPop, ownPopDone, placeOwner, putUnder, usePlaceShell } from "../ui/place";
+import { addressWriter, cameFrom, goBack, openFresh, seenHere, ownPop, ownPopDone, placeOwner, putUnder, usePlaceShell } from "../ui/place";
 import { PageHead } from "../ui/system";
 import { looksLikeFullName, useAddHold, useExactFind } from "../ui/find";
 import { GlobalSearch } from "./search/GlobalSearch";
@@ -1737,6 +1737,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     replaceSoon.current = null;
     if (here() !== soonUrl.current) window.history.replaceState({ ...window.history.state, tpd: entryDepth() }, "", soonUrl.current);
   };
+  // A view inside a page (Full table, a person on Warm Paths) is an entry of its own: the address waiting goes on the one under it.
+  const writeSoonNow = useStable(writeSoon);
+  useEffect(() => addressWriter(writeSoonNow), [writeSoonNow]);
   const writeHistory = useStable(() => {
     if (goingBack.current) return; // our own Back is on its way; the popstate runs this again
     const want = depthRef.current;
@@ -1780,9 +1783,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         // From one page or record to another (the sidebar, a company named on another's page): an entry of its own, so Back returns to the one before.
         writeSoon();
         window.history.pushState({ tpd: 1 }, "", urlRef.current);
-      } else if (here() !== urlRef.current && !replaceSoon.current) {
-        // Typing in search changes the place on every key: write it once the typing pauses.
+      } else {
+        // Typing in search changes the place on every key: write it once the typing pauses. The one waiting is always the latest.
         soonUrl.current = urlRef.current;
+        if (here() === urlRef.current || replaceSoon.current) return;
         replaceSoon.current = setTimeout(() => {
           replaceSoon.current = null;
           if (goingBack.current || here() === urlRef.current) return;

@@ -16,7 +16,7 @@
  */
 import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
-import { asPrinted } from "./printed";
+import { asPrinted, whose } from "./printed";
 import { forCaller } from "./forCaller";
 import { casesFor, loadSeed, loadState, memberByToken, needFor, pulseCaseFor, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
@@ -29,7 +29,8 @@ import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "../proposals/aiUs
 import type { Cell } from "../tableTypes";
 import { isPlain } from "../mcp/apps";
 import { unclearedOn } from "../scan/clearedOnFile";
-import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, clientSpellings, cleanAnswer, draftTitle, numbersOk, parseOutcomes, scrubClient, whoOf, writeWithAi } from "./draft";
+import { labelOut } from "./label";
+import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, cleanAnswer, draftTitle, numbersOk, parseOutcomes, scrubClient, whoOf, writeWithAi } from "./draft";
 import { FOUNDER_REASON, FOUNDER_WHY, caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { needEnv } from "../need";
 import { closestCase, type ClosestProof, type ProofCase } from "./closest";
@@ -43,9 +44,9 @@ import { casesOn } from "../cases/flag";
 import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
-import { hideOne } from "../caseShare/store";
+import { keepWas, labelNames, peopleOf, spellingsOf } from "./scrub";
+import { clientChanged } from "../caseShare/store";
 import { dropPub, hidePub } from "../proof/core";
-import { hideInDrafts } from "../cases/hide";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
@@ -54,6 +55,7 @@ import {
   HAS_BLANKS,
   IN_REVIEW,
   agentWord,
+  askedIn,
   blanksIn,
   caseWords,
   type CaseQuote,
@@ -87,7 +89,7 @@ export { EvidenceProblem };
 export const CLOSE_EVIDENCE = `Evidence Bank is on ${closeTierName()}: $${closeTierMonth()} a month, or $${closeTierYear()} a year. Your cases come back when you upgrade.`;
 export const AI_OFF_CASE = "Writing with Merlin isn't switched on. Merlin joins your answers into the case instead.";
 export const AI_BUSY_CASE = "Merlin is still writing your last case.";
-export const LABEL_NAMES = "Keep the client's name out of how it reads while hidden.";
+export const LABEL_NAMES = 'The client\'s name is in how it reads. Say what they are instead, like "A software company".';
 
 const now = (ms: number) => new Date(ms).toISOString();
 const newId = () => `ev_${randomBytes(9).toString("base64url")}`;
@@ -175,9 +177,8 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
 
 /* ---------- what leaves the server ---------- */
 
-const spellingsOf = (c: EvidenceCase) => clientSpellings(c.clientName, c.clientSite);
-/** A case's words as they may go out: as they are when the client is named, else scrubbed of its name and website. */
-export const safeText = (c: EvidenceCase, t: string) => (c.clientNamed ? t : scrubClient(t, spellingsOf(c)));
+/** A case's words as they may go out: as they are when the client is named, else scrubbed of its name and website. `me`: its member's name, which stays. `near: false`: for words that are saved. */
+export const safeText = (c: EvidenceCase, t: string, me = "", near = true) => (c.clientNamed ? t : scrubClient(t, spellingsOf(c), "the client", { near, own: [me], people: peopleOf(c) }));
 
 /**
  * Who said a case's quote, as others may read it: the person's name and title when the client is
@@ -192,9 +193,9 @@ export function quoteByOut(c: Pick<EvidenceCase, "clientNamed" | "clientName" | 
   return title ? `The ${title.replace(/^the\s+/i, "")}` : "";
 }
 /** A case's quote as it may go out (scrubbed while the client is hidden), or undefined without one. */
-export function quoteOut(c: EvidenceCase): { text: string; by: string } | undefined {
+export function quoteOut(c: EvidenceCase, me = ""): { text: string; by: string } | undefined {
   if (!c.quote?.text) return undefined;
-  return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c)) };
+  return { text: safeText(c, c.quote.text, me), by: safeText(c, quoteByOut(c), me) };
 }
 /** The client's review behind a case's quote: only while the quote is still theirs, word for word. Edited, it is the member's own quote again. */
 export function reviewOf(c: Pick<EvidenceCase, "quote" | "rn">): CaseReview | null {
@@ -216,6 +217,8 @@ export function asReviewed<Q extends { text: string; by: string; title: string }
 export const bigOf = (c: Pick<EvidenceCase, "rn" | "answers">) => (c.rn?.big ?? []).filter((b) => c.answers.numbers.includes(b.from));
 /** Usable in proposals, matching and the card: ready, and checked by the member when their agent saved it. */
 export const usable = (c: EvidenceCase) => caseReady(c) && !c.review;
+/** The same for a page already sent: a blank left in it since asks something of the member, and closes nothing for the reader. */
+export const staysSent = (c: EvidenceCase) => c.status === "ready" && caseHasContent(c) && !c.review;
 
 function rnView(c: EvidenceCase): NonNullable<CaseView["rn"]> {
   const r = reviewOf(c);
@@ -240,9 +243,9 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
     status: shownStatus(c),
     seatId: c.seatId ? T.pubId(c.seatId) : null,
     companyId: c.companyId ? T.pubId(c.companyId) : null,
-    client: { named: c.clientNamed, label: c.clientLabel, ...(showName ? { name: c.clientName } : {}) },
+    client: { named: c.clientNamed, label: showName ? c.clientLabel : labelOut(c), ...(showName ? { name: c.clientName } : {}) },
     title: out(c.title),
-    role: c.role,
+    role: out(c.role),
     fn: c.fn,
     start: c.start,
     end: c.end,
@@ -278,15 +281,17 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
 /** A ready case as it goes into a proposal or onto a card: the client's name only when named, and nobody who took their name off (./printed.ts). Committed state only. */
 export function proofItem(seed: Seed, s: State, c0: EvidenceCase, match?: CaseMatch): ProofItem {
   const c = asPrinted(seed, s, forCaller(seed, s, c0));
+  const me = whose(seed, s, c0);
   return {
     caseId: c.id,
-    title: safeText(c, c.title),
+    title: safeText(c, c.title, me),
     client: whoOf(c),
     named: c.clientNamed && !!c.clientName,
-    text: safeText(c, c.text),
-    outcomes: c.outcomes.map((o) => ({ ...o, k: safeText(c, o.k) })),
+    // A blank someone never filled is not read out to a client: the case is joined from its own answers instead.
+    text: safeText(c, askedIn(c.text).length ? caseText(c) : c.text, me),
+    outcomes: c.outcomes.map((o) => ({ ...o, k: safeText(c, o.k, me) })),
     workType: [...c.workType],
-    ...(quoteOut(c) ? { quote: quoteOut(c) } : {}),
+    ...(quoteOut(c) ? { quote: quoteOut(c, me) } : {}),
     ...(match ? { match } : {}),
   };
 }
@@ -419,7 +424,10 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     const l = line(p.clientLabel, L.label);
     c.clientLabel = l || clientLabelOf(c);
   } else if (autoLabel) c.clientLabel = clientLabelOf(c);
-  if (scrubClient(c.clientLabel, spellingsOf(c)) !== c.clientLabel) throw new EvidenceProblem(LABEL_NAMES);
+  if (labelNames(c.clientLabel, c)) {
+    if (has("clientLabel") || has("clientName")) throw new EvidenceProblem(LABEL_NAMES);
+    c.clientLabel = clientLabelOf(c);
+  }
   // The text: the member's own words stay; otherwise it follows the answers.
   if (has("text")) {
     const t = cleanAnswer(p.text, L.text);
@@ -802,18 +810,13 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (!work.checks) delete c.checks;
     if (!work.wins) delete c.wins;
     if (!work.page) delete c.page;
-    const was = c.clientNamed;
-    const name = c.clientName;
+    keepWas(c, work);
+    const was = { ...c };
     Object.assign(c, work);
-    if (c.clientName !== name) dropPub(s, me.id, c.id);
-    else if (was && !c.clientNamed) hidePub(s, me.id, c.id);
-    // Hidden here, or another client: the old one's color and logo go, and every link sent before stops naming them (lib/cases/store.ts nameClient).
+    if (c.clientName !== was.clientName) dropPub(s, me.id, c.id);
+    else if (was.clientNamed && !c.clientNamed) hidePub(s, me.id, c.id);
     // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
-    if (casesOn() && was && (!c.clientNamed || c.clientName !== name)) {
-      if (c.page) (delete c.page.brand, delete c.page.asked);
-      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id) hideOne(s, l, name, true, nowMs);
-      hideInDrafts(s.proposals, me.id, c.id, { clientName: name, clientSite: c.clientSite, clientLabel: c.clientLabel });
-    }
+    if (casesOn()) clientChanged(s, me.id, was, c, nowMs, true);
     return caseView(c, o.agent === undefined);
   });
 }
@@ -1151,18 +1154,18 @@ export async function writeCase(token: string | null, id: unknown, a: { paste?: 
       for (const k of ["problem", "did", "numbers"] as const) {
         const v = cleanAnswer(r.out[k]);
         if (!v) continue;
-        if (numbersOk(v, sources)) answers[k] = safeText(c, v);
+        if (numbersOk(v, sources)) answers[k] = safeText(c, v, "", false);
         else kept.push(k);
       }
       const work = structuredClone(c);
       applyPatch(work, { answers }, now(nowMs));
       const text = cleanAnswer(r.out.text, L.text);
       if (text && numbersOk(text, sources) && work.textBy !== "member") {
-        work.text = safeText(work, text);
+        work.text = safeText(work, text, "", false);
         work.textBy = "merlin";
       } else if (text) kept.push("text");
       const title = line(r.out.title, L.title);
-      if (title && numbersOk(title, sources) && work.title === draftTitle(work.role, datesOf(work.start, work.end))) work.title = safeText(work, title);
+      if (title && numbersOk(title, sources) && work.title === draftTitle(work.role, datesOf(work.start, work.end))) work.title = safeText(work, title, "", false);
       Object.assign(c, work);
       // Saved: now it costs what the API says it used.
       chargeIn(st, meNow.id, nowMs, r.usage);

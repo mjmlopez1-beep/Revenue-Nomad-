@@ -241,8 +241,8 @@
 .ui3 .m2 .m2-cp .ms2-lockline { padding: 0 20px 8px; }
 
 /* ---------- find ---------- */
-.ui3 .m2 .m2-scrim { display: flex; align-items: flex-start; justify-content: center; padding: 120px 20px 20px; background: rgba(11, 29, 24, .42); }
-.m2-qs { width: min(620px, 100%); max-height: calc(100dvh - 160px); display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; background: #fff; box-shadow: 0 30px 80px rgba(11, 29, 24, .35); }
+.ui3 .m2 .m2-scrim { display: flex; align-items: center; justify-content: center; padding: 16px 20px; background: rgba(11, 29, 24, .42); }
+.m2-qs { width: min(620px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; background: #fff; box-shadow: 0 30px 80px rgba(11, 29, 24, .35); }
 .m2-qs-i { display: flex; align-items: center; gap: 12px; flex: none; height: 62px; padding: 0 20px; border-bottom: 1px solid var(--m2-line); color: var(--m2-mut); }
 .ui3.ui3 .m2 .m2-qs-i input { font-size: var(--m-fs-20); line-height: 26px; }
 .ui3.ui3 .m2-qs-i > button { min-height: 28px; padding: 0 8px; cursor: pointer; }
@@ -313,5 +313,6 @@
 .ui3.ui3 .m2.m2 .m2-sheet > header h2 { font: 700 var(--m-fs-20)/26px var(--m-f-display); }
 .ui3.ui3 .m2.m2 .m2-sec.foot .m2-btn { width: 100%; min-height: 44px; }
 .ms2-layer .m2-sheet .m2-side { position: static; width: auto; border: 0; box-shadow: none; }
-.ui3 .m2 .m2-phone .m2-scrim { padding: 12px; }
+.ui3 .m2 .m2-phone .m2-scrim { align-items: flex-start; padding: 12px; }
+.m2-phone .m2-qs { max-height: calc(100dvh - 160px); }
 @media (max-width: 700px) { .ui3 .m2 .m2-ws { display: block; height: auto; } }

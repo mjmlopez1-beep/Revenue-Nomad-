@@ -53,7 +53,7 @@ export function DealPicker({ text, company, setCompany, deal, setDeal }: { text:
   return (
     <div className="pb-deal">
       <label htmlFor="pb-co">Deal or company</label>
-      <input id="pb-co" className="p3-input" role="combobox" aria-expanded={open} aria-controls="pb-deals" autoComplete="off" value={company} onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => setOpen(false), 150)} onChange={(e) => (setCompany(e.target.value), setDeal(null), setMatch(null), setOpen(true))} placeholder="Search your pipeline, or type a new company" />
+      <input id="pb-co" className="p3-input" role="combobox" aria-expanded={open && !!shown.length} onKeyDown={(e) => e.key === "Escape" && setOpen(false)} aria-controls="pb-deals" autoComplete="off" value={company} onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => setOpen(false), 150)} onChange={(e) => (setCompany(e.target.value), setDeal(null), setMatch(null), setOpen(true))} placeholder="Search your pipeline, or type a new company" />
       {open && shown.length ? (
         <ul id="pb-deals" className="pb-deals" role="listbox">
           {shown.map((d) => (

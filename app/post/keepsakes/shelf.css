@@ -204,6 +204,8 @@
   gap: 8px;
   width: min(100%, 380px);
   padding: 24px 24px 24px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   border-radius: 24px;
   background: linear-gradient(180deg, #14392f 0%, #0d2620 100%);
   color: #fff;

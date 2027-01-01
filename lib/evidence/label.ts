@@ -2,6 +2,7 @@
  * How a client the member hides reads on a case study. Pure, with no outside package, so lib/table.ts (through ./printed) can use
  * it without loading the drafting code.
  */
+import { labelNames } from "./scrub";
 import { EVIDENCE_LIMITS } from "./types";
 
 const VOWEL = /^[aeiou]/i;
@@ -41,3 +42,5 @@ export function clientLabelOf(f: { industry?: string; revenue?: string; size?: s
   const tail = revenueWords(f.revenue ?? "") || sizeWords(f.size ?? "");
   return (tail ? `${head}, ${tail}` : head).slice(0, EVIDENCE_LIMITS.label);
 }
+/** How a hidden client reads to anyone: the member's words, or Merlin's from the facts when theirs say who it is. */
+export const labelOut = (c: { clientLabel: string; industry?: string; revenue?: string; size?: string } & Parameters<typeof labelNames>[1]): string => (labelNames(c.clientLabel, c) ? clientLabelOf(c) : c.clientLabel);

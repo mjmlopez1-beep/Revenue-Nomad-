@@ -8,7 +8,7 @@
  *
  * Call these on the committed state (loadState()), not a draft inside mutate: they read the table's graph, built once for it.
  */
-import { everyText } from "./scrub";
+import { everyText, peopleOf } from "./scrub";
 import { namesOff, withoutNames } from "../personName";
 import { nameOffAt, tableInternals as T, type Seed, type State } from "../table";
 import { clientLabelOf } from "./label";
@@ -52,6 +52,12 @@ export interface Printer {
   quote: EvidenceCase["quote"];
   /** Whether this person's name may not show at this client. */
   off: (name: string) => boolean;
+}
+const nameIn = (seed: Seed, s: State, id: string) => (seed.members.find((m) => m.id === id) ?? s.members.find((m) => m.id === id))?.name ?? "";
+/** Whose case it is, by name: their own name is never taken for a hidden client's. */
+export function whose(seed: Seed, s: State, c: Pick<EvidenceCase, "id">): string {
+  const id = Object.keys(s.evidence ?? {}).find((k) => s.evidence![k].some((x) => x.id === c.id));
+  return id ? nameIn(seed, s, id) : "";
 }
 export function printer(seed: Seed, s: State, c: EvidenceCase): Printer {
   const off = offAt(seed, s, c);
@@ -124,17 +130,21 @@ function named(doc: FrozenDoc): Client[] {
 const isProof = (kind: string | undefined, title: string) => kind === "proof" || (!kind && /\bproof\b|case stud|work like this/i.test(title));
 
 /** RN_CASES: a client the member hides now is out of what they sent before too, unless the proposal is to that client. */
-function clientsOff(s: State, memberId: string, doc: FrozenDoc, to: Client): FrozenDoc {
+function clientsOff(seed: Seed, s: State, memberId: string, doc: FrozenDoc, to: Client): FrozenDoc {
   const is = (a: string | undefined, b: string | undefined) => !!a?.trim() && a.trim().toLowerCase() === b?.trim().toLowerCase();
   const all = s.evidence?.[memberId] ?? [];
   // Another case study of theirs still names the same client: that yes stands.
   const hidden = all.filter((c) => !c.clientNamed && c.clientName && !is(c.clientName, to.name) && !(to.companyId && c.companyId === to.companyId) && !all.some((x) => x.clientNamed && is(x.clientName, c.clientName)));
-  return hidden.reduce((d, c) => {
-    const t = wordsHidden(c);
+  // By every name it had, so a proposal sent before the member put one right loses that one too.
+  const off = hidden.flatMap((c) => [c.clientName!, ...(c.clientWas ?? []).map((x) => x.name ?? "")].filter((n, i, all) => n && !is(n, to.name) && all.indexOf(n) === i).map((clientName) => ({ ...c, clientName })));
+  // Whoever the proposal is to and every client who shows keep their names, however near.
+  const near = { keep: [to.name ?? "", ...all.filter((c) => c.clientNamed).map((c) => c.clientName ?? "")], own: [nameIn(seed, s, memberId)], people: all.flatMap(peopleOf) };
+  return off.reduce((d, c) => {
+    const t = wordsHidden(c, near);
     return {
       ...d,
       blocks: d.blocks.map((b) => ({ ...b, text: t(b.text) })),
-      ...(d.p3 ? { p3: { ...d.p3, proof: d.p3.proof.map((p) => proofHidden(p, c)), blocks: d.p3.blocks.map((b) => ({ ...b, title: t(b.title), heading: t(b.heading), body: t(b.body), quotes: b.quotes.map((q) => ({ text: t(q.text), who: t(q.who) })) })) } } : {}),
+      ...(d.p3 ? { p3: { ...d.p3, proof: d.p3.proof.map((p) => proofHidden(p, c, near)), blocks: d.p3.blocks.map((b) => ({ ...b, title: t(b.title), heading: t(b.heading), body: t(b.body), quotes: b.quotes.map((q) => ({ text: t(q.text), who: t(q.who) })) })) } } : {}),
     };
   }, doc);
 }
@@ -146,7 +156,7 @@ function clientsOff(s: State, memberId: string, doc: FrozenDoc, to: Client): Fro
  */
 export function docAsPrinted(seed: Seed, s: State, memberId: string, sent: FrozenDoc, to: Client = {}): FrozenDoc {
   // Only hides, so it is casesOn, never casesFor: a hidden name waits for no member's date.
-  const doc = casesOn() ? clientsOff(s, memberId, sent, to) : sent;
+  const doc = casesOn() ? clientsOff(seed, s, memberId, sent, to) : sent;
   const cases = s.evidence?.[memberId] ?? [];
   const same = (c: Client) => (!!to.companyId && c.companyId === to.companyId) || (!!to.name?.trim() && c.name?.trim().toLowerCase() === to.name.trim().toLowerCase());
   const at: Client[] = [...cases.map((c) => ({ companyId: c.companyId, name: c.clientName, site: c.clientSite })), ...named(doc)].filter((c) => c.companyId || c.name || c.site);

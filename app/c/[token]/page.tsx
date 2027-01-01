@@ -9,6 +9,7 @@ import { withUnit } from "@/lib/evidence/types";
 import { CaseDoc } from "../CaseDoc";
 import { Paper } from "../Paper";
 import { KitTracker, TalkButton, TalkLink } from "../KitTracker";
+import { TalkForm } from "../TalkForm";
 import { CaseTracker } from "../Tracker";
 
 export const dynamic = "force-dynamic";
@@ -63,10 +64,10 @@ export default async function Page({ params }: { params: Promise<{ token: string
         <Paper
           d={p.paper}
           foot={
-            p.talk ? (
+            p.talk || p.form ? (
               <div className="pp-nx">
                 <b>{[p.from.name, p.paper.role].filter(Boolean).join(", ")}</b>
-                <TalkLink first={p.from.first} href={p.talk} />
+                {p.form ? <TalkForm token={token} me={{ first: p.from.first, initials: p.from.initials, photo: p.paper.me.photo ?? "" }} form={p.form} /> : <TalkLink first={p.from.first} href={p.talk ?? ""} />}
               </div>
             ) : null
           }

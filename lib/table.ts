@@ -145,7 +145,7 @@ import { sharedName, siteSay, theirSite } from "./clientNames";
 import { NO } from "./moneyWords";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
-import { casesOn } from "./cases/flag";
+import { caseTalkEnv, casesOn } from "./cases/flag";
 import { casesOpen } from "./cases/who";
 import { pulsePageOn } from "./pulse/flags";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
@@ -270,7 +270,8 @@ import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } fro
 import { isLeavingReason, type LeavingReason, type LeavingRec } from "./leaving";
 import { caseReady } from "./evidence/quality";
 import { asPrinted, withoutListing } from "./evidence/printed";
-import { clientSpellings, scrubClient } from "./evidence/scrub";
+import { labelOut } from "./evidence/label";
+import { peopleOf, scrubClient, spellingsOf } from "./evidence/scrub";
 import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, proposalCountOf, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
 import { aiConfigured } from "./proposals/aiConfig";
@@ -6981,6 +6982,12 @@ export function casesFor(s: State, memberId: string): boolean {
   if (!casesOn() || !seedCache) return false;
   const m = memberIndex(seedCache.seed, s).byId.get(memberId);
   return !!m && casesMay(s, m);
+}
+/** The form behind Talk to them on their private links (RN_CASE_TALK): everyone with the two-page case studies, or the owner and the test members the owner made. */
+export function caseTalkFor(s: State, memberId: string): boolean {
+  const v = caseTalkEnv();
+  if (!v || !casesFor(s, memberId) || !seedCache) return false;
+  return v === "all" || !!getsOwners(seedCache.seed, s, memberIndex(seedCache.seed, s).byId.get(memberId) ?? null);
 }
 /** The case study page and the links for each buyer (RN_PULSE_CASE), or the two-page case studies, which stand on them, are on for this member. */
 export const pulseCaseFor = (s: State, memberId: string): boolean => pulsePageOn() || casesFor(s, memberId);
@@ -17090,8 +17097,8 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
           const k = asPrinted(seed, s, cut ? withoutListing(seed, s, c, cut) : c);
           const o = k.outcomes.find((x) => x.k?.trim() && x.before?.trim() && x.after?.trim()) ?? null;
           // Hidden-client-safe: the client by its label unless named, and the title without the client's name or website.
-          const hide = (t: string) => (k.clientNamed ? t : scrubClient(t, clientSpellings(k.clientName, k.clientSite)));
-          return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : k.clientLabel, industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: hide(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
+          const hide = (t: string) => (k.clientNamed ? t : scrubClient(t, spellingsOf(k), "the client", { own: [memberIndex(seed, s).byId.get(memberId)?.name ?? ""], people: peopleOf(k) }));
+          return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : labelOut(k), industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: hide(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
         })
     : [];
   const strict = cases.length > 0 && !!needEnv() && needFor(seed, s, memberIndex(seed, s).byId.get(memberId) ?? null);

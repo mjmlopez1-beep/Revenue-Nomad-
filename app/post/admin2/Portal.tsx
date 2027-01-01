@@ -1214,7 +1214,7 @@ function DataQuality({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots 
 
 /** Nothing wrong with the site, its answers or the disk. */
 export const healthy = (a: Admin, up: boolean) => up && (a.errors?.now.errors ?? 0) === 0 && !a.storage?.warn;
-function SystemHealth({ a, up }: { a: Admin; up: boolean }) {
+function SystemHealth({ a, up, early }: { a: Admin; up: boolean; early?: PortalReport["early"] }) {
   const errs = a.errors?.now.errors ?? 0;
   const ok = healthy(a, up);
   const u = a.health?.usage;
@@ -1224,6 +1224,17 @@ function SystemHealth({ a, up }: { a: Admin; up: boolean }) {
       <Card wide tag={ok ? "Healthy" : "Needs you"} tone={ok ? "" : "amber"} title={ok ? "Everything is running" : "Something needs a look"} line={up ? "Site, saved data and the disk all answer." : "The site, saved data or the disk didn't answer."} data="status" />
       {a.storage ? <Storage s={a.storage} /> : null}
       {a.errors ? <ServerErrors e={a.errors} /> : null}
+      {early ? (
+        <Card title="Case studies before their privacy day" line="Dec 31, 14:30 UTC to Jan 1, 12:00 UTC" data="early-cases">
+          <Rows
+            items={[
+              ["Links with reading time kept", n0(early.links)],
+              ["Seconds of reading kept", n0(early.seconds)],
+              ["Companies added, at most", n0(early.companies)],
+            ]}
+          />
+        </Card>
+      ) : null}
       <Card title={u ? (u.heavy ? `${plural(u.heavy, "member", "members")} past the heavy line today` : "No heavy usage today") : "No usage counted yet"} data="usage">
         {u ? (
           <Rows

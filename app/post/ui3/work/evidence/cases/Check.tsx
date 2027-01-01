@@ -4,7 +4,7 @@
  * comes from, changes or takes out any of them, says whether the client may be named, and taps Looks right. Only then can the
  * case study go anywhere.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useFormEnd, useKept } from "../../../../../ui/keepForm";
 import { BrandLogo } from "../../../../../ui/BrandLogo";
 import { useOver } from "../../../../../ui/instant";
@@ -23,7 +23,7 @@ import { chartStart, docOf, monthName, nameOf, theirs } from "./model";
 const TITLE: Record<string, string> = { client: "The client while hidden", does: "What they do", role: "Your title", dates: "When you worked there", head: "The headline", sit: "The situation", built: "What you built", now: "What is different now", quote: "The quote", chart: "The chart", owned: "What you owned", steps: "The dates", quote2: "The second quote", still: "Still running today" };
 
 /** One part's own controls, and what saving it sends. */
-function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: PaperDoc; part: PaperPart; view: api.CasesView; onRow: (r: api.CaseRow) => void; onClose: () => void }) {
+function Editor({ row, d, part, view, onRow, onSaved, onClose }: { row: api.CaseRow; d: PaperDoc; part: PaperPart; view: api.CasesView; onRow: (r: api.CaseRow) => void; onSaved: (r: api.CaseRow) => void; onClose: () => void }) {
   const toast = useToast();
   const c = row.c;
   const pick = choicesFor(c.fn);
@@ -32,7 +32,7 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
   useFormEnd(form);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [t, setT] = useKept(form, "t", () => ({ client: c.clientLabel, does: c.page.does ?? "", role: c.role, head: d.head, sit: d.sit, built: d.built, now: c.page.now ?? "", still: (c.page.still ?? []).join("\n") })[part as "head"] ?? "");
+  const [t, setT] = useKept(form, "t", () => ({ client: c.clientLabel, does: c.page.does ?? "", role: c.role, head: d.head, sit: d.sit, built: c.page.did?.length ? d.built : c.answers.did, now: c.page.now ?? "", still: (c.page.still ?? []).join("\n") })[part as "head"] ?? "");
   const [start, setStart] = useKept(form, "start", c.start);
   const [end, setEnd] = useKept(form, "end", c.end);
   // An old case's numbers are its outcomes; its first change gives it a page of its own.
@@ -52,7 +52,7 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
     if (api.failed(r)) return setErr(r.error);
     onRow(r);
     toast("Saved");
-    onClose();
+    onSaved(r);
   };
   const save = () => {
     if (n) {
@@ -74,7 +74,8 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
     if (part === "still") return void send({ still: t.split("\n").map((x) => x.trim()).filter(Boolean) });
     if (part === "client") return void send({ label: t });
     if ((part === "sit" || part === "built") && !t.trim()) return setErr("This part needs a few words");
-    void send({ [part]: t });
+    // Typed here, a title is shown as it was typed.
+    void send({ [part]: t, ...(part === "role" ? { titled: true } : {}) });
   };
   const out = () => {
     if (n) {
@@ -83,6 +84,17 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
     }
     void send({ [part]: part === "owned" || part === "steps" || part === "still" ? [] : part === "head" || part === "does" ? "" : null });
   };
+  // Opened for a blank: it is selected, so typing fills it.
+  const hole = row.blank?.part === part ? row.blank.text : "";
+  const toBlank = useCallback(
+    (el: HTMLInputElement | HTMLTextAreaElement | null) => {
+      const i = el && hole ? el.value.indexOf(hole) : -1;
+      if (!el || i < 0) return;
+      el.focus();
+      el.setSelectionRange(i, i + hole.length);
+    },
+    [hole],
+  );
   const canGo = !!n || ["quote", "quote2", "chart", "owned", "steps", "still", "does"].includes(part) || (part === "head" && !!c.page.head);
   let body: ReactNode;
   if (n) body = <NumRow d={n} set={(x) => setNums(nums.map((y, k) => (k === Number(j) ? { ...x, own: true } : y)))} />;
@@ -102,10 +114,10 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
     );
   else {
     const long = part === "sit" || part === "built" || part === "still";
-    const max = { client: 80, does: L.does, role: 80, head: L.head, sit: 600, built: 600, now: L.now, still: L.still * (L.stillItem + 1) }[part as "head"] ?? 120;
+    const max = { client: 80, does: L.does, role: 80, head: L.head, sit: Math.max(600, c.answers.problem.length), built: Math.max(600, c.answers.did.length), now: L.now, still: L.still * (L.stillItem + 1) }[part as "head"] ?? 120;
     body = (
       <Field label={part === "still" ? "One a line" : "The words on the page"}>
-        {long ? <textarea className="cst-in cst-tall" rows={4} maxLength={max} value={t} onChange={(e) => setT(e.target.value)} /> : <input className="cst-in" maxLength={max} value={t} onChange={(e) => setT(e.target.value)} />}
+        {long ? <textarea ref={toBlank} className="cst-in cst-tall" rows={4} maxLength={max} value={t} onChange={(e) => setT(e.target.value)} /> : <input ref={toBlank} className="cst-in" maxLength={max} value={t} onChange={(e) => setT(e.target.value)} />}
       </Field>
     );
   }
@@ -177,8 +189,11 @@ export function HideSwitch({ row: held, onRow }: { row: api.CaseRow; onRow: (r: 
   );
 }
 
-export function Check({ row, view, onRow, onDone }: { row: api.CaseRow; view: api.CasesView; onRow: (r: api.CaseRow) => void; onDone: (r: api.CaseRow) => void }) {
-  const [part, setPart] = useState<PaperPart | null>(null);
+/** The line with a blank left in it. The result has its own question (Flow), not a line. */
+const partOf = (r: api.CaseRow): PaperPart | null => (r.blank && r.blank.part !== "result" ? r.blank.part : null);
+
+export function Check({ row, view, first, onRow, onDone }: { row: api.CaseRow; view: api.CasesView; /** The line it opens on. */ first?: PaperPart; onRow: (r: api.CaseRow) => void; onDone: (r: api.CaseRow) => void }) {
+  const [part, setPart] = useState<PaperPart | null>(first ?? partOf(row));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const d = docOf(row.c, view.me);
@@ -200,14 +215,14 @@ export function Check({ row, view, onRow, onDone }: { row: api.CaseRow; view: ap
   return (
     <div className="cst-ck" data-check>
       <div className="cst-ckl">
-        <h1>Tap any line to change it</h1>
+        <h1>{row.blank ? "One line is not finished" : "Tap any line to change it"}</h1>
         <p className="cst-sub cst-ckn">{nameOf(row.c)}</p>
         {row.checks.map((x) => (
           <p key={x} className="cst-frm wrn">
             {x}
           </p>
         ))}
-        {part ? <Editor key={part} row={row} d={d} part={part} view={view} onRow={onRow} onClose={() => setPart(null)} /> : null}
+        {part ? <Editor key={part} row={row} d={d} part={part} view={view} onRow={onRow} onSaved={(r) => setPart(partOf(r))} onClose={() => setPart(null)} /> : null}
         <HideSwitch row={row} onRow={onRow} />
         {err ? (
           <p className="cst-err" role="alert">
@@ -215,9 +230,17 @@ export function Check({ row, view, onRow, onDone }: { row: api.CaseRow; view: ap
           </p>
         ) : null}
         <div className="cst-acts">
-          <button type="button" className="m-btn m-btn-primary cst-b1" disabled={busy} data-looks-right onClick={() => void done()}>
-            {row.at === "ready" ? "Done" : "Looks right"}
-          </button>
+          {row.blank ? (
+            part === partOf(row) ? null : (
+              <button type="button" className="m-btn m-btn-primary cst-b1" data-finish-line onClick={() => setPart(partOf(row))}>
+                Finish this line
+              </button>
+            )
+          ) : (
+            <button type="button" className="m-btn m-btn-primary cst-b1" disabled={busy} data-looks-right onClick={() => void done()}>
+              {row.at === "ready" ? "Done" : "Looks right"}
+            </button>
+          )}
         </div>
       </div>
       <div className="cst-page">
