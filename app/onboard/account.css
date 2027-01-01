@@ -1,0 +1,110 @@
+/* Set-up's account menu (setupParts.tsx AccountMenu) and Not now, in AutoSetup's and Setup's headers. Tokens of either look. */
+.ob-acct {
+  position: relative;
+  flex: none;
+}
+.ob-acct-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--m-ink, var(--ink));
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ob-acct-btn:hover {
+  background: var(--m-panel-2, var(--surface-2));
+}
+.ob-acct-av {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--m-forest-wash, var(--pine-8));
+  color: var(--m-forest-ink, var(--pine));
+  font-weight: 700;
+  font-size: 13px;
+}
+.ob-acct-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .ob-acct-name {
+    display: none;
+  }
+}
+.ob-acct-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--m-line, var(--line));
+  border-radius: 12px;
+  background: var(--m-panel, var(--surface));
+  box-shadow: 0 12px 32px rgba(15, 22, 19, 0.16);
+}
+.ob-acct-who {
+  margin: 0;
+  padding: 8px 10px 10px;
+  font-size: 13px;
+  color: var(--m-muted, var(--muted));
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.ob-acct-who strong {
+  color: var(--m-ink, var(--ink));
+}
+.ob-acct-menu [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--m-ink, var(--ink));
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.ob-acct-menu [role="menuitem"]:hover,
+.ob-acct-menu [role="menuitem"]:focus-visible {
+  background: var(--m-panel-2, var(--surface-2));
+}
+.as-top-r {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.as-later {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--m-muted, var(--muted));
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.as-later:hover {
+  color: var(--m-ink, var(--ink));
+}
+.as-bad {
+  color: var(--m-rust, var(--red)) !important;
+}

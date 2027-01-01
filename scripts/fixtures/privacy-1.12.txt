@@ -1,0 +1,303 @@
+Who we are
+Merlin is a data exchange for fractional operators, at merlin.revenuenomad.com. It is run by Revenue Nomad, a firm of fractional executives. In this policy, "we" and "us" mean Revenue Nomad, and "members" means people with a Merlin account.
+This policy says what Merlin collects, where it comes from, how it is used, who receives it, how long it is kept and how to remove it. It is written from Merlin's code. Questions? Write to us from
+revenuenomad.com
+.
+What we collect and where it comes from
+From you, when you are a member
+Your account: your email address, your name, the sign-in links and codes Merlin emails you, and the date you agreed to this policy and its version.
+Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, your choices on emails and alerts, and, once Evidence Bank asks for them and you give them, the link to your booking page and the email your case studies show.
+Your time zone: the last one your browser reported, kept so your days in Merlin and in its emails follow your own day, and scheduled emails reach you at the right hour.
+The email you join with. If it is at your own firm's website, and Merlin already had an email for you on a seat that is yours, yours takes its place there. Members can open it with credits, as they could the old one. When your account's data is deleted, yours comes off and the old one is back.
+Your Revenue Nomad profile. During set-up, and when you visit later, Merlin looks for your Revenue Nomad profile with the email you sign in with. The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service. The address of a Google account you connect is never sent to Revenue Nomad. When there is a profile, Merlin keeps a copy of what it uses from the answer, even before you use it: your past clients with your role and dates there, your function, your one line, your industries, your hourly rate, your availability, your badge and score, how many reviews you have, and the link to your profile page. If you build case studies from the profile, Merlin also keeps a scrambled mark for each client and job it read, so a case study you removed does not come back. The marks stay when the copy is deleted. The number of reviews and the marks start once Evidence Bank has Build from my profile. Once Revenue Nomad turns on Use my profile, the copy also holds your results at each client and your ideal client. When there is none, Merlin keeps that answer. It asks again when you visit, at most about once a week unless you ask sooner. When it finds your profile again, the new copy replaces the old one. In this lookup Merlin does not take your name, location, photo or the words of your reviews. If you add nothing from it, Merlin deletes the copy 30 days after the last lookup. If you do, the copy stays until your account's data is deleted.
+Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it. Then your past clients, function, one line and ideal client can go on it, and other members can see your past clients and one line. Once Revenue Nomad turns on Use my profile, one tap adds them, your results become drafts in your Evidence Bank, and your badge and score show on your card until you turn that off in Settings. Your hourly rate, your drafts and your profile link show only to you.
+What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See "What other members see" below.
+Your messages to other members, and the reports you make about a message.
+Your pipeline: the companies you reached out to, its stages, your notes and follow-ups, the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type. More people on a deal, call notes, reminders and prices start once Your pipeline has them.
+What you keep in Money: your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email. This starts once Money is on Your pipeline. If you ask Claude or ChatGPT to set up Money, the clients, prices, dates and monthly amounts it sends are kept for you alone, and count only after you check them.
+Once Merlin adds companies from Money and case studies, it works like this. When you add a client in Money or finish a case study, a company Merlin does not have yet is added for every member to see, by its name and website only. Nothing says who added it or that they are your client. A client whose name you hid in a case study is not added. A company already added stays if you remove the client, hide the name later or close your account.
+Your proposals: drafts, the lines you accept from a call, and what you send for signature. A call's transcript is read in your browser and not sent to Merlin, and only the lines you use are saved. If you ask Merlin to draft it, the transcript and the draft's inputs go to Anthropic to write that draft. Merlin keeps the draft, not the transcript. For the look of a proposal or a case study, Merlin reads the colors and the logo on the client's own public website. Nothing about you or the client's people is sent.
+Earlier versions of a proposal: when you accept a change Merlin made, or bring a version back, the version before is kept with the proposal (up to 20) so you can compare it or restore it. Only you see them.
+Your own templates, if you upload a past proposal: the headings and text read from it. The file itself is not kept.
+Your saved signature, if you set one: the words you typed, or the drawing, kept privately on Merlin's server. Only you can apply it. Each time you sign a proposal or a document with it, a copy goes with that signed record, with the time and how it was applied. You can replace or delete it at any time.
+Granola. Only if you connect Granola. Merlin asks Granola, as you, for your recent calls: when each was, its title and who was on it. It reads a call's transcript when you pick that call. When you open the list of people to invite, it looks at who was on your recent calls. Merlin keeps the connection, encrypted, and never a transcript. If you connected it with a key, Merlin shows you its last four characters.
+Your Evidence Bank: each case study you make or have Claude or ChatGPT save, with the client, the work, the dates, the numbers and where each came from, a chart, any quote with who said it and their title, and the client's logo and color. Only you see it until you share it, put it on your card or put it in a proposal. The newer parts of a case study start once Evidence Bank has them: the client's logo and color, and Build from my profile.
+Case studies from your Revenue Nomad page: when you tap Build from my profile in Evidence Bank, Merlin reads your public Revenue Nomad profile page once. It takes your past clients, what you wrote about the work and, for a review, one sentence of it, the reviewer's name and title, its date and whether they would hire you again. It never keeps a reviewer's email address. The case studies are yours alone until you share one, and you can delete each of them.
+What your Clay finds, if you connect Clay: the work email your own Clay account found for a person, kept encrypted as your private contact data, with when. It is private to you until you add it: Merlin uses it for your own drafts, workflows and invites, and only when you tap Add to Merlin does it go into the exchange, as a fact you added that earns credits like any other. Nothing is added without your tap, and members can't export it. Your Clay access tokens are kept encrypted too, with the masked name of your Clay workspace.
+Documents you upload to be signed: the PDF, the fields you place and the people who sign. The file is stored privately on Merlin's server, for you and the people you send it to, and is never shown to other members.
+Your writing voice, if you set it: a few style choices, such as how you open and close a note.
+Your plan and payments: your plan, its dates and the amounts paid. Stripe holds the card.
+From public sources, about companies
+Company websites: about texts, how the company sells, where the company is, how many people work there, when it was founded, the money it has raised, careers pages, a company's icon, and who leads each function. Merlin reads robots.txt first for these pages.
+The names and titles of company leaders, as a company prints them on its own website. Merlin keeps these names only for companies with their headquarters in the United States, only for a function's leader and the company's top leader, and never for someone who asked us to remove them.
+Public job boards and the public job feeds of applicant tracking systems, for open fractional roles.
+SEC EDGAR's public Form D filings, for funding events at companies already on Merlin.
+Names on seats
+A seat is a fractional role at a company. The name of the person who held it comes from members, or from Revenue Nomad's research of public professional profiles for people based in the United States. A name from research is marked as not yet confirmed until the person claims the seat, two members confirm it, or we check it. We may write to someone named on a seat so they can claim it or take their name off. Anyone can take their name off a seat at
+Remove my name
+, with no account.
+Merlin also keeps work emails and phones of people who are not members. See
+People who are not members
+.
+From Google, only if you connect it
+Read-only access to your calendar and contacts. Exactly what Merlin reads, and what it never reads, is in
+Google user data
+.
+From a connections file you upload, only if you upload it
+You can upload a connections file you exported from your own account. Merlin keeps each connection's first and last name, company, position, the day you connected, their profile address, and their email when the file includes it. When a file has no company, position or email, Merlin places a connection only by their profile address, when it is the same as a person on file, never by their name. It is used only to show you your own ways into companies, and fractionals you could invite to Merlin, in the app and in Merlin's emails to you. Only you see it, apart from what your pods see, and you can delete it at any time.
+From people who sign a proposal
+When a member sends a proposal or a document for signature, Merlin keeps the signer's name, email and title as the member entered them. When the signer opens, confirms and signs it, Merlin records the time, their IP address and device (browser), the email code they confirmed, their typed name or drawn signature, what they filled in, the option and add-ons they picked when the proposal offered a choice, the consent they agreed to, and a fingerprint (SHA-256) of the exact document. This audit trail is kept with the signed copy and shared with everyone who signed it. On something signed before December 28, 2026, the internet address on the record may be our host's, not the signer's.
+A question a signer asks from the proposal's page is emailed to the member who sent it, and its first 300 characters go on the audit trail. If a signer passes the proposal to someone else to sign, Merlin keeps the name, title and email they give for that person, emails that person their own link, and tells the member.
+A signing link works for 30 days unless the sender picked another length (14, 60 or 90 days) or no end date. Until it is signed or declined, Merlin can email the signer a reminder for the sender: 2 days after it was sent if it hasn't been opened, 7 days after if it hasn't been signed, and 2 days before the link closes. The sender can switch each one off, and they stop the moment it is signed, declined or withdrawn.
+Once it is signed, Merlin makes a PDF of it as signed, with the audit trail, keeps it privately on its own server and emails it to both sides. The PDF is sealed: a fingerprint of the file (SHA-256), signed with Merlin's own key. Anyone holding a copy can check it at
+Check a copy
+, with no account: the file dropped there is read in memory to work out its fingerprint, and is never stored, logged or sent anywhere. The answer says only whether it matches and, if so, who signed and when.
+While the link is open, the sender also sees when it was opened, how many people opened it, roughly how long each section and price option was read, and which option and add-ons were picked, so they know when to follow up. The page says so near its foot. Once it is signed, reading is no longer counted: only a download of the signed PDF from its page is, and that page says so too. Merlin tells one reader's browser from another with a random id in a cookie on the signing page, keeps only a scrambled form of it, and never uses the IP address or a fingerprint of the device for this. Only the sender sees it.
+When a member shares a case study
+A member on Pro can send a prospect a link to one of their case studies. This is how it works for the member.
+A page you share names your client, with their logo and color, unless you turn on Hide the client's name. Hiding takes the name, logo and color off the page, its links, its PDF, your drafts and the proposals you already sent.
+You type who the link is for: a name and, if you like, their company and email. Merlin sends them nothing.
+While the link is on, Merlin records when the page was opened, about how long each part of it was on screen, and whether the reader tapped to say they want to talk. It counts an opening once the page has been on screen for 2 seconds. It does not ask the reader for an address.
+When it is opened, Merlin tells you with the name you typed, such as "Dana opened your case study". Merlin knows the link, not the person: a link passed on is opened by someone else.
+The page and its PDF show your name, title, headshot and an email address: the one you sign in with, unless you type another. The Talk button opens your booking page if you gave one, or an email to you. The page can show a review that a client left on your public Revenue Nomad profile, with the reviewer's name and title.
+These parts start once Evidence Bank has them: the client's logo and color, hiding the client everywhere at once, the PDF, the email on the page, the Talk button and the time on each part. Until then, Hide the client's name hides the client on the one link you turn it on for.
+If someone sent you such a link: only the member who sent it sees when it is opened, and the page says so near its foot. Merlin tells one reader from another with a random id in a cookie on that page, keeps only a scrambled form of that id, and never uses your IP address or a fingerprint of your device for this. The member can turn the link off at any time, and the page then reads "This page is no longer shared."
+When you use the site
+Merlin sets a sign-in cookie for members, short-lived cookies while you connect Google or Slack, and on a signing page the reader cookie above. It saves a few preferences in your browser's own storage. Merlin uses your IP address, in memory only, to limit how often requests can be made. It also keeps a scrambled form of the last 5 networks you used Merlin from, only to check that an invite went to someone else, until your personal data is deleted. Merlin loads no outside scripts, fonts, analytics, trackers or ad tags. Merlin keeps its own record of how members use it, on its own server.
+The steps you take in Merlin
+Merlin records how you use it, so Revenue Nomad can fix what gets in your way and offer you help.
+What it records: the pages you open, the steps you take, such as "Saved a company" or "Added a company to the pipeline", when, about how long you spend in Merlin, whether you were on a phone or a computer, and any error you see.
+What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.
+Who sees it: Revenue Nomad's admins, beside your name. Never another member, and never an analytics or ad company.
+Beside that, admins see which apps you connected, such as Google or Slack, and never what is in them. Admins also see which members you connected with on Merlin.
+When it starts: From January 1, 2027, Merlin records the steps every member takes, unless they turn it off in Settings. Turning it off deletes them. If you joined with version 1.9 or later, it started as you joined. Nothing from before your start is recorded. Until January 1, 2027, for everyone else, Merlin counts how it is used as totals only.
+How long Merlin keeps it: 180 days step by step, then weekly totals for up to 25 months.
+How to turn it off: "Let Merlin record what I do", in
+Settings, under Privacy
+. From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin's backups are gone within 30 days. Admins no longer see your apps or the members you connected with.
+What runs your account is not part of that switch. Revenue Nomad's admins see your name, email address and plan, your credits and what earned or spent them, the facts you added, when you first opened a company and how many you opened, the seats you claimed, how you joined, whom you invited and who of them joined, and when you last visited.
+How we use it
+To run the exchange: show members what is known about companies, seats and open roles, and keep the credits fair.
+To show you your own warm paths, your network, your pipeline and Crystal Ball, ranked for you.
+To add up what your clients pay you, month by month, for you alone.
+To send the emails and alerts you asked for, and the ones the service needs, such as sign-in links and plan notices.
+To find work emails of people at companies on Merlin, for members. See
+People who are not members
+.
+To take payment for Pro and top-ups.
+To send proposals and documents for signature, remind the person who signs, tell the sender when it is opened and signed, and keep the signed record.
+To keep Merlin safe: limit abuse, review a reported message, and fix problems.
+To see how members use Merlin, fix what gets in their way and offer help. See
+The steps you take in Merlin
+. Admins never see who is in the contacts a member brings in, except the people they invite. They never see which companies are in a member's pipeline, or their notes.
+Companies that look at fractionals
+Merlin tells a fractional which companies looked at their Revenue Nomad profile, or at their own website once they add Merlin's line to it. It names a company, and never tries to name the person who visited.
+What Merlin gets: the visitor's internet address, their browser's name and time zone, which profile or what kind of page it was (home, pricing, about or other), and the day.
+What happens to the internet address: Merlin uses it to find whose network it is, and does not keep it. For that it goes to Firecrawl and the lookup sources Firecrawl uses, with nothing else about the visit. They are also asked what kind of network it belongs to, by that network's public number. If the address has a name of its own, Merlin checks that name in the internet's public directory of names. So that it doesn't ask twice, Merlin's memory holds a scrambled form of the address for up to 30 days. That form is never saved. Railway, which runs Merlin's server, keeps its own log of requests to it, and that log holds internet addresses.
+Who is left out: a browser that sends Do Not Track or Global Privacy Control, a browser whose time zone is outside the United States or is Pacific Time, California's, and robots. Merlin asks nobody about them. Merlin learns that any other address is in California only from its first lookup, at Firecrawl and IPinfo. It never sends that address to another lookup source.
+Your own website: add only one that is yours, and put the words Merlin gives you on its privacy page. When a company on Merlin has that website, Merlin may ask you whether it is your own firm. Merlin keeps your yes and its day until you take the website off. The website of your client or a company in your pipeline can't be added.
+If you visited a fractional's website: turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up. Merlin saves which company visited, when it can tell, and nothing that says who you are.
+Which companies are named: only one that its own network, its own address or two sources point to. Merlin leaves out what it finds to be a home or phone network, a school, government, a hotel, guest wifi, a shared office, a VPN or a web filter. When it isn't sure, it names nobody.
+What Merlin keeps of a visit: the day, the company, the place it looked at and the kind of page, for 60 days. For each of your places, the day it was last heard from, never the time. The names of the companies go 60 days after their last visit. If Merlin's owner marked a name right or wrong, that word stays with a scrambled form of the name, so the same name is treated the same way if it comes back.
+What Merlin keeps about you: which companies you were shown, until 60 days after each was last shown to you, and those shown by name on a paid plan with the month each counts in. How many paid lookups the visits to your places used in a month, for 60 days after that month begins. The day you first acted on one, by adding it to your pipeline or writing to it, never which one, for 400 days. The function you go by here: a new one counts after 7 days. A company you say is wrong, until you take that back or close your account, so it stays hidden.
+Who sees it: the fractional whose place it was. The company's name shows on a paid plan, or when they already have that company open on Merlin. Without it Merlin says only what kind of company it is, in words that fit 5 companies on Merlin or more. Others are told only that a company looked at 3 or more other fractionals in 7 days, never at whom: those in the same function, once 10 or more others in it have a place here. With fewer, it is said of fractionals in every function together, once 10 or more others have one. At most 10 members are told that of one company. Merlin's owner sees which companies were named, to check the names, and never whose page they read.
+The list others are told from: once a day Merlin saves the company, the function or "all of them", the functions a member works there in, and the day it goes, 7 days after the visit at the latest. No member is in it, so it stays until that day whoever turns a place off or closes their account.
+Merlin's own public pages: Merlin also looks up which company visits its own public pages, such as the home page, the rates and this policy. Only Merlin's owner sees that. The same rules hold and the same visitors are left out: a browser that asks not to be tracked is counted, and nothing about it is kept. A member who is signed in is never looked up there, and nor is anyone who opens a personal link, such as an invite, a proposal or a case study. Merlin keeps the day, the company and the kind of page for 60 days, and counts of all visits together for 400 days.
+Your own clients: a company you work with shows to you as your client. From the day after you add a seat there, others in your function are not told that it looked at other fractionals.
+Your choice: turn a place off in Crystal Ball, under Who's looking, and Merlin stops there at once. Take a website off there, and its visits go with it. Closing your account deletes your places, every day a company looked at them, and what you were shown. A profile you had turned off stays noted as off for the 30 days in which your account can come back. If you were one of the 10, that somebody was stays, with no name.
+The best person to contact: beside a company, Merlin can show someone who works there, from the people already on Merlin. It does not say that they were the one who looked.
+In Slack, if you connect it: the same as in Merlin. Without a paid plan it says what kind of company looked, not its name.
+Merlin sets no cookie and saves nothing in the visitor's browser. The script that reports a page view is a file Merlin serves. Merlin's usual line does not ask for it in a browser that sends Do Not Track or Global Privacy Control. The plain line, for websites that block scripts written in their pages, cannot check first, so there every browser asks for it. On Merlin's own pages it is part of the page.
+People who are not members
+Merlin holds work facts about people at companies: a name, a title, a public profile link and, for some, a work email or phone. They come from members, from company websites, from public professional profiles and from lookup services.
+Work emails: to find one, Merlin sends a person's full name with their company's website, or the link to their public profile, to Firecrawl and the lookup services it uses. It may also search the web for that name. Merlin keeps an address only when the service says it is a real work address.
+Merlin can also read the email address a fractional publishes on their own business website, for people in the United States only, to invite them to join Merlin or claim their seats, and to show members.
+Who sees it: members. A person's work email or phone opens only for a member who spends credits on it. Members earn credits, and can buy them.
+Merlin never looks up an email for someone it knows is in California or outside the United States, or who asked to be removed. Someone whose own place on file is California shows to no member, except to a member who typed them in. Merlin does not know everyone's place.
+Your name, email or phone is on Merlin and you want it off? Use Remove my name. You need no account. It takes them off every company's record there and they stay off. Drafts of a note to you that nobody has approved are deleted. What a member typed in their own notes or pipeline stays with that member until they delete it. A note they sent you leaves a record of your address and the day for 90 days.
+You can also write to us to ask what Merlin has about you, or to correct it.
+Remove my name
+What we never do
+We never sell what is private to you: your contacts, calendar, pipeline, notes, clients, prices, calls, messages or files.
+We never sell a list of people. A member opens the work email or phone of people they pick, with credits.
+We never use Google data for advertising, and we show no ads.
+We never use your data to train anyone's models. Merlin sends words of yours to Anthropic only after you say yes to that use.
+Each use is listed below
+. Merlin also sends Anthropic's API the words of companies' own public web pages, to read what they do and who they sell to. Nothing about a member goes with them.
+We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their members see names of people you know, unless you turn that off. See "What other members see" below.
+In your Google account, we never read the text or subject of an email, or a meeting's title, description or location.
+Google user data
+Merlin's use and transfer to any other app of information received from Google APIs will adhere to the
+Google API Services User Data Policy
+, including the Limited Use requirements.
+Connecting Google is optional. Merlin asks for read-only access. It never changes, sends or deletes anything in your Google account.
+What Merlin reads
+Your Google account's email address, so we know which account you connected.
+Calendar events (read-only): when each event starts, whether it was cancelled, and its guests: their email address, name, whether they accepted, and who sent the invite. Never an event's title, description, location or attachments. Merlin asks Google to leave those out, so they never reach Merlin.
+Your list of calendars (read-only): to find the other calendars you own besides your main one. Merlin reads at most 10 calendars in all.
+Your contacts (read-only): each saved contact's name, email addresses, company and job title.
+Your other contacts (read-only): the names and email addresses of people Google keeps as other contacts, such as people you emailed who aren't saved.
+Gmail, only if you add it (read-only): the From, To, Cc and Date lines of your messages, and the lines and Gmail labels that mark bulk mail, for the past 24 months. Never a subject, a snippet, the text of an email or an attachment.
+Merlin reads the past 24 months and the next 30 days of your calendar, and reads again about once a day while you stay connected; if you connected with Find who I know, it reads again only when you ask until you choose who to keep.
+How Merlin uses it
+Google data is used only to show you your own warm paths, meetings and pipeline: who you know at companies on Merlin, how recently you were in touch, meetings that move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know. Merlin also tells you when someone you know has a new job. With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account and its alert emails name nobody only that account knows.
+The people in your pods see the name, title and company of people you know, how well you know them, and where you know a fractional who worked there. That covers the files you upload and Google (your contacts, calendar and Gmail headers, whichever you connected when Merlin said so). Pod-mates never see an email address or phone number, and nothing leaves the pod. The name stays hidden for someone at a company in California or outside the US, and someone who asked to be removed never shows. You can turn names off at any time in Settings or your pod, say no to one pod, or hide anyone in What you share.
+If you add Gmail, Merlin uses who each email was between and when for two things. Your pipeline: an email out to someone at a company moves that deal to Sent, a reply from them moves it to Replied, and a first email to a company in your Crystal Ball opens a pipeline card for it. Your network: the companies you email and how recently.
+Inviting the fractionals you know
+Merlin emails only the people you pick, once, with one reminder. After you connect Google or upload a file of your connections, Merlin can show you the people in your own contacts whose title says they work as a fractional or interim leader, and who aren't on Merlin yet. Nothing is picked for you. Merlin emails your invite only to the people you tick, or to everyone listed when you tap Invite all, and never to anyone else in your contacts.
+Each person gets your invite once, and one reminder 5 days later if they haven't joined. The invite closes after 7 days. Merlin never invites them again for you.
+Merlin sends up to 50 a day for you. Nobody who was invited in the last 90 days, who is a member already, or who asked Merlin not to email them is listed.
+Every invite has a Don't email me again link. Merlin keeps only a one-way code of that address, so no member can invite it by email again.
+Merlin keeps who you invited, when, and whether they joined, so you both get your credits. The address is deleted once the invite closes.
+What Merlin keeps
+Conclusions, not your calendar or address book. For each company on Merlin: counts and dates of meetings and contacts, and up to 8 people there with their name, email and title. A limited list of people you know well at companies not on Merlin. What you said about a company or a person, such as "Not a relationship". And the Google access token, encrypted.
+When you use Find who I know, Merlin holds the people it found for you alone for up to 30 days, or until you choose Keep or Not now. It then keeps the people you picked. For the others it keeps only a code that stops them from coming back, unless their company becomes an open deal in your pipeline.
+From Gmail: for each company, when you last emailed someone there and when they last wrote to you, with counts, and up to 8 people there with the name and address on the email. Merlin keeps no message, subject or header it reads beyond these.
+What Merlin never does with it
+Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods. Admins see whether your Google connection worked and how many members connected Google, never what is in it.
+Sell it.
+Use it for advertising.
+Use it to train AI models, ours or anyone else's.
+Add it to shared counts, other members' results or Crystal Ball's shared model, apart from what your pods see.
+Email anyone in your contacts you didn't pick.
+Let people read it. Humans at Revenue Nomad don't read your Google data, except with your permission, for security (such as looking into abuse), or as the law requires.
+Transfers
+Merlin transfers Google data to no one, with five exceptions you control. The people you pick on Invite the fractionals you know get your invite by email (see above). And if you add Merlin's connector to Claude, ChatGPT or another app and ask it about your network, Merlin answers with the companies you know people at, how many people and how many of them decide, how warm each is, how often you met, when you were last in touch and when you next meet, and past clients your calendar suggests. It never sends your contacts' names or email addresses that way. See
+Claude or ChatGPT, if you connect it
+. And with your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it. And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number. Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share. You can turn names off at any time in Settings. And a number alone, such as how many ways in you have at a company, can be in the alerts and workflows you send to your own email or Slack.
+Disconnecting
+On Your network, Disconnect and delete everything revokes Merlin's access at Google and deletes everything Merlin kept from your Google account. That includes what came from Google on Your pipeline. An entry Merlin opened from your Gmail alone is deleted. An entry you acted on in Merlin, such as a note you sent, a message, a proposal or your seat, stays with its stages and dates, but without the contact's name, title or email from Google and without the Gmail and calendar details that moved it.
+You can also remove Merlin in your Google Account's security settings. That stops Merlin's access. Merlin finds out at its next read, and Your network shows the date. If you don't reconnect within 30 days of that date, Merlin deletes what it read from Google, in the same way as Disconnect and delete everything. What Claude or ChatGPT saved stays until you delete it.
+Claude or ChatGPT, if you connect it
+You can connect Merlin to Claude, ChatGPT or another app you use. It then asks Merlin as you, after you say yes, and gets what you would see in Merlin, with the same locks and credits.
+What it can read, as you: companies, seats, people and open roles you can see, your credits and plan, your pipeline with your notes on it, your proposals, your case studies with their quotes and who said them, the past clients you have no case study for with your role and dates there, your writing voice, your saved searches, referrals to and from you, and your Granola calls' times and guests if you connected Granola. On a deal in your pipeline, that includes its price, the month work starts, the first name of the main person you typed in, the days of your calls and reminders, and how a call went, but not the note you wrote about that call or a reminder's words. From your network it reads companies and how well you know people there, never a contact's name or email. It can also read whether you added your Revenue Nomad profile, and your badge level if you did.
+What it can save, when you ask it to: a fact, a person or a seat, a company to follow, an alert, a change in your pipeline, a draft proposal, a case study, your writing voice, a draft of your set-up, and what it learned about your network from your own inbox, never an email's text.
+What it must ask you first: spending credits, referring a company and sending something for signature. It can put an email in front of you, and only your tap in Merlin sends it.
+ChatGPT gets less. Merlin leaves out open roles it knows came from job boards that haven't cleared their listings for it. And it can't spend your credits: you open a locked fact in Merlin.
+Merlin keeps a log for 90 days of which tool ran, when and what it cost, never what was asked or answered. What Claude or ChatGPT does with an answer is set by your own account there. You can switch off any tool, or disconnect it, on Agent access.
+Who we share it with
+We share personal data only with these. Each gets what its own job needs:
+Railway (hosting)
+Runs Merlin's server and stores its data.
+Backup storage
+Copies of Merlin's data and of the files members upload, such as signed proposals, kept in a storage bucket Revenue Nomad controls, so Merlin can be restored if its server's disk is lost.
+Resend (email)
+Each email Merlin sends: the address, the subject and the text. That covers sign-in links and codes, message notices, the weekly email, Crystal Ball emails, plan notices, proposal emails with the signed PDF attached, the reminders Merlin sends to the person who signs, and the alerts it sends the member who sent it, including names from the connections file you upload and, with your yes, from your Google contacts, in emails sent only to you.
+Stripe (payments)
+At checkout, your email address, a reference code that is not your name, and the plan you chose. You type card details into Stripe directly. Merlin never sees them.
+Slack, and webhooks you add
+Only the alerts you turned on, with the companies you can see and links back to Merlin. Only if you connect Slack or add a webhook.
+Google
+Only if you connect Google: your sign-in and Merlin's read-only requests, sent with your own access. Nothing about other members goes to Google.
+Anthropic, which writes and reads for Merlin
+Only after you say yes to that use, and only what that one request needs. A proposal: the call's words or notes you give it, the template, the company's facts you can see, the rate range, your name, title and writing voice, who signs, and the case studies on it. A change to it: the proposal, the lines kept from the call and what you ask for. A workflow step that writes or sorts: the facts that step works on. Never a person Merlin knows only from your Google account. A reply in Messages: that one conversation, what it is about, your title and your writing voice. A case study: your answers and what you paste. A resume you pick while setting up: its text. Merlin keeps what comes back, never the transcript, the conversation or the resume. Anthropic's API terms don't let it train its models on any of it. You can take your yes back in Settings, under Privacy. One use holds nothing of yours, so it needs no yes. The words of companies' own public web pages, with the page's address, to read what a company does and who it sells to. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about you or any member goes with it.
+Revenue Nomad's profile service
+The email address you sign in with, to find your Revenue Nomad profile. Nothing else.
+Granola
+Only if you connect Granola. Merlin asks Granola, as you, for your recent calls: when each was, its title and who was on it. It reads a call's transcript when you pick that call. When you open the list of people to invite, it looks at who was on your recent calls. Merlin keeps the connection, encrypted, and never a transcript. Nothing about other members goes to Granola.
+Firecrawl, and the email lookup services it uses (Findymail, Anymail Finder, FullEnrich, BlitzAPI, TryKitt, Enrow and AI Ark)
+When Merlin looks up a work email: a person's full name with a company's website, or the link to their public profile. Never someone Merlin knows is in California or outside the United States, or who asked to be removed. For facts about a company: the address of its public web page. Nothing about members' accounts.
+Clay
+Only if you connect your own Clay account, and only when you tap Enrich with Clay on one person's missing email, or in a workflow you made live. Clay gets that person's full name and their company's website, one person at a time, sent as you and paid with your Clay credits. Never their title, email, phone or anything else. Never a person Merlin knows is in California or outside the United States, or who asked to be removed. Nothing about other members goes to Clay.
+Claude, ChatGPT or another app you connect
+Only if you connect it to Merlin: the answers Merlin's tools give you. See "Claude or ChatGPT, if you connect it" above.
+Firecrawl, and the lookup sources it uses (IPinfo and MoltSets)
+The internet address of someone who looked at a fractional's profile or website, or at Merlin's own public pages, and the public number of its network, to find which company's network it is. Nothing else about the visit, and nothing about you.
+Company websites, job boards and SEC EDGAR receive Merlin's requests for public pages. No member data goes with them. The full list, with what each service receives, is on
+Where your data goes
+.
+We may also share information when the law requires it, or to protect members, the public or Revenue Nomad from harm or fraud. If Revenue Nomad is part of a merger or sale, member data may move with Merlin, still under this policy, and we will tell members first.
+What other members see
+Facts you add to a company, a seat or a person become part of the exchange. Other members see them free or for credits, depending on the fact.
+The seats you hold, with your name. Members see your name on a seat for free once they open that company. If you are not in the Fractionals directory, your name on a seat costs other members 1 credit. In Your profile or on Your seats, Hide my name on my seats shows them as “A fractional (name hidden)” to every other member and to Claude, and takes you out of the Fractionals directory. Your seats and roles still count.
+In the Fractionals directory, your first name and last initial until you choose. Members you're connected with see your full name, unless you hide it, leave the directory or block them. You can show your full name, seats and clients to everyone, or leave the directory, in Your profile. You can also turn off Show me in Referral partners.
+In a pod, who you know. The people in your pods see the name, title and company of people you know, how well you know them, and where you know a fractional who worked there. That covers the files you upload and Google (your contacts, calendar and Gmail headers, whichever you connected when Merlin said so). Pod-mates never see an email address or phone number, and nothing leaves the pod. The name stays hidden for someone at a company in California or outside the US, and someone who asked to be removed never shows. You can turn names off at any time in Settings or your pod, say no to one pod, or hide anyone in What you share.
+In a pod, what you do there: the companies you add to its board, your notes on them, who each one is for, what you write in Talk and what you ask of a pod-mate. The people in that pod see it, with your name and the day. A rate you type for a pitch shows to you alone. What you did stays in the pod if you leave it, and goes with your personal data when you close your account.
+Your messages, to the member you write to. A message you report goes to the admins on its own. They never read the rest of the conversation.
+Messaging on Merlin never shows your email address or phone number to the other member.
+How long we keep it, and how to delete it
+Your account and what you add: while your account is open.
+The steps you take in Merlin: 180 days step by step, then weekly totals for up to 25 months. Turning it off deletes both at once.
+Google: until you disconnect. Disconnect and delete everything, on Your network, deletes all of it at once, what came from Google on Your pipeline included, and revokes Merlin's access at Google. If you remove Merlin's access in your Google Account, Merlin deletes it 30 days after it finds the access removed, unless you reconnect.
+Gmail: Drop Gmail deletes what Merlin found in your Gmail, on Your pipeline too. If Gmail's access ends and you don't reconnect it within 30 days, Merlin deletes what it found.
+What Claude or ChatGPT saved about your network: Delete on Your network removes it.
+An invite you sent: the person's address goes when they join, or when the invite closes after 7 days. That holds when you disconnect Google or close your account too.
+A client you remove in Money: gone within a day.
+Your case studies: until you remove them, which closes their links too. Turning a link off closes its page at once. Your booking page link and the email your case studies show: until you remove them or your account's data is deleted.
+Your yes to Anthropic: until you take it back in Settings, under Privacy, or your account's data is deleted.
+If you ask Merlin not to email you, or close your account, Merlin keeps a one-way code of your address, so it can keep that promise.
+Your connections file: Delete removes the file and everything worked out from it. Uploading a new file replaces the old one.
+Your name on a seat, or as a company's leader, and an email read from your own website:
+Remove my name
+takes them off at once, and they stay off.
+A fact you just added: Undo takes it back, with what it earned, until someone unlocks or confirms it.
+A signed proposal and its audit trail: kept with the signed copy and its sealed PDF for both parties. If you hide a client later, the page of a proposal you sent stops naming them. The signed copy does not change. This starts once Evidence Bank can hide a client everywhere at once.
+What a proposal's readers did (opens, time on each section and option, picks, a download of the signed PDF): kept with the proposal or document, capped, and deleted with it.
+Your saved signature: until you replace or delete it. Signed records keep the copy that was applied to them.
+Your Granola connection: until you disconnect Granola in Integrations, which deletes it.
+Your Clay access: until you disconnect Clay on Integrations, which ends it at Clay and deletes it. What your Clay found stays your private contact data, unless you add it to Merlin, until you close your account.
+A document you uploaded: a draft until you delete it, with its file. A signed one is kept with its final PDF and audit trail for everyone who signed it.
+A transcript Merlin drafts from: not kept. Only the draft is.
+Closing your account: Close my account, on Your credits, closes it at once. You are signed out, you leave Peers and the Fractionals directory, and Merlin stops emailing you. For 30 days you, with the link Merlin emails you, or Revenue Nomad can bring it back. After 30 days Merlin deletes your personal data: your profile, your Google connection, your connections file and your network, your Granola connection, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log, all you keep in Money, your saved views, the record of the steps you took, your pipeline with the people, call notes, reminders and prices in it, your case studies and their links, your booking page link and the email your case studies show, your alerts and workflows, and your yes to Anthropic. Facts you added to companies stay, with your name taken off. Payment records Stripe and Revenue Nomad must keep for the law stay. You can also ask Revenue Nomad: Write to us from
+revenuenomad.com
+.
+Backups: Merlin keeps daily copies on its own server for 14 days and off-site copies for 30 days, then deletes them. Data you deleted, including what came from Google, is gone from every copy within 30 days.
+Your choices
+You can see and change most of your data in Merlin, and switch each email and alert on or off in Notifications. To ask for a copy of your data, a correction or a deletion, Write to us from
+revenuenomad.com
+. Depending on where you live, the law may give you more rights, and we will honour them.
+Security
+Merlin is served over HTTPS.
+Google access tokens are encrypted at rest (AES-256-GCM), opened only on the server when Merlin talks to Google, and never logged or sent to a browser.
+Tokens for connected apps are stored only as one-way hashes. Access tokens last an hour.
+Card details go to Stripe directly and never reach Merlin.
+Private data, such as your network and pipeline, is checked by automated tests never to show in another member's view, the shared table or the export, apart from what your pods see.
+No method is perfect. If we learn of a breach that affects your data, we will tell you as the law requires.
+Children
+Merlin is for professionals. It is not for anyone under 18, and we do not knowingly collect data from anyone under 18.
+Changes to this policy
+When this policy changes, we update the effective date and version at the top. If a change matters to how your data is used, we post the new version here and in Settings, with the day it starts, before it takes effect. We will never use Google data in a new way without asking you first.
+You agree to version 1.12 when you join, and the line beside the button says what it turns on. For members who joined before December 29, 2026, it starts on January 1, 2027, and they have nothing to agree to. Names in pods, and names of people you know in Merlin's emails, are for people who joined with version 1.9 or later, and for anyone else only once they turn them on.
+Companies that look at fractionals
+is for everyone, once your Revenue Nomad profile is linked to Merlin or you add your own website. You can still read versions
+1.11
+,
+1.10
+,
+1.9
+and
+1.7
+. What version 1.12 says that 1.11 didn't:
+The steps you take in Merlin. From January 1, 2027, Merlin records the steps every member takes, unless they turn it off in Settings. Turning it off deletes them.
+Your case studies: clients are named unless you hide them, what a page shows, and what a link records. The newer parts start once Evidence Bank has them.
+Clients you add in Money or name on a finished case study: once Merlin does this, a company new to it is added, by name and website only.
+Find who I know: what Merlin holds, for how long, and what it keeps of people you didn't pick.
+What Claude or ChatGPT can read on a deal and in your case studies, and Money set up with either.
+How you hear of a new version: it is posted on this page and in Settings, with the day it starts.
+What version 1.11 said that 1.10 didn't:
+People who are not members: how Merlin finds work emails, which services it sends a name to, who can open them and how to come off.
+Every use that sends words to Anthropic, and where you take your yes back.
+What Claude or ChatGPT can read and save when you connect it.
+Your Revenue Nomad profile: Merlin keeps your availability from it too, for you alone. Version 1.10 said it did not.
+The email you join with, when it takes the place of an older one on your own seat.
+Your case studies, and what a link you share shows and records.
+Company websites. Merlin sends the words of companies' own public pages to Anthropic's API to read what each company does and who it sells to. Nothing about a member goes with them.
+Money, once it is on Your pipeline: your clients and what they pay, kept for you alone.
+The list of outside companies is complete.
+What versions 1.9 and 1.10 said that 1.7 didn't:
+Pods. The people in your pods see the name, title and company of people you know, how well you know them, and where you know a fractional who worked there. That covers the files you upload and Google (your contacts, calendar and Gmail headers, whichever you connected when Merlin said so). Pod-mates never see an email address or phone number, and nothing leaves the pod. The name stays hidden for someone at a company in California or outside the US, and someone who asked to be removed never shows. You can turn names off at any time in Settings or your pod, say no to one pod, or hide anyone in What you share.
+Emails. With your yes, Merlin's emails to you can name people in your Google contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks once Google is connected. Until you say yes, its scheduled emails use nothing from your Google account, and its alert emails name nobody only that account knows. The emails go only to you and never include a contact's email address. You can change your answer in Settings at any time.
+Your connections file. Merlin can also use it to show you fractionals you could invite, in the app and in its emails to you.
+Your Revenue Nomad profile. Merlin looks it up with the email you sign in with, during set-up and when you visit later.
+Resend, which delivers Merlin's emails, receives those emails, so it receives those names.
+Scheduled emails reach you at the right hour where you are.
+Companies that look at fractionals. Once your Revenue Nomad profile is linked to Merlin or you add your own website, it tells you which companies looked at that profile or your website, and uses Firecrawl to find them. Others may be told that a company looked at 3 or more fractionals, never at whom. Merlin also looks up which company visits its own public pages, and only Merlin's owner sees that.
+The steps you take in Merlin, and who sees them. This part is also for members who joined before.
+Contact
+Revenue Nomad runs Merlin. For anything about this policy or your data, Write to us from
+revenuenomad.com
+.
+Terms of Service
+Where your data goes
+Remove my name
+Open Merlin

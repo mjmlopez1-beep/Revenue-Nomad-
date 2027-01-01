@@ -1,0 +1,29 @@
+/* <BrandLogo> (BrandLogo.tsx): a tool's real logo, from public/brands. */
+.brand-logo {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1;
+  border-radius: 4px;
+}
+.brand-logo > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 3px;
+}
+/* On a dark page, every logo sits on a light tile, so a black or dark mark never vanishes. */
+:root[data-theme="dark"] .brand-logo {
+  background: #f4f5f2;
+  padding: 2px;
+  box-sizing: border-box;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-logo {
+    background: #f4f5f2;
+    padding: 2px;
+    box-sizing: border-box;
+  }
+}

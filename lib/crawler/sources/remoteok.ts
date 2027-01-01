@@ -10,21 +10,17 @@ interface RemoteOkJob {
   description?: string;
   salary_min?: number;
   salary_max?: number;
-  tags?: string[];
 }
 
 export const name = "remoteok";
-
-const RELEVANT_TAGS = /sales|marketing|growth|revenue|gtm|partnerships|customer success|exec/i;
 
 export async function fetchJobs(): Promise<RawJob[]> {
   // First array element is API metadata, not a job.
   const data = await fetchJson<RemoteOkJob[]>("https://remoteok.com/api");
   const out: RawJob[] = [];
+  // Every function: the scan's own bar decides (lib/scan/collect.ts screenJob).
   for (const j of data) {
     if (!j.position || !j.company || !j.url) continue;
-    const tagText = (j.tags || []).join(" ");
-    if (!RELEVANT_TAGS.test(`${j.position} ${tagText}`)) continue;
     out.push({
       title: j.position,
       company: j.company,

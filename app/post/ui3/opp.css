@@ -1,0 +1,57 @@
+/* Opportunity evidence (app/post/ui3/Opp.tsx): the compact strip on a card, the skip card and the company page's evidence. */
+.opp-mark { display: inline-flex; flex: none; width: 16px; height: 16px; }
+.opp-mark.strong { color: #1f7a54; }
+.opp-mark.some { color: #c98a12; }
+.opp-mark.none { color: #a9b2ad; }
+.opp-strip { display: grid; gap: 4px; min-height: 44px; align-content: center; color: inherit; text-decoration: none; }
+/* Only as wide as its words: it never lies under a neighbour's tap area (a row's menu button). */
+a.opp-strip { border-radius: 8px; width: fit-content; max-width: 100%; justify-self: start; }
+.u3p .tg-cocell > a.opp-strip { max-width: calc(100% - 112px); }
+a.opp-strip:hover b { text-decoration: underline; }
+a.opp-strip:focus-visible { outline: 2px solid var(--m-focus, #1f7a54); outline-offset: 3px; }
+.opp-marks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.opp-marks b { margin-left: 5px; font-size: var(--m-fs-14); font-weight: 650; color: var(--m-ink, #0b1d18); white-space: nowrap; }
+.opp-weak { font-size: var(--m-fs-14); color: var(--m-muted, #5d6a64); }
+.opp-strip.sm { min-height: 0; margin-top: 4px; }
+.opp-strip.sm .opp-mark, .opp-strip.sm .opp-mark svg { width: 12px; height: 12px; }
+.opp-strip.sm .opp-marks { gap: 3px; }
+.opp-strip.sm .opp-marks b { margin-left: 4px; font-size: var(--m-fs-12); font-weight: 600; }
+
+.u3p .opp-skip, .ui3 .opp-skip { display: grid; gap: 10px; padding: 24px; margin-bottom: 16px; }
+.opp-skip .m-h3, .opp-skip .m-sub { margin: 0; text-wrap: balance; }
+
+.opp-ev { display: grid; gap: 0; margin: 0 0 16px; scroll-margin-top: 80px; }
+.ui3 .opp-ev > section, .ui3 .opp-facts > section { padding: 24px; }
+.opp-ev .m-h3, .opp-ev .m-sub { margin: 0; text-wrap: balance; }
+.opp-rows { list-style: none; margin: 14px 0 6px; padding: 0; display: grid; }
+.opp-rows li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--m-line, #e3e6e1); }
+.opp-rows li .opp-mark { margin-top: 3px; }
+.opp-rows li div { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 16px; row-gap: 2px; }
+.opp-rows b { font-weight: 650; }
+.opp-rows small { grid-column: 1; grid-row: 2; font-size: var(--m-fs-12); color: var(--m-muted, #5d6a64); }
+.opp-rows li div > span { grid-column: 2; grid-row: 1 / span 2; color: var(--m-ink-2, #33423c); }
+.opp-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.opp-fact ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.opp-fact li { display: grid; gap: 2px; }
+.opp-fact li small { font-size: var(--m-fs-12); color: var(--m-muted, #5d6a64); }
+.opp-fact li small.opp-step { color: var(--m-forest-ink, #17573d); font-weight: 600; }
+.opp-fact li.none { color: var(--m-muted, #5d6a64); }
+html .ui3 .opp-ev > section.opp-next { display: grid; gap: 10px; background: #0b1d18 !important; color: #fbf9f4; border-color: #0b1d18 !important; }
+html .ui3 .opp-ev > section.opp-next .m-eyebrow.tab { background: #d7f36b; color: #0b1d18; box-shadow: none; }
+html .ui3 .opp-ev > section.opp-next .m-h3 { color: #fbf9f4 !important; }
+html .ui3 .opp-ev > section.opp-next .m-sub { color: #c9d3cd !important; }
+@media (max-width: 760px) {
+  /* A tap target on a phone is 44px tall, the small strip included. */
+  a.opp-strip.sm { min-height: 44px; margin-top: 0; }
+  /* One line on a phone: the five marks and the count stay together. */
+  .u3p .tg-cocell > a.opp-strip { max-width: calc(100% - 56px); }
+  .opp-strip.sm .opp-marks { flex-wrap: nowrap; }
+  .opp-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .opp-rows li div { grid-template-columns: minmax(0, 1fr); }
+  .opp-rows small { grid-row: auto; }
+  .opp-rows li div > span { grid-column: 1; grid-row: auto; }
+  .ui3 .opp-ev > section, .ui3 .opp-facts > section, .u3p .opp-skip, .ui3 .opp-skip { padding: 18px 16px; }
+}
+.tg-skip { display: block; margin-top: 4px; font-size: var(--m-fs-12); font-weight: 600; color: var(--m-muted, #5d6a64); }
+/* Companies: under the company's line, in line with its name (past the 42px logo and its gap). */
+.u3p .tg-cocell > .opp-strip, .u3p .tg-cocell > .tg-skip { margin-left: 56px; }

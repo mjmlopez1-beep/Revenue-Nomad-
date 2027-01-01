@@ -9,3 +9,25 @@ next-env.d.ts
 data/jobs.json
 data/jobs.json.tmp
 .DS_Store
+# The Table: private member data + runtime state -- never commit
+data/intel-seed.json
+data/intel-member-links.csv
+data/intel.json
+data/intel.json.tmp
+data/company-domains.json
+data/company-domains.json.tmp
+__pycache__/
+data/intel-seed.key
+.claude/worktrees/
+
+# private data exports (rates, surveys). Never commit.
+data/*.private.*
+data/seal-key.pem
+data/proposals/
+data/documents/
+data/members/
+
+# The fit tag taxonomy (lib/evidence/tags.ts) is private: only its sealed copy, data/fit-tags.enc, is ever committed.
+data/fit-tags.json
+data/fit-tags*.json
+data/fit-tags*.csv

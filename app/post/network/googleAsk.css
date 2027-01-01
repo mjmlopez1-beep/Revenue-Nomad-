@@ -1,0 +1,28 @@
+/* The pop-up before Google's page (GoogleAsk.tsx). A sheet from the bottom on a phone, in the middle on a computer. Above every other dialog. */
+.ga-scrim { position: fixed; inset: 0; z-index: 125; display: grid; place-items: center; padding: 16px; background: rgba(15, 22, 19, .45); }
+.ga-sheet { position: relative; width: min(440px, 100%); padding: 28px; border-radius: 22px; background: var(--m-panel, #fff); color: var(--m-ink, #0b1d18); box-shadow: var(--m-sh-3, 0 24px 56px -18px rgba(11, 29, 24, .3)); max-height: calc(100dvh - 32px); overflow-y: auto; isolation: isolate; animation: ga-up .18s ease-out; }
+@keyframes ga-up { from { transform: translateY(24px); } }
+.ga-x { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; }
+.ga-x:hover { background: var(--m-bg-2, #f5f7f6); }
+.ga { display: grid; gap: 16px; justify-items: start; }
+.ga h2 { margin: 0; max-width: 15em; color: inherit; font-family: var(--m-f-display, inherit); font-size: var(--m-fs-28); line-height: 1.15; font-weight: 600; text-wrap: balance; }
+.ga ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.ga li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; font-size: var(--m-fs-16); line-height: 1.4; }
+.ga li svg { margin-top: 2px; color: var(--m-ok, #1f6b45); }
+.ga p { margin: 0; font-size: var(--m-fs-14); line-height: 1.45; text-wrap: pretty; color: var(--m-muted, #5b6a64); }
+.ga-pods { width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 14px; background: var(--m-bg-2, #f5f7f6); }
+.ga .ga-pods p { color: inherit; }
+.ga-pods button { width: 48px; height: 44px; padding: 0; display: grid; align-items: center; border: 0; background: none; cursor: pointer; }
+.ga-pods i { position: relative; width: 48px; height: 28px; border-radius: 999px; background: #8a9691; transition: background .15s; }
+.ga-pods i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.ga-pods [aria-checked="true"] i { background: var(--m-ok, #1f6b45); }
+.ga-pods [aria-checked="true"] i::after { transform: translateX(20px); }
+.ga-go { width: 100%; min-height: 48px; padding: 0 24px; border: 0; border-radius: 10px; background: var(--m-action, #c9f24d); color: var(--m-on-action, #0b1d18); font: inherit; font-size: var(--m-fs-16); font-weight: 600; cursor: pointer; }
+.ga-go:hover { background: var(--m-action-hover, #d5f56e); }
+.ga-2, .ga-2:hover { background: none; color: inherit; box-shadow: inset 0 0 0 1.5px var(--m-line-2, #cfd6d2); }
+.ga-go:disabled { opacity: .7; cursor: default; }
+@media (max-width: 760px) {
+  .ga-scrim { place-items: end center; padding: 0; }
+  .ga-sheet { width: 100%; padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px)); border-radius: 22px 22px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { .ga-sheet { animation: none; } .ga-pods i, .ga-pods i::after { transition: none; } }

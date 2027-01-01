@@ -1,0 +1,274 @@
+/*
+ * A shared case study (/c/<token>): the brand's tokens (app/legal/brand.css), phone first, one column
+ * up to 680px. Big words, generous space, the numbers first.
+ */
+.cs {
+  --pine: #0b1d18;
+  --volt: #c9f24d;
+  --cream: #fbf9f4;
+  --sand: #f3efe6;
+  --line: #dfd9ca;
+  --ink: #0b1d18;
+  --body-ink: #3c4b43;
+  --muted: #55655c;
+  --forest: #1f6b4f;
+  --serif: "Young Serif", Georgia, serif;
+  --sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--sans);
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+body:has(> .cs) {
+  background: #fbf9f4;
+}
+.cs *,
+.cs *::before,
+.cs *::after {
+  box-sizing: border-box;
+}
+.cs-main {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 28px 16px 24px;
+  flex: 1;
+}
+.cs-plain {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 60vh;
+  text-align: center;
+}
+.cs-hero {
+  background: var(--pine);
+  color: #f3efe6;
+  border-radius: 24px;
+  padding: 28px 22px 26px;
+  margin-bottom: 18px;
+}
+.cs-eyebrow {
+  display: inline-block;
+  margin: 0 0 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--volt);
+  color: var(--pine);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.cs-h1 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(30px, 8vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  margin: 0 0 14px;
+  overflow-wrap: anywhere;
+}
+.cs-hero .cs-h1 {
+  color: #fbf9f4;
+}
+.cs-plain .cs-h1 {
+  color: var(--ink);
+}
+.cs-client {
+  margin: 0 0 4px;
+  font-size: 18px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.cs-client b {
+  font-weight: 700;
+}
+.cs-meta {
+  margin: 0;
+  font-size: 15px;
+  color: #c7d1c9;
+}
+.cs-tags {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+}
+.cs-tags li {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 239, 230, 0.28);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cs-sec {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 22px 20px;
+  margin-bottom: 14px;
+}
+.cs-h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--forest);
+}
+.cs-p {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--body-ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.cs-big {
+  font-size: 20px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.cs-results {
+  background: var(--sand);
+  border-color: transparent;
+}
+.cs-nums {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.cs-num {
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.cs-num-k {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cs-num-v {
+  font-size: 30px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cs-num-v s {
+  color: var(--muted);
+  font-size: 22px;
+  text-decoration-thickness: 2px;
+}
+.cs-num-v b {
+  font-weight: 800;
+  color: var(--ink);
+}
+.cs-took {
+  margin: 14px 0 0;
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--pine);
+  color: var(--volt);
+  font-weight: 700;
+  font-size: 15px;
+}
+.cs-quote {
+  background: transparent;
+  border: 0;
+  padding: 8px 4px 8px 22px;
+  border-left: 4px solid var(--volt);
+  border-radius: 0;
+}
+.cs-quote blockquote {
+  margin: 0;
+}
+.cs-quote p {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 24px;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.cs-quote footer {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cs-from {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.cs-av {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--pine);
+  color: var(--volt);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 20px;
+}
+.cs-from-n {
+  display: block;
+  font-size: 19px;
+}
+.cs-from-t {
+  display: block;
+  font-size: 15px;
+  color: var(--muted);
+}
+.cs-note {
+  margin: 6px 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cs-foot {
+  text-align: center;
+  padding: 18px 16px 28px;
+}
+.cs-foot a {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-block;
+  padding: 12px 8px;
+}
+.cs-foot a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+@media (min-width: 640px) {
+  .cs-main {
+    padding-top: 56px;
+  }
+  .cs-hero {
+    padding: 40px 40px 36px;
+    border-radius: 28px;
+  }
+  .cs-sec {
+    padding: 28px 32px;
+  }
+  .cs-nums {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

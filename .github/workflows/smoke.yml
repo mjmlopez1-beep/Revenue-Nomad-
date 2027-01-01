@@ -1,0 +1,53 @@
+name: Live smoke
+
+# Read-only checks of the live site (scripts/smoke-live.mjs, docs/smoke-live.md): the public pages, then Home,
+# Connections, Warm Paths, My Network, a company record and /api/logo signed in as the one test account the
+# owner allows. GET only: every write is stopped in the browser, nothing is clicked, no credit is spent and
+# nothing is sent. Without the MERLIN_SMOKE_SESSION secret the member checks are skipped and the run passes.
+on:
+  # By hand: Actions, Live smoke, Run workflow.
+  workflow_dispatch:
+  # After a deploy: Railway (or any deploy hook) reports a successful GitHub deployment...
+  deployment_status:
+  # ...or anything that can call the API sends a repository_dispatch of type "deployed" (docs/smoke-live.md).
+  repository_dispatch:
+    types: [deployed, smoke]
+  # And every 6 hours, at minute 17.
+  schedule:
+    - cron: "17 */6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    # A deployment_status run only once the deploy succeeded, and only for production.
+    if: github.event_name != 'deployment_status' || (github.event.deployment_status.state == 'success' && (github.event.deployment.environment == 'production' || contains(github.event.deployment.environment, 'production')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright and Chromium
+        run: |
+          npm i -g --no-audit --no-fund playwright@1.63.0
+          playwright install --with-deps chromium
+      - name: Say when the session is missing
+        env:
+          MERLIN_SMOKE_SESSION: ${{ secrets.MERLIN_SMOKE_SESSION }}
+        run: |
+          if [ -z "$MERLIN_SMOKE_SESSION" ]; then
+            echo "::notice title=Member checks skipped::The MERLIN_SMOKE_SESSION secret is not set, so only the public pages are checked. docs/smoke-live.md says how to add it."
+          fi
+      - name: Smoke
+        env:
+          MERLIN_SMOKE_SESSION: ${{ secrets.MERLIN_SMOKE_SESSION }}
+          # Fixed on purpose: the session is only ever sent to the live site.
+          MERLIN_SMOKE_URL: https://merlin.revenuenomad.com
+        run: node scripts/smoke-live.mjs

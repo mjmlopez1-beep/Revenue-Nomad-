@@ -1,0 +1,10 @@
+/* Money inside the look of Dec 28, 2026 (RN_BI): the screens Money already has, in its colors. Its own rules are ../../pipeline/bi/bi.css. */
+.ui3 .mo.bi {
+  --mo-c: #0e6b4f; --mo-r: #4fa583; --mo-p: #4b6fd0; --mo-o: #5a6963;
+  --mo-rt: #bfe0d1; --mo-pt: #cbd8f6; --mo-ri: #0b3b2c; --mo-pi: #1c326f;
+  --mo-ink: #10201b; --mo-ink-2: #33433d; --mo-mute: #5a6963; --mo-green: #0e6b4f; --mo-hot: #b8432f;
+  --mo-edge: #e3e9e6; --mo-rule: #eef2f0; --mo-field: #d0d9d5; --mo-choice: #d6deda; --mo-none: #eaefec;
+}
+.ui3 .mo.bi .mo-lab { background: #e4ece8; }
+.ui3 .mo.bi .mo-lab.hot { background: #fbeae6; color: #b8432f; }
+.ui3 .mo.bi .mo-b:not(.go):not(.danger) { background: #fff; box-shadow: inset 0 0 0 1px #d6deda; }
