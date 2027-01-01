@@ -19,6 +19,7 @@ import { pushInbox } from "../inbox";
 import { caseDates, winParts, type WinParts } from "../wins/caseOf";
 import { printer, whose, type Printer } from "../evidence/printed";
 import { labelOut } from "../evidence/label";
+import { outcomeAs } from "../evidence/scrub";
 import { bigOf, caseIn, quoteOut, reviewOf, safeText, staysSent, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
@@ -325,7 +326,7 @@ function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer, m
     problem: t(c.answers.problem),
     did: t(w ? w.did : c.answers.did),
     numbers: c.outcomes.length ? "" : t(c.answers.numbers),
-    outcomes: c.outcomes.flatMap((x) => plainOf(x) ?? []).map((x) => ({ k: t(x.k), before: x.before, after: x.after, ...(x.unit ? { unit: x.unit } : {}) })),
+    outcomes: c.outcomes.flatMap((x) => plainOf(x) ?? []).map((x) => outcomeAs({ k: x.k, before: x.before, after: x.after, ...(x.unit ? { unit: x.unit } : {}) }, t)),
     took: t(c.took ?? ""),
     quote: quote ? { text: quote.text, by: quote.by } : null,
     workType: c.workType.slice(0, 4),
@@ -337,7 +338,7 @@ const titleOut = (c: EvidenceCase, hide: boolean, me: string) => safeText(c.page
 /** What the new page adds (RN_PULSE_CASE). `c` already names or hides the client as the link says; `said` is who the quote is from, as it may be printed. */
 function kitOf(c: EvidenceCase, t: (x: string) => string, w: WinParts | null, said: string): NonNullable<NonNullable<CasePage["case"]>["kit"]> {
   const big: { n: string; k: string; d?: string }[] = [
-    ...(w ? w.big.map((b) => ({ n: b.n, k: t(b.k), ...(b.d ? { d: t(b.d) } : {}) })) : c.outcomes.flatMap((o) => plainOf(o) ?? []).map((o) => ({ n: withUnit(o.before && o.after ? `${withUnit(o.before, o.unit)} to ${o.after}` : o.after || o.before, o.unit), k: t(o.k) }))),
+    ...(w ? w.big.map((b) => ({ n: b.n, k: t(b.k), ...(b.d ? { d: t(b.d) } : {}) })) : c.outcomes.flatMap((o) => plainOf(o) ?? []).map((o) => outcomeAs(o, t)).map((o) => ({ n: withUnit(o.before && o.after ? `${withUnit(o.before, o.unit)} to ${o.after}` : o.after || o.before, o.unit), k: o.k }))),
     ...bigOf(c).map((b) => ({ n: b.n, k: t(b.k) })),
   ].slice(0, 4);
   const r = reviewOf(c);

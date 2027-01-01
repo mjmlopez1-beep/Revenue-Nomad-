@@ -15,7 +15,7 @@
  * A locked company is described by its free facts ("A fintech company"), never named, with no logo, and its role by its
  * function ("Fractional RevOps role"). Rates on Free read "Rates are on Pro".
  */
-import { daysSince } from "@/lib/localDay";
+import { daysSince, localDay } from "@/lib/localDay";
 import { roleLevel } from "@/lib/seniority";
 import { fitCount, fitFor, fitSentence } from "../ui3/model";
 import type { EngagementRec, Me, SavedViewRec } from "@/lib/tableTypes";
@@ -135,7 +135,8 @@ export function postedWords(e: EngagementRec, now = Date.now(), tz?: string): st
   if (days === 1) return "Yesterday";
   const d = new Date(day);
   const md = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  return d.getUTCFullYear() === new Date(now).getUTCFullYear() ? md : `${md}, ${d.getUTCFullYear()}`;
+  // As Crystal Ball says it (crystalModel.ts dateWords): "Dec 21" in January too.
+  return days <= 182 || since.slice(0, 4) === localDay(now, tz).slice(0, 4) ? md : `${md}, ${d.getUTCFullYear()}`;
 }
 
 /** Words for an industry inside a sentence: "fintech", "SaaS", "health care". */

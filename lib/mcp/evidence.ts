@@ -14,6 +14,7 @@
  * client's name unless the member named it, never an internal id or the seat's company id, and
  * nothing of another member's.
  */
+import { outcomeAs } from "../evidence/scrub";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -75,7 +76,7 @@ export function caseOut(seed: Seed, s: State, c0: EvidenceCase): ToolOut {
     sold_to: t(c.soldTo) || null,
     problems: c.problems.map(t),
     type_of_work: [...c.workType],
-    numbers: c.outcomes.map((o) => ({ what: t(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) })),
+    numbers: c.outcomes.map((x) => outcomeAs(x, t)).map((o) => ({ what: o.k, before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) })),
     worked_with: c.workedWith.map((w) => t(w.title)),
     answers: { problem: t(c.answers.problem), what_i_did: t(c.answers.did), numbers: t(c.answers.numbers) },
     how_long: t(c.took ?? "") || null,

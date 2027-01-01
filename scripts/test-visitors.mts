@@ -1440,8 +1440,10 @@ try {
 
     // 5. A month on Pro, with every limit as it ships: for each name, 9 networks that are no company's, one the two sources differ on, and one they agree on.
     {
-      const mem = (globalThis as Any).__merlinVisitors as { kindsFor: unknown; spent: Map<string, number>; day: string };
+      const mem = (globalThis as Any).__merlinVisitors as { kindsFor: unknown; spent: Map<string, number>; day: string; salt: unknown; known: Map<string, unknown> };
       const roomy = mem.kindsFor;
+      // The month below is the next one. Run on a month's first days, its end is over 30 days on, and a new key drops every answer: both are put back after it.
+      const [salt, known] = [mem.salt, [...mem.known]];
       mem.kindsFor = new Map();
       await onPlan("pro");
       await db.query("DELETE FROM visitor_names");
@@ -1501,6 +1503,9 @@ try {
       check("a flood of visits in one day stops at that member's day, 390 credits, far from everyone's", flooded <= 390 && flooded > 380 && flooded < S.creditLimits({}).day / 5 + 1, flooded);
       mem.kindsFor = roomy;
       useSources(fake);
+      mem.salt = salt;
+      mem.known.clear();
+      for (const [k, v] of known) mem.known.set(k, v);
       await db.query("INSERT INTO visitor_days SELECT * FROM away");
       await db.query("DROP TABLE away");
       for (const x of ["visitor_pool", `visitor_days WHERE day > '${T0}'`, `visitor_counts WHERE day > '${T0}'`, "visitor_named WHERE company LIKE 'visitingmaker%'", "visitor_networks WHERE asn LIKE 'AS7%'"]) await db.query(`DELETE FROM ${x}`);

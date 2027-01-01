@@ -271,7 +271,7 @@ import { isLeavingReason, type LeavingReason, type LeavingRec } from "./leaving"
 import { caseReady } from "./evidence/quality";
 import { asPrinted, withoutListing } from "./evidence/printed";
 import { labelOut } from "./evidence/label";
-import { peopleOf, scrubClient, spellingsOf } from "./evidence/scrub";
+import { outcomeAs, peopleOf, scrubClient, spellingsOf } from "./evidence/scrub";
 import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, proposalCountOf, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
 import { aiConfigured } from "./proposals/aiConfig";
@@ -17098,7 +17098,7 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
           const o = k.outcomes.find((x) => x.k?.trim() && x.before?.trim() && x.after?.trim()) ?? null;
           // Hidden-client-safe: the client by its label unless named, and the title without the client's name or website.
           const hide = (t: string) => (k.clientNamed ? t : scrubClient(t, spellingsOf(k), "the client", { own: [memberIndex(seed, s).byId.get(memberId)?.name ?? ""], people: peopleOf(k) }));
-          return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : labelOut(k), industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: hide(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
+          return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : labelOut(k), industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? outcomeAs({ k: o.k, before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) }, hide) : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
         })
     : [];
   const strict = cases.length > 0 && !!needEnv() && needFor(seed, s, memberIndex(seed, s).byId.get(memberId) ?? null);

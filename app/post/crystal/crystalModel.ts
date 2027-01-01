@@ -263,14 +263,17 @@ export const whenLong = (h: readonly [number, number] | null | undefined) => (h 
 /** The newest dated signal's day (YYYY-MM-DD), or null. */
 export const latestAt = (sigs: readonly Pick<RadarSigView, "at">[]) => sigs.map((x) => x.at).filter((x): x is string => !!x && /^\d{4}-\d{2}-\d{2}$/.test(x)).sort().pop() ?? null;
 
-/** "Nov 19", "Oct 2026" when older than this year. */
+/** A day this close to today is said without its year, whichever side of New Year it is on. */
+export const YEAR_UNSAID_MS = 182 * 86_400_000;
+/** "Nov 19"; "Oct 2025" when it is from another year and over six months back. */
 export function dateWords(day: string | null | undefined, today: string): string {
   if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
   const d = new Date(`${day}T12:00:00Z`);
   if (day === today) return "Today";
   if (Date.parse(`${today}T12:00:00Z`) - d.getTime() === 86_400_000) return "Yesterday";
-  const sameYear = day.slice(0, 4) === today.slice(0, 4);
-  return d.toLocaleDateString("en-US", sameYear ? { month: "short", day: "numeric", timeZone: "UTC" } : { month: "short", year: "numeric", timeZone: "UTC" });
+  // In January, a day in December is still "Dec 21": the year is said once the day could be read as another year's.
+  const near = day.slice(0, 4) === today.slice(0, 4) || Math.abs(Date.parse(`${today}T12:00:00Z`) - d.getTime()) <= YEAR_UNSAID_MS;
+  return d.toLocaleDateString("en-US", near ? { month: "short", day: "numeric", timeZone: "UTC" } : { month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 /**

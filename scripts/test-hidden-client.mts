@@ -41,7 +41,13 @@ const ROWS: Row[] = [
   { what: "its website", is: "Birchwell Software", site: "birchwell.example", typed: "See birchwell.example for more.", no: B, reads: "hidden" },
   { what: "an earlier spelling", is: "Copperfell", was: "Birchwell", typed: "At Birchwell we doubled sales in a year.", no: B, reads: "hidden" },
   { what: "an earlier name of ordinary words", is: "Copperfell", was: "Tools Company", typed: "A tools company doubled.", yes: "company doubled", reads: "kept" },
-  { what: "a near spelling", is: "Birchwell", typed: "At Birchwel we doubled sales in a year.", no: B, reads: "kept" },
+  { what: "a near spelling", is: "Birchwell", typed: "At Birchwel we doubled sales in a year.", no: B, reads: "hidden" },
+  { what: "a near spelling of an earlier name", is: "Copperfell", was: "Birchwell", typed: "At Birchwel we doubled sales in a year.", no: B, reads: "hidden" },
+  { what: "the name as one word", is: "Birchwell Software", typed: "At BirchwellSoftware we doubled sales in a year.", no: B, reads: "hidden" },
+  { what: "an accent added", is: "Birchwell Software", typed: "At Birchw\u00e9ll we doubled sales in a year.", no: /birchw/i, reads: "hidden" },
+  { what: "a name of two letters", is: "GE", typed: "At GE we doubled sales in a year.", no: /\bGE\b/, reads: "hidden" },
+  { what: "  and Inc. after it", is: "GE, Inc.", typed: "At GE we doubled sales in a year.", no: /\bGE\b/, reads: "hidden" },
+  { what: "  and a word that is it", is: "Go", typed: "Go live took a week, then we go on.", yes: "Go live took a week, then we go on", reads: "kept" },
   { what: "in another company's name, alone", is: "Alderbrook", other: "Alderbrook West", typed: "At Alderbrook we doubled sales in a year.", no: /alderbrook we doubled sales/i, reads: "hidden" },
   { what: "one word shared with another company", is: "Acme Health", other: "Acme Wealth", typed: "At Acme we doubled sales in a year.", no: /acme we doubled sales/i, reads: "hidden" },
   { what: "in another company's name, whole", is: "Alderbrook", other: "Alderbrook West", typed: "Alderbrook West grew too.", no: /alderbrook(?! west)/i, beside: { yes: "Alderbrook West grew too" }, reads: "hidden" },
@@ -49,7 +55,8 @@ const ROWS: Row[] = [
   { what: "a person's surname", is: "Birchwell Software", by: "Dana Birchwell", typed: "Dana Birchwell signed it in May.", no: B, reads: "hidden" },
   { what: "  and the rest of their name", is: "Birchwell Software", by: "Dana Birchwell", typed: "Then Dana Birchwell signed it in May.", yes: "Then Dana signed it", reads: "hidden" },
   { what: "a person near the client's name", is: "Marcum", by: "Marcus Bell", typed: "Then Marcus Bell signed it in May.", yes: "Then Marcus Bell signed it", reads: "kept" },
-  { what: "the member near the client's name", is: "Verra", typed: "Then Vera Tran fixed it in May.", yes: "Then Vera Tran fixed it", reads: "kept" },
+  // Nobody describes a client by the member's own name, so in "how it reads" it counts as the client's.
+  { what: "the member near the client's name", is: "Verra", typed: "Then Vera Tran fixed it in May.", yes: "Then Vera Tran fixed it", reads: "hidden" },
   { what: "a common word near it", is: "Closer", typed: "Closed 14 deals in one quarter.", yes: "Closed 14 deals", reads: "kept" },
   { what: "a common word that is it", is: "Summit", typed: "We ran the summit in May.", yes: "the summit in May", reads: "kept" },
   { what: "a number at the end", is: "Client 1", typed: "At Client 1 we doubled sales in a year.", no: /client 1\b/i, reads: "hidden" },
@@ -75,6 +82,7 @@ const S = await import("../lib/cases/store");
 const CS = await import("../lib/caseShare/store");
 const PR = await import("../lib/proof/store");
 const H = await import("../lib/visitors/people");
+const MCP = await import("../lib/mcp/evidence");
 const PV = await import("../lib/visitors/proofVisits");
 const PAGE = await import("../app/proof/[...at]/route");
 const VERA = "mem_vera";
@@ -114,8 +122,9 @@ async function read(r: Row): Promise<Record<string, unknown>> {
   await on(other, (c) => void Object.assign(c.page!, { asked: true, now: r.typed, still: [r.typed] }));
   const link = await CS.createLink(V, { caseId: cid, name: "Ines Moreau", email: "ines@millbrook.example" }, { origin: O }, NOW);
   await S.nameClient(V, cid, false, {}, NOW);
+  // A result's before, after and when are typed too: "31% since Birchwell signed".
   // What the member wrote once it was hidden stays theirs: the words above are put back, as an older case holds them.
-  await on(cid, (c) => void Object.assign(c, { title: r.typed }));
+  await on(cid, (c) => void Object.assign(c, { title: r.typed, outcomes: [{ k: "Win rate", before: `18%. ${r.typed}`, after: `31%. ${r.typed}` }] }));
   const out: Record<string, unknown> = {};
   const url = same((await CS.listLinks(V, cid, { origin: O }, NOW)).links.find((x) => x.id === link.id)!);
   const two = await CS.casePage(url, NOW);
@@ -133,6 +142,8 @@ async function read(r: Row): Promise<Record<string, unknown>> {
   out["one-page link"] = one.status === "ok" ? one.case : one;
   out["PDF"] = S.paperFor(seed, s, me, c);
   out["proposal, new"] = E.proofItem(seed, s, c);
+  out["the connector"] = MCP.caseOut(seed, s, c);
+  out["proof for a note"] = T.storyProofOf(seed, s, VERA, NOW).cases.find((x) => x.id === cid) ?? "status none";
   const said = { blocks: [{ kind: "proof", title: "Proof", text: r.typed }, { kind: "", title: "Why me", text: r.typed }] };
   out["proposal, sent"] = D.docAsPrinted(seed, s, VERA, said as never, { name: "Millbrook AI" }).blocks.map((b) => b.text);
   out["proposal to another client"] = D.docAsPrinted(seed, s, VERA, said as never, { name: r.other ?? "Larkfield Energy" }).blocks.map((b) => b.text);
