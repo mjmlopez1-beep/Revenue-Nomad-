@@ -460,10 +460,23 @@ async function served() {
         await start.getByRole("button", { name: "Yes, read them" }).click();
         const card = p.locator("[data-pulse-week]");
         await card.waitFor();
-        check("the yes reads nothing by itself", f.asked.length === asked0);
+        // From Friday at two, and through the weekend, any visit lets Merlin read a week that is due (lib/pulse/tick.ts): before that, only the tap does.
+        const t = new Date();
+        const byItself = [0, 6].includes(t.getUTCDay()) || (t.getUTCDay() === 5 && t.getUTCHours() >= 14);
+        check("the yes reads nothing by itself", byItself || f.asked.length === asked0);
         await shot("p3-waiting", "[data-pulse-week]");
         await card.getByRole("button", { name: "Read this week now" }).click();
-        await p.locator("[data-pulse-week][data-state=ready]").waitFor({ timeout: 30_000 });
+        const ready = p.locator("[data-pulse-week][data-state=ready]");
+        // When Merlin's own look got there first the tap is told so (a 409), and the week is on the page the next time it opens.
+        const first = p.locator(".toast-t", { hasText: "Merlin is reading this week now" });
+        await ready.or(first).first().waitFor({ timeout: 30_000 });
+        if (byItself && !(await ready.count())) for (let i = errs.length - 1; i >= 0; i--) if (/status of 409/.test(errs[i])) errs.splice(i, 1);
+        for (let i = 0; byItself && i < 20 && !(await ready.count()); i++) {
+          await p.waitForTimeout(1_000);
+          await go();
+          await card.waitFor();
+        }
+        await ready.waitFor({ timeout: 5_000 });
         const words = await card.innerText();
         check(`the week at ${width}: what was done, who sees it, from which calls`, /Your week is ready for (Marcus|Renee)/.test(words) && words.includes("12 meetings booked") && words.includes("From 2 calls this week"), words);
         await flat("the week");
