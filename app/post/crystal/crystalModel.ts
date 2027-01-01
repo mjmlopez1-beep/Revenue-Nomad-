@@ -49,11 +49,11 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
     case "leader-seat":
       return "Leader role posted";
     case "first-seats":
-      return f ? `First ${f} hire` : "First hire";
+      return "Full-time role posted";
     case "rapid-hiring":
       return "Hiring fast";
     case "first-managers":
-      return "First managers";
+      return "Managers posted";
     case "gtm-ai":
       return "GTM engineer posted";
     case "migration":

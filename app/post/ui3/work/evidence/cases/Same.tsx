@@ -3,6 +3,7 @@
  * "Is this the same company?": asked once, in the middle of the screen, when a new client name would end a link already sent or a public
  * page, and no website on file settles it (lib/caseShare/store.ts askSame). Closed without an answer, nothing is saved.
  */
+import { createPortal } from "react-dom";
 import { useState, type ReactNode } from "react";
 import { SAME_ASK, type SameAsk } from "@/lib/evidence/types";
 import { useDialog } from "../../parts";
@@ -16,7 +17,8 @@ export const endsLine = (a: SameAsk) => {
 
 function Same({ ask, answer }: { ask: SameAsk; answer: (same: boolean | null) => void }) {
   const ref = useDialog(() => answer(null));
-  return (
+  // On the app itself: inside the check page's column, which stays in view while the page scrolls, the top bar would lie over the shade.
+  return createPortal(
     <div className="m-scrim cst-same" onMouseDown={(e) => e.target === e.currentTarget && answer(null)}>
       <div ref={ref} className="m-sheet" role="dialog" aria-modal="true" aria-labelledby="cst-same-h" data-same>
         <h2 id="cst-same-h">{SAME_ASK}</h2>
@@ -30,7 +32,8 @@ function Same({ ask, answer }: { ask: SameAsk; answer: (same: boolean | null) =>
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.querySelector(".tp-app.ui3") ?? document.body,
   );
 }
 

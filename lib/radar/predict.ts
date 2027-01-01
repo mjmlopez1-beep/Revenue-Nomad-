@@ -517,7 +517,7 @@ export const SIGNAL_PRIORS: Record<string, Record<string, { p: number; gap: Gap;
   // "Founder still the only seller; first 2-3 AE job posts": a fractional sales leader, then RevOps (Medium, 3-9 months).
   "sales-build": {
     Sales: { p: 0.35, gap: [3, 9], why: "a fractional Sales leader usually follows" },
-    RevOps: { p: 0.2, gap: [4, 12], why: "RevOps usually follows the first sales hires" },
+    RevOps: { p: 0.2, gap: [4, 12], why: "RevOps usually follows new sales hires" },
   },
   // "Job posts for SDRs or AEs rising": recruiting, enablement, RevOps (Medium, 1-6 months).
   "sales-jump": {

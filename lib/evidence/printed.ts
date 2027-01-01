@@ -8,7 +8,7 @@
  *
  * Call these on the committed state (loadState()), not a draft inside mutate: they read the table's graph, built once for it.
  */
-import { everyText, peopleOf } from "./scrub";
+import { everyText, outcomeAs, peopleOf } from "./scrub";
 import { namesOff, withoutNames } from "../personName";
 import { nameOffAt, tableInternals as T, type Seed, type State } from "../table";
 import { clientLabelOf } from "./label";
@@ -62,7 +62,7 @@ export function whose(seed: Seed, s: State, c: Pick<EvidenceCase, "id">): string
 export function printer(seed: Seed, s: State, c: EvidenceCase): Printer {
   const off = offAt(seed, s, c);
   const by = c.quote?.by.trim() ?? "";
-  const words = [c.title, c.soldTo, ...c.problems, ...Object.values(c.answers), c.took, c.text, c.quote?.text, ...(c.checks ?? []), ...c.outcomes.map((o) => o.k), ...c.workedWith.map((w) => w.title), ...(c.wins ?? []).flatMap((w) => [w.what, w.detail]), ...pageWords(c.page)].map((x) => String(x ?? ""));
+  const words = [c.title, c.soldTo, ...c.problems, ...Object.values(c.answers), c.took, c.text, c.quote?.text, ...(c.checks ?? []), ...c.outcomes.flatMap((o) => [o.k, o.before, o.after]), ...c.workedWith.map((w) => w.title), ...(c.wins ?? []).flatMap((w) => [w.what, w.detail]), ...pageWords(c.page)].map((x) => String(x ?? ""));
   const by2 = c.page?.quote2?.by.trim() ?? "";
   const gone = [...new Set([...[by, by2].filter((x) => x && off(x)), ...words.flatMap((x) => namesOff(x, off))])];
   if (!gone.length) return { some: false, t: (x) => x, quote: c.quote, off };
@@ -105,7 +105,7 @@ export function asPrinted(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
     answers: { problem: t(c.answers.problem), did: t(c.answers.did), numbers: t(c.answers.numbers) },
     ...(c.took ? { took: t(c.took) } : {}),
     text: t(c.text),
-    outcomes: c.outcomes.map((o) => ({ ...o, k: t(o.k) })),
+    outcomes: c.outcomes.map((o) => outcomeAs(o, t)),
     workedWith: c.workedWith.map((w) => ({ ...w, title: t(w.title) })),
     ...(c.checks ? { checks: c.checks.map(t) } : {}),
     ...(quote ? { quote } : {}),

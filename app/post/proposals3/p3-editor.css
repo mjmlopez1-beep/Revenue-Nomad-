@@ -175,7 +175,9 @@ span.pe-ed { display: inline-block; min-width: 60px; }
 .ps-radios { display: grid; gap: 2px; } .ps-radios label, .ps-check, .pl3-tpls label { display: grid; grid-template-columns: 18px 1fr; column-gap: 8px; align-items: start; padding: 7px 0; font-size: var(--m-fs-14); cursor: pointer; }
 .ps-radios em, .ps-check em, .pl3-tpls em { grid-column: 2; font-size: var(--m-fs-12); font-style: normal; color: var(--m-muted); line-height: 1.4; display: block; } .ps-check b { display: block; font-weight: 600; }
 .ps-modal { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(15, 20, 18, .5); }
-.ps-sheet { width: min(380px, 100%); padding: 30px 32px 26px; background: var(--m-panel, #fff); border-radius: 6px; box-shadow: 0 30px 70px -24px rgba(0, 0, 0, .6); text-align: center; display: grid; gap: 12px; }
+.ps-sheet { width: min(380px, 100%); padding: 30px 32px 26px; background: var(--m-panel, #fff); border-radius: 6px; box-shadow: 0 30px 70px -24px rgba(0, 0, 0, .6); text-align: center; display: grid; gap: 12px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+/* The deals it suggests hang past its edge, while the window has the room. */
+@media (min-height: 701px) { .ps-sheet:has(.pb-deals) { overflow: visible; } }
 .ps-sheet.left { text-align: left; width: min(440px, 100%); }
 .ps-sheet h2 { margin: 0; font: 500 var(--m-fs-20)/1.2 var(--m-f-text); letter-spacing: -.01em; } .ps-sheet p { margin: 0; font-size: var(--m-fs-14); line-height: 1.5; color: var(--m-ink-2); }
 .ps-sheet ul { list-style: none; margin: 4px 0; padding: 0; text-align: left; } .ps-sheet li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--m-line); font: 550 var(--m-fs-12)/1.4 var(--m-f-text); color: var(--m-ink-2); } .ps-sheet li svg { margin-top: 1px; color: var(--m-muted); }

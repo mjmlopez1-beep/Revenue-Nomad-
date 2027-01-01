@@ -49,6 +49,12 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
   const rowMenuRef = useRef<HTMLDivElement>(null);
   useLayer(createRef, { on: create, onEscape: () => setCreate(false), tab: "close" });
   useLayer(rowMenuRef, { on: !!menu, id: menu, onEscape: () => setMenu(null), tab: "close" });
+  // The two windows, on the same system. Escape is their Cancel: what was typed for the page stays for the next time it opens.
+  const startRef = useRef<HTMLDivElement>(null);
+  const sureRef = useRef<HTMLDivElement>(null);
+  const createBtn = () => document.querySelector<HTMLElement>(".pl3-create > button");
+  useLayer(startRef, { on: !!start, onEscape: () => setStart(null), first: (root) => root.querySelector("h2"), restore: createBtn, back: false });
+  useLayer(sureRef, { on: !!sure, onEscape: () => setSure(null), restore: createBtn, back: false });
   useEffect(() => {
     if (!create && !menu) return;
     const off = (e: MouseEvent) => !(e.target as HTMLElement).closest(".pl3-menu, .pl3-create, .pl3-dots") && (setCreate(false), setMenu(null));
@@ -148,9 +154,9 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
         </section>
       ) : null}
       {start ? (
-        <div className="ps-modal" role="dialog" aria-modal="true" aria-labelledby="pl3-start-h">
+        <div className="ps-modal" ref={startRef} role="dialog" aria-modal="true" aria-labelledby="pl3-start-h">
           <div className="ps-sheet left">
-            <h2 id="pl3-start-h">{start.template ? "From a saved template" : "Blank page"}</h2>
+            <h2 id="pl3-start-h" tabIndex={-1}>{start.template ? "From a saved template" : "Blank page"}</h2>
             <p>{start.template ? "The template gives the page its blocks and looks. The words, fees and dates are yours to add." : "A cover, a summary, the fees and Accept. Merlin writes nothing here."}</p>
             {start.template ? (
               <div className="pl3-tpls" role="radiogroup" aria-label="Template">
@@ -164,7 +170,7 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
         </div>
       ) : null}
       {sure ? (
-        <div className="ps-modal" role="alertdialog" aria-modal="true" aria-labelledby="pl3-sure-h">
+        <div className="ps-modal" ref={sureRef} role="alertdialog" aria-modal="true" aria-labelledby="pl3-sure-h">
           <div className="ps-sheet left">
             <h2 id="pl3-sure-h">Delete {sure.title}?</h2>
             <p>It is deleted for good. This can't be undone.</p>

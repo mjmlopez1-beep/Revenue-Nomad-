@@ -161,6 +161,42 @@ try {
     check("  and so is Back to Companies", await till(isBack));
     await page.goForward();
     check("  Forward is the full table again", await till(async () => (await page.locator(".cg3").count()) === 0 && (await page.getByRole("button", { name: "Back to Companies" }).count()) === 1));
+    // The address is written a moment after a tap. Full table tapped before then: Back is still the tab they were on, with its companies.
+    await page.getByRole("button", { name: "Back to Companies" }).click();
+    await till(isBack);
+    for (const ms of [0, 100, 200]) {
+      await tab(page, "watching");
+      await till(async () => page.url().includes("v=following"));
+      const quick = await page.evaluate(async (wait) => {
+        document.querySelector<HTMLElement>("[data-empty] button")!.click();
+        await new Promise((r) => setTimeout(r, wait));
+        const old = window.location.search.includes("v=following");
+        [...document.querySelectorAll<HTMLElement>(".cg3 button")].find((x) => x.textContent === "Full table")!.click();
+        return old;
+      }, ms);
+      await page.getByRole("button", { name: "Back to Companies" }).click();
+      await till(isBack, 5000);
+      // Long enough for a wrong address to have turned the page to the old tab.
+      await wait(800);
+      const now = await page.evaluate(() => ({ tab: document.querySelector('.cg3-tabs [aria-selected="true"]')?.getAttribute("data-tab"), rows: document.querySelectorAll(".cg3-tw tbody tr, .cg3-card").length, at: window.location.search }));
+      check(`  Full table ${ms} ms after another tab: Back is that tab`, now.tab === "all" && now.rows > 0 && !now.at.includes("v=following"), { ...now, addressStillOld: quick });
+      if (now.tab !== "all") await tab(page, "all");
+      await wait(400);
+    }
+    // Two tabs tapped quickly, then Full table: Back is the second one, never the first.
+    await page.evaluate(async () => {
+      document.querySelector<HTMLElement>('.cg3-tabs [data-tab="watching"]')!.click();
+      await new Promise((r) => setTimeout(r, 40));
+      document.querySelector<HTMLElement>('.cg3-tabs [data-tab="all"]')!.click();
+      await new Promise((r) => setTimeout(r, 40));
+      [...document.querySelectorAll<HTMLElement>(".cg3 button")].find((x) => x.textContent === "Full table")!.click();
+    });
+    await page.goBack();
+    await till(isBack, 5000);
+    await wait(800);
+    const two = await page.evaluate(() => ({ tab: document.querySelector('.cg3-tabs [aria-selected="true"]')?.getAttribute("data-tab"), at: window.location.search }));
+    check("  two tabs tapped quickly, then Full table: Back is the second", two.tab === "all" && !two.at.includes("v=following"), two);
+    if (two.tab !== "all") await tab(page, "all");
     await ctx.close();
   }
   {

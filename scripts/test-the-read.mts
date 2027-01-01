@@ -82,10 +82,10 @@ check("owner: the leader is Ivo Marsh, Head of Sales, since Feb 2026", r0.leader
 check("owner: matrix row leader-first-reps", r0.strategy.key === "leader-first-reps", r0.strategy);
 check("owner: approach the Head of Sales", r0.approach.kind === "leader" && r0.approach.name === "Ivo Marsh", r0.approach);
 check("owner: need names playbook, onboarding, enablement and CRM", /playbook/.test(L(r0, 1)) && /onboarding/.test(L(r0, 1)) && /enablement/.test(L(r0, 1)) && /CRM/.test(L(r0, 1)), L(r0, 1));
-check("owner: situation says the leader, since when, under a year, and the first AE", L(r0, 0) === "Ivo Marsh, Head of Sales since Feb 2026 (under a year). Hiring their first Enterprise Account Executive.", L(r0, 0));
+check("owner: situation says the leader, since when, under a year, and the AE", L(r0, 0) === "Ivo Marsh, Head of Sales since Feb 2026 (under a year). Hiring an Enterprise Account Executive.", L(r0, 0));
 check("owner: who to approach line", L(r0, 2) === "Ivo Marsh, Head of Sales.", L(r0, 2));
 check("owner: angle is the Enablement seat at a SaaS company this size", L(r0, 3) === "Your Enablement seat at a SaaS company this size.", L(r0, 3));
-check("owner: headline names the company and states the fact", r0.head === "Lumenfold has a Head of Sales and is hiring its first Enterprise Account Executive.", r0.head);
+check("owner: headline names the company and states the fact", r0.head === "Lumenfold has a Head of Sales and is hiring an Enterprise Account Executive.", r0.head);
 check("owner: Need tooltip names the AE with its day and the partnerships role", r0.needTip === "Posted Enterprise Account Executive, Dec 15. Also hiring Head of Channel Partnerships.", r0.needTip);
 check("owner: every line has a source and a confidence", r0.lines.every((l) => l.source.length > 3 && ["Confirmed", "Likely", "Not known"].includes(l.confidence)), r0.lines);
 check("owner: the four labels in order", r0.lines.map((l) => l.label).join("|") === "Situation|Likely need|Who to approach|Your angle");
@@ -135,7 +135,7 @@ check("has: from a posting's words, the title only, Likely", viaPost.state === "
 const hire = lst(co({ careers: withText([{ title: "VP of Sales", day: "2026-12-12" }]) }));
 check("hiring: a VP of Sales posting", hire.state === "hiring" && hire.head === "Hiring a sales leader" && hire.line === "Posted VP of Sales, Dec 12", hire);
 const hireFirst = lst(co({ leads: { checkedAt: "2026-12-05T00:00:00Z", readAt: "2026-12-05T00:00:00Z", teamAt: "2026-12-05T00:00:00Z", fns: [] }, careers: withText([{ title: "Head of Sales", day: "2026-12-12" }]) }));
-check("hiring: with a team page that names nobody, their first", hireFirst.state === "hiring" && hireFirst.head === "Hiring their first sales leader", hireFirst);
+check("hiring: a team page that names nobody never makes it their first", hireFirst.state === "hiring" && hireFirst.head === "Hiring a sales leader", hireFirst);
 const hireFrac = lst(co({ engs: [openSeat("Sales", "Fractional VP Sales", "2026-12-08")] }));
 check("hiring: a fractional VP Sales seat on file is the leader's seat", hireFrac.state === "hiring" && /Fractional VP Sales/.test(hireFrac.line), hireFrac);
 // none: only after a check ran.
@@ -209,7 +209,7 @@ const rNoLead = read(co({ people: [person("Rowan Vale", "Founder & CEO")], caree
 check("read: no leader + first AE -> founder, fractional sales leader", rNoLead.strategy.key === "no-leader-first-reps" && rNoLead.approach.kind === "founder" && rNoLead.approach.name === "Rowan Vale" && /fractional sales leader/.test(L(rNoLead, 1)), [rNoLead.strategy.key, rNoLead.lines]);
 const rCheck = read(co({ people: [person("Rowan Vale", "CEO")], careers: withText([{ title: "Account Executive", day: "2026-12-10" }]) }));
 check("read: leader unknown -> check first, Until then the CEO", rCheck.strategy.key === "check-first" && L(rCheck, 2) === "Check who leads sales first. Until then, Rowan Vale, CEO." && rCheck.lines[1].confidence === "Not known", rCheck.lines);
-check("read: check-first headline names the posting and the open question", rCheck.head === "Lumenfold is hiring its first Account Executive.", rCheck.head);
+check("read: check-first headline names the posting and the open question", rCheck.head === "Lumenfold is hiring an Account Executive.", rCheck.head);
 const rFrac = read(co({ engs: [openSeat("Sales", "Fractional VP Sales", "2026-12-08")] }));
 check("read: a fractional VP Sales posted -> fractional-posted", rFrac.strategy.key === "fractional-posted" && /Posted a Fractional VP Sales role Dec 8/.test(L(rFrac, 0)), [rFrac.strategy.key, L(rFrac, 0)]);
 const rTeam = read(co({ size: "51–200", people: [person("Ada Quill", "VP Sales")], careers: withText([{ title: "Account Executive", day: "2026-12-10", text: words.team }, { title: "SDR", day: "2026-12-09" }]) }));
@@ -226,15 +226,15 @@ check("read: the warm path rides on who to approach", L(warm, 2) === "Ivo Marsh,
 
 /* ---------- the Need tooltip ---------- */
 check("tooltip: one role", needTipOf(rolesOf(co({ careers: withText([{ title: "SDR", day: "2026-12-01" }]) }), "Sales"), null, NOW) === "Posted SDR, Dec 1.");
-check("tooltip: with no titles, Crystal Ball's signal and its day", needTipOf([], { kinds: ["sales-build"], lines: ["Posted its first full-time sales roles"], sigs: [{ kind: "sales-build", line: "Posted its first full-time sales roles · why", at: "2026-12-15" }] }, NOW) === "Posted its first full-time sales roles, Dec 15.");
+check("tooltip: with no titles, Crystal Ball's signal and its day", needTipOf([], { kinds: ["sales-build"], lines: ["Posted 2 full-time sales roles"], sigs: [{ kind: "sales-build", line: "Posted 2 full-time sales roles · why", at: "2026-12-15" }] }, NOW) === "Posted 2 full-time sales roles, Dec 15.");
 check("tooltip: many roles say how many more", /and 2 more\.$/.test(needTipOf(rolesOf(co({ careers: withText(["A", "B", "C", "D", "E"].map((t, k) => ({ title: `Account Executive ${t}`, day: `2026-12-0${k + 1}` }))) }), "Sales"), null, NOW) ?? ""));
-const sbRead = read(co({ people: [person("Ivo Marsh", "Head of Sales")] }), { row: { kinds: ["sales-build"], lines: ["Posted its first full-time sales roles"], sigs: [{ kind: "sales-build", line: "Posted its first full-time sales roles", at: "2026-12-15" }] } });
-check("read: Crystal Ball's first sales roles with a leader -> leader-first-reps", sbRead.strategy.key === "leader-first-reps" && /Posted their first full-time sales roles Dec 15/.test(L(sbRead, 0)), [sbRead.strategy.key, L(sbRead, 0)]);
+const sbRead = read(co({ people: [person("Ivo Marsh", "Head of Sales")] }), { row: { kinds: ["sales-build"], lines: ["Posted 2 full-time sales roles"], sigs: [{ kind: "sales-build", line: "Posted 2 full-time sales roles", at: "2026-12-15" }] } });
+check("read: Crystal Ball's sales roles with a leader -> leader-small-team", sbRead.strategy.key === "leader-small-team" && /Posted 2 full-time sales roles Dec 15/.test(L(sbRead, 0)), [sbRead.strategy.key, L(sbRead, 0)]);
 const sbDraft = storyNote(baseStory(co({ people: [person("Ivo Marsh", "Head of Sales")] }), sbRead, { name: "Ivo Marsh", title: "Head of Sales" }));
-check("draft: with no titles it opens with the first sales roles", sbDraft.ok && /^I saw you're hiring your first full-time sales roles\./.test(sbDraft.stories[0].lines[0].text), sbDraft.ok && sbDraft.stories[0].lines[0]);
-const sbOld = read(co({ people: [person("Ivo Marsh", "Head of Sales")] }), { row: { kinds: ["sales-build"], lines: ["Posted its first full-time sales roles"], sigs: [{ kind: "sales-build", line: "Posted its first full-time sales roles", at: "2026-06-15" }] } });
+check("draft: with no titles it opens with the sales roles", sbDraft.ok && /^I saw you posted 2 full-time sales roles\./.test(sbDraft.stories[0].lines[0].text), sbDraft.ok && sbDraft.stories[0].lines[0]);
+const sbOld = read(co({ people: [person("Ivo Marsh", "Head of Sales")] }), { row: { kinds: ["sales-build"], lines: ["Posted 2 full-time sales roles"], sigs: [{ kind: "sales-build", line: "Posted 2 full-time sales roles", at: "2026-06-15" }] } });
 const sbOldNote = storyNote(baseStory(co({ people: [person("Ivo Marsh", "Head of Sales")] }), sbOld, { name: "Ivo Marsh", title: "Head of Sales" }));
-check("draft: first sales roles from half a year ago are no reason to write now", sbOldNote.ok && !/hiring your first/.test(storyText(sbOldNote.stories[0])), sbOldNote.ok && storyText(sbOldNote.stories[0]));
+check("draft: first sales roles from half a year ago are no reason to write now", sbOldNote.ok && !/you posted 2/.test(storyText(sbOldNote.stories[0])), sbOldNote.ok && storyText(sbOldNote.stories[0]));
 
 /* ---------- fit and evidence agree ---------- */
 const icp = { industries: ["SaaS"], employees: ["11–50"], revenue: ["$1M–$5M"], countries: ["United States"] };

@@ -6,7 +6,7 @@
  *   npx tsx scripts/test-read-gaps.mts      exits 1 on any failure
  *
  * No private data and no network: a made-up seed and state in a temporary folder, removed at the end. Every person and
- * company here is made up. "Lumenfold" has a Head of Sales and a CEO on file, and posted its first Enterprise Account
+ * company here is made up. "Lumenfold" has a Head of Sales and a CEO on file, and posted an Enterprise Account
  * Executive on its careers page, reporting to the Head of Sales. The read says to approach the Head of Sales.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

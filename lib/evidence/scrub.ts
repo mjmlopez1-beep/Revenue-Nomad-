@@ -10,6 +10,10 @@ const GENERIC = new Set(
 );
 const LEGAL = /\s*,?\s+(inc|inc\.|llc|l\.l\.c\.|ltd|ltd\.|limited|co|co\.|corp|corp\.|corporation|company|gmbh|plc|pbc)$/i;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A name of two letters ("GE") counts only written as it is, so "ge" in small letters is none. */
+const asIs = (x: string) => x.length < 3;
+/** A result's typed words, all of them: what it is, before, after and when. */
+export const outcomeAs = <O extends { k: string; before: string; after: string; unit?: string }>(o: O, t: (x: string) => string): O => ({ ...o, k: t(o.k), before: t(o.before), after: t(o.after), ...(o.unit ? { unit: t(o.unit) } : {}) });
 /** The spellings of a client that must not show while it is hidden: its name, without "The" or "Inc.", and its website. */
 export function clientSpellings(name?: string, site?: string): string[] {
   const out = new Set<string>();
@@ -33,7 +37,7 @@ export function clientSpellings(name?: string, site?: string): string[] {
   }
   // Each distinctive word of the name on its own ("Northwind" in Northwind Clinics), but not a word any company might use.
   for (const w of n.replace(/^the\s+/i, "").replace(LEGAL, "").split(/[\s,&/+-]+/)) if (w.length >= 4 && /^[A-Z0-9]/.test(w) && !GENERIC.has(w.toLowerCase())) out.add(w);
-  return [...out].filter((x) => x.length >= 3).sort((a, b) => b.length - a.length);
+  return [...out].filter((x) => x.length >= 2).sort((a, b) => b.length - a.length);
 }
 /**
  * What shows beside a hidden client. `keep`: companies. `own`: the member's name and firm. `people`: whoever the case quotes; one who has the client's name
@@ -67,7 +71,7 @@ export function labelNames(label: string, c: Client & Said): boolean {
     const n = String(was.name ?? "").replace(/\s+/g, " ").trim();
     const host = clientSpellings("", was.site)[0];
     return [n, n.replace(/^the\s+/i, "").replace(LEGAL, "").trim(), host ?? ""].some((x) => {
-      if (x.length < 3) return false;
+      if (x.length < 2) return false;
       const plain = allPlain(x);
       if (!plain && names([x], true)) return true;
       // The first word of a sentence has a capital anyway: of two words or more, the rest says whether it is a name.
@@ -157,29 +161,32 @@ export function scrubClient(text: string, spellings: string[], as: "the client" 
   const own = names(o.own);
   const people = names(o.people).filter((x) => !own.includes(x));
   const whole = (x: string) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(x)}(?![\\p{L}\\p{N}])`, "giu");
-  const bad = new Set(spellings.map((x) => x.toLowerCase()));
+  const bad = new Set(spellings.map((x) => (asIs(x) ? x : x.toLowerCase())));
+  const isBad = (x: string) => bad.has(x) || (!asIs(x) && bad.has(x.toLowerCase()));
   for (const p of people) {
     const parts = p.split(/\s+/);
-    const left = parts.filter((w) => !w.split(/[^\p{L}\p{N}]+/u).some((y) => bad.has(y.toLowerCase())));
-    if (left.length < parts.length && !bad.has(p.toLowerCase())) t = t.replace(whole(p), () => left.join(" ") || as);
+    const left = parts.filter((w) => !w.split(/[^\p{L}\p{N}]+/u).some(isBad));
+    if (left.length < parts.length && !isBad(p)) t = t.replace(whole(p), () => left.join(" ") || as);
   }
   const showing = [...names(o.keep), ...own].map(whole);
   const shown = (from: number, to: number, x: string) => showing.some((k) => [...x.matchAll(k)].some((m) => m.index <= from && m.index + m[0].length >= to));
   // "Northwind Clinics: sales off the founder's desk" reads "Sales off the founder's desk", not "The client: ...".
   for (const s of spellings) {
-    const lead = new RegExp(`^\\s*${esc(s)}\\s*:\\s*`, "i");
+    const lead = new RegExp(`^\\s*${esc(s)}\\s*:\\s*`, asIs(s) ? "" : "i");
     if (lead.test(t)) {
       t = t.replace(lead, "");
       t = t.charAt(0).toUpperCase() + t.slice(1);
       break;
     }
   }
-  for (const s of spellings) t = t.replace(new RegExp(`(^|[^A-Za-z0-9])${esc(s)}(?=$|[^A-Za-z0-9])`, "gi"), (m: string, pre: string, at: number) => {
+  for (const s of spellings) t = t.replace(new RegExp(`(^|[^A-Za-z0-9])${esc(s)}(?=$|[^A-Za-z0-9])`, asIs(s) ? "g" : "gi"), (m: string, pre: string, at: number) => {
       const said = m.slice(pre.length);
       const from = at + pre.length;
       const before = t.slice(0, from);
       const word = said === said.toLowerCase() && ((ORDINARY.has(said) && !THERE.test(before)) || (A_WORD.test(before) && allPlain(said)));
-      return word || shown(from, from + said.length, t) ? m : `${pre}${as}`;
+      // "Go live took a week", with a client called Go.
+      const opens = asIs(s) && said !== said.toUpperCase() && (said === "Go" || isWord(said)) && /(?:^|[.!?:]\s+)$/.test(before);
+      return word || opens || shown(from, from + said.length, t) ? m : `${pre}${as}`;
     });
   if (o.near !== false && spellings.length) t = scrubNear(t, spellings, as, shown, [...own, ...people]);
   // "the client's" stays; a sentence that now starts with "the client" starts with a capital.

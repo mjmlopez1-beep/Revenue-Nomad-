@@ -395,6 +395,7 @@ run radar-ranges npx tsx scripts/test-radar-ranges.mts
 # Daily coverage and the signal matrix (lib/radar/coverage.ts, lib/radar/matrix.ts, docs/signal-matrix.md): every function counted, members with no function, Other or no ideal client not ready; high, building and warming tiers (a standing state never high intent); the day as the run makes it (sent before today not counted again, sent today still is, the cap); the counts add up; pure and read-only; the matrix's sources permitted and no licensed dataset; the gap ranking; the audit script prints counts only and writes nothing. In process, on a made-up seed.
 run signal-coverage npx tsx scripts/test-signal-coverage.mts
 run signals-wave1 npx tsx scripts/test-signals-wave1.mts
+run first-claims npx tsx scripts/test-first-claims.mts
 # What was written this hour shows this hour (lib/radar/signals.ts hourEnd): each kind written half past the hour is in the hour's pass, dated as at that moment; dated in the next hour, it waits for it.
 run signals-now npx tsx scripts/test-signals-now.mts
 # Today before the table (GET ?today=1, lib/today.ts): the view's own Me, Crystal Ball's top 4, today's moves with records exactly as the table builds them (its locks with them), under 20 KB, the "Since Tuesday" counts. In process.
@@ -1101,6 +1102,10 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_PROPOSALS
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve overlays npx tsx scripts/test-overlays.mts
+# Pop-ups sit in the middle of the screen (scripts/test-popups.mts; owner, Dec 31, 2026): every dialog in app/ is on its list by kind, and
+# each window that opens over the page and dims it is measured at 1440x900, 2000x1125 and 1440x600, with more in it and back, on servers of
+# its own with made-up members: Pro, Free, set-up, a buyer's proposal and signing pages. The ones no made-up member can open: their style.
+run popups env POPUPS_PORT="$PORT" npx tsx scripts/test-popups.mts
 # Short cards (scripts/test-short-cards.mts, CLAUDE.md "Every interaction is easy, simple, foolproof and beautiful"; owner, Dec 6, 2026):
 # the main member screens for Free, the trial and Pro, at 390 and 1440, on the same made-up seed and state as the bar. Fails on a card
 # with more than one supporting line, a supporting line over 12 words, a sentence twice on one screen, or a "What this page is for" banner.

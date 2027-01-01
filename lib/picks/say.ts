@@ -9,9 +9,9 @@ import { newsFacts } from "../news/proof";
 import { plainTitle } from "../past/plain";
 import type { RadarSigView, SigFacts } from "../radar/types";
 import type { CareerRole } from "../read/careers";
-import { SYSTEMS, careersOf, movingTo } from "../radar/wave1";
+import { GTM_AI, SYSTEMS, careersOf, movingTo } from "../radar/wave1";
 import { raiseDay } from "../funding/types";
-import type { FactsCtx } from "./facts";
+import { postSaysFirst, type FactsCtx } from "./facts";
 import type { Moment, PickFact } from "./types";
 
 type Sign = Pick<RadarSigView, "kind" | "say"> & { at?: string };
@@ -54,15 +54,16 @@ export const newsValues = (e: NewsEvent): SigFacts => ({
 });
 
 const CEO = /\bceo\b|\bchief executive\b/i;
-/** The post itself says it is the first hire. */
-const saysFirst = (xs: readonly CareerRole[]): boolean => xs.some((r) => !!r.c?.first);
 const oneJob = (xs: readonly CareerRole[], fn: string | undefined): Sign | null =>
   ((t) => (t ? { kind: "team-build" as const, say: { ...(fn ? { fn } : {}), title: t } } : null))(xs.map((r) => jobSay(r.t)).find(Boolean));
 
 function viewOf(c: FactsCtx, id: string, f: PickFact, may: MayName): Sign | null {
   const boss: SigFacts = f.fn === "Executive" ? { fn: f.fn, job: "CEO" } : { fn: f.fn };
   const [k, about = ""] = f.k.split(":");
-  const jobs = () => (careersOf(c.s, id, c.nowMs)?.roles ?? []).filter((r) => f.src.includes(`job:${r.u}`));
+  const board = careersOf(c.s, id, c.nowMs)?.roles ?? [];
+  const jobs = () => board.filter((r) => f.src.includes(`job:${r.u}`));
+  /** The post itself says it is the first hire, and nothing on file says otherwise. */
+  const saysFirst = (fn: string, like?: (r: CareerRole) => boolean) => jobs().some((r) => postSaysFirst(c, id, r, fn, like));
   const from = f.src.find((x) => x.startsWith("news:"));
   const event = from ? c.s.news?.[id]?.ev?.find((e) => `news:${e.k}:${e.about}` === from && e.on === f.on) : undefined;
   switch (k) {
@@ -83,13 +84,13 @@ function viewOf(c: FactsCtx, id: string, f: PickFact, may: MayName): Sign | null
       return f.fn === "any" && j?.f && j.f !== "Executive" ? { kind: "leader-seat", say: { fn: j.f } } : null;
     }
     // The only job there counts as a first one for the rule (facts.ts), and is called that only when the post says so.
-    case "first": return saysFirst(jobs()) ? { kind: "first-seats", say: { fn: f.fn, first: 1 } } : oneJob(jobs(), f.fn);
+    case "first": return saysFirst(f.fn ?? "") ? { kind: "first-seats", say: { fn: f.fn, first: 1 } } : oneJob(jobs(), f.fn);
     // Its records are the jobs themselves and one for the function.
     case "surge": return { kind: "team-build", say: { fn: f.fn, n: f.src.length - 1 } };
     // How many were open before is not on file: a job that closed leaves the list, and a list keeps 20 at most.
     case "hiring": return { kind: "rapid-hiring", say: { more: 1 } };
     case "managers": return f.fn ? null : { kind: "first-managers", say: f.src.length > 1 ? { n: f.src.length } : {} };
-    case "ai-job": return { kind: "gtm-ai", say: saysFirst(jobs()) ? { first: 1 } : {} };
+    case "ai-job": return { kind: "gtm-ai", say: saysFirst("AI GTM", (r) => GTM_AI.test(r.t)) ? { first: 1 } : {} };
     case "job":
     case "sec-job": return oneJob(jobs(), f.fn);
     case "words": return HELP_WITH[about] ? { kind: "team-build", say: { topic: about } } : null;

@@ -22,10 +22,9 @@
  * Pure: type-only imports from the record and relative imports only.
  */
 import type { CompanyRec, PersonRec } from "../tableTypes";
-import { smallCompany } from "../decidesTitle";
 import { companyHiringNow } from "../openNow";
 import { KNOWN_DAYS, leadsReadAt, leadTitle, pageWords, sinceWords, type CompanyLeads, type LeadLine } from "../leaders/types";
-import { leaderTitle, roleFnOf, type CompanyCareers, type CareerRoleView } from "./careers";
+import { leaderTitle, roleFnOf, viewSaysFirst, type CompanyCareers, type CareerRoleView } from "./careers";
 
 export type LeaderState = "has" | "hiring" | "none" | "unchecked";
 export type LeaderSource = "people" | "website" | "members" | "posting";
@@ -217,7 +216,7 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
   const reports = fed ?? openSays?.reportsTo ?? null;
   const fedRole = fed ? inFn.find((r) => r.cues?.reportsTo === fed) ?? null : null;
   const reportsRole = fedRole ? { title: fedRole.title, day: fedRole.day } : openSays ? { title: cellV(openSays.cells.role as { s: string; v?: string } | undefined) ?? "open role", day: openSays.posted ?? openSays.opened ?? null } : null;
-  const noLeadCue = inFn.find((r) => !r.lead && (r.cues?.founder || r.cues?.first)) ?? null;
+  const noLeadCue = inFn.find((r) => !r.lead && (r.cues?.founder || viewSaysFirst(r, careers?.roles ?? [], false))) ?? null;
   const leadPosting = inFn.find((r) => r.lead && leaderIn(r.title, fn).ok && !leaderIn(r.title, fn).fractional) ?? inFn.find((r) => r.lead && leaderIn(r.title, fn).ok) ?? null;
   // A fractional or interim leader's seat posted on file (the weekly scan's open roles) is the leader's seat too.
   const fracSeat = (x.c.engagements ?? []).find((e) => {
@@ -278,8 +277,8 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
   if (leadPosting || fracSeat) {
     const title = leadPosting ? leadPosting.title : cellV(fracSeat!.cells.role as { s: string; v?: string } | undefined) ?? `Fractional ${lf} leader`;
     const day = leadPosting ? leadPosting.day : fracSeat!.posted ?? fracSeat!.opened ?? null;
-    // "Their first" only at a company of up to 50 people: at a bigger one, a page that lists nobody says nothing of who came before.
-    const first = !!noneWhy && smallCompany(cellV(x.c.cells?.employees as { s: string; v?: string } | undefined));
+    // "Their first" only when the post itself says so (careers.ts saysFirst): a page that lists nobody says nothing of who came before.
+    const first = !!leadPosting && viewSaysFirst(leadPosting, careers?.roles ?? [], false);
     return {
       ...base,
       ...pageOf,

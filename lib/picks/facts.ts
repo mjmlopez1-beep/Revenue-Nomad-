@@ -11,7 +11,7 @@ import { NEWS_DAYS, newsOn } from "../news/types";
 import { newsWork } from "../news/proof";
 import { companyOf } from "../investors/types";
 import { raiseDay } from "../funding/types";
-import type { CareerRole } from "../read/careers";
+import { roleSaysFirst, type CareerRole } from "../read/careers";
 import type { PastFact } from "../past/types";
 import { ownershipOf } from "../radar/signals";
 import { SIZE_BANDS } from "../radar/predict";
@@ -68,6 +68,10 @@ export function factsCtx(c: WaveCtx, past?: FactsCtx["past"]): FactsCtx {
   return { ...c, raises: raisesByCompany(c.s), history: leadershipByCompany(c.s), deals, ...(past ? { past } : {}) };
 }
 
+/** The post itself says it is the first hire, and nothing on file says otherwise (lib/read/careers.ts saysFirst). */
+export const postSaysFirst = (c: Pick<FactsCtx, "s" | "nowMs">, id: string, r: CareerRole, fn: string, like?: (r: CareerRole) => boolean): boolean =>
+  roleSaysFirst(r, c.s.careerRoles?.[id]?.roles ?? [], fnKnow(c.s.leaders?.[id], c.s.leaderReports?.[id]?.[fn], fn, c.nowMs).s === "full-time", like);
+
 const PARTNER_MENU = /\b(?:partners?|resellers?|marketplace)\b/i;
 
 export function factsOf(c: FactsCtx, companyId: string): CoFacts {
@@ -118,7 +122,7 @@ export function factsOf(c: FactsCtx, companyId: string): CoFacts {
     if (!fn || !fresh) continue;
     add("job", dayOf(r), [src(r), `jobs:${fn}`], fn);
     const only = by.get(fn)!.length === 1 && ONE_AT_A_TIME.has(fn) && nobody(fn) && size >= 0 && size <= FIRST_SMALL;
-    if (r.c?.first || only) add("first", dayOf(r), [src(r), `jobs:${fn}`], fn);
+    if (postSaysFirst(c, companyId, r, fn) || only) add("first", dayOf(r), [src(r), `jobs:${fn}`], fn);
   }
   for (const r of full) if (ago(dayOf(r)) <= JOB_DAYS) for (const w of r.w ?? []) if (w !== "segment" || r.f === "Sales") add("words", dayOf(r), [src(r)], w);
   for (const [fn, xs] of by) {
