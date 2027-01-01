@@ -189,8 +189,11 @@ async function main() {
     check("1.18 adds the owner's two parts, each in its part and once more under the changes; no older version has them", U.HISTORY_118 === HISTORY && U.COUNTED_118 === COUNTED && [HISTORY, COUNTED].every((x) => pt.split(x).length === 3 && body(pt).split(x).length === 2 && older.every((y) => !y.includes(x))) && pt.includes(`What version 1.18 says that 1.17 didn't:${HISTORY}${COUNTED}What version 1.17 said that 1.16 didn't:`));
     check("...the history closes the public sources about companies, the count with the steps you take, before what Merlin never records", at("From public sources, about companies") < at(HISTORY) && at("SEC EDGAR's public Form D filings") < at(HISTORY) && at(HISTORY) < at("A seat is a fractional role at a company.") && at("The steps you take in Merlin") < at(COUNTED) && at(COUNTED) < at("which companies are in your pipeline"), [at(HISTORY), at(COUNTED)]);
     const now18 = body(pt).replace(HISTORY, "").replace(COUNTED, "");
-    const k = [...now18].findIndex((c, i) => c !== body(t17)[i]);
-    check("...and the policy up to its changes is 1.17 word for word but for that", now18 === body(t17) && now18.length > 20_000, [now18.slice(k - 60, k + 100), body(t17).slice(k - 60, k + 100)]);
+    // Once 1.12 started, the page on today's version drops the sentence that held until then. 1.17 stays as it was published, with it.
+    const UNTIL_112 = ` Until ${D12}, for everyone else, Merlin counts how it is used as totals only.`;
+    const was17 = come12 ? body(t17).replace(UNTIL_112, "") : body(t17);
+    const k = [...now18].findIndex((c, i) => c !== was17[i]);
+    check("...and the policy up to its changes is 1.17 word for word but for that", now18 === was17 && body(t17).split(UNTIL_112).length === 2 && body(pt).includes(UNTIL_112) === !come12 && now18.length > 20_000, [now18.slice(k - 60, k + 100), was17.slice(k - 60, k + 100)]);
     const data = textOf((await get("/data")).html);
     check("...and the data page and docs/data-flows.md say each once", [data, src("docs/data-flows.md")].every((x) => [HISTORY, COUNTED].every((y) => x.split(y).length === 2)));
     check("the Terms did not move with 1.18: still 1.8, on 1.17's two days", TERMS.version === "1.8" && TERMS.released === "2026-12-31" && TERMS.starts === "2027-01-03" && POLICY_117.released === TERMS.released && POLICY_117.starts === TERMS.starts);

@@ -90,6 +90,8 @@ try {
     if (!w || !rec) return null;
     return O.opportunity({ c: rec, facts: M.coFitFacts(rec), row: w.row, way: { kind: "none" }, me: { function: "Sales", icp: null, proof: null, clients: null }, name: rec.name, now: NOW, ...(tz ? { tz } : {}) } as never).parts.find((x) => x.key === "timing")?.reason;
   };
+  // New Year: ten days back is still "Dec 21", and only what is over six months back says its year.
+  eq("in January, a day in December is said as a day", [cm.dateWords("2026-12-21", "2027-01-01"), cm.dateWords("2026-08-02", "2027-01-15"), cm.dateWords("2026-06-20", "2027-01-15"), cm.dateWords("2026-02-03", "2026-12-30")], ["Dec 21", "Aug 2", "Jun 2026", "Feb 3"]);
   ROLES.forEach(([name], n) => {
     log(`\n${name}, posted ${day(n)}: ${SAID[n]}`);
     eq("Crystal Ball", words(sig(n)?.at, ball.today), SAID[n]);
