@@ -146,7 +146,7 @@ async function served() {
           const pages = [...document.querySelectorAll("[data-start] .cst-wp .cst-shot")].every((x) => x.getBoundingClientRect().width > 90);
           const quote = [...document.querySelectorAll("[data-start] .pp-full blockquote p")].every((x) => getComputedStyle(x).color === "rgb(255, 255, 255)");
           const order = [box('[data-way="app"]').top, box('[data-way="questions"]').top, box(".cst-ex").top];
-          scrollTo(0, 0);
+          for (const x of document.querySelectorAll("main, html")) x.scrollTop = 0;
           return { h1: document.querySelector("[data-start] h1")!.textContent, colors, pics, cut, clear, pages, quote, order, end: box('[data-way="questions"]').bottom - box(".cst-ex").bottom };
         });
         const plain = ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)"];

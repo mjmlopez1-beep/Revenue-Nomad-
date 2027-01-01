@@ -61,7 +61,7 @@
 .ui3 .cst-wp { position: relative; height: 210px; margin: 0 -20px; container-type: size; user-select: none; }
 .ui3 .cst-wp > div { --w: 156px; position: absolute; inset: 0; }
 .ui3 .cst-wp .cst-shot { position: absolute; width: var(--w); border-radius: 8px; box-shadow: 0 10px 26px #0b1d1833; }
-.ui3 .cst-wp.pages .cst-shot { left: calc(var(--mid, 50%) - var(--w) / 2); top: max(12px, calc(50cqh - var(--w) * 0.68)); }
+.ui3 .cst-wp.pages .cst-shot { left: calc(var(--mid, 50%) - var(--w) / 2); top: max(12px, calc(50% - var(--w) * 0.68)); }
 .ui3 .cst-wp.pages .full { z-index: 1; margin-top: -8px; }
 .ui3 .cst-wp.pages .light { transform: translateX(calc(var(--fan, 0.6) * -1 * var(--w))) translateY(14px) rotate(-7deg); }
 .ui3 .cst-wp.pages .classic { transform: translateX(calc(var(--fan, 0.6) * var(--w))) translateY(14px) rotate(7deg); }
@@ -80,7 +80,7 @@
   .ui3 .cst-ways.two .cst-wp > div { --w: min(47cqw, 60cqh); }
   .ui3 .cst-ways.two .cst-wp.questions > div { --w: min(62cqw, 62cqh); }
   .ui3 .cst-wq { left: 18px; bottom: 22px; }
-  .ui3 .plan .cst-wp.questions .cst-shot { top: calc(50cqh - var(--w) * 0.68); }
+  .ui3 .plan .cst-wp.questions .cst-shot { top: calc(50% - var(--w) * 0.68); }
 }
 @container way (min-width: 700px) {
   .ui3 .cst .cst-ways .cst-card > .cst-wy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); padding: 28px 28px 28px 40px; }
@@ -88,7 +88,9 @@
   .ui3 .cst .cst-wy .m-btn { min-height: 64px; font-size: 19px; }
   .ui3 .cst-wp > div { --w: min(52cqw, 184px); --fan: 0.33; }
   .ui3 .cst-ways.two .cst-wp > div { --w: min(52cqw, 62cqh); }
-  .ui3 .cst-wp.questions .cst-shot { top: calc(50cqh - var(--w) * 0.68); transform: rotate(5deg); }
+  .ui3 .cst-wp { min-height: 340px; }
+  .ui3 .cst-ways:not(.two) .cst-wp > div { --w: min(52cqw, 210px); }
+  .ui3 .cst-wp.questions .cst-shot { top: calc(50% - var(--w) * 0.68); transform: rotate(5deg); }
   .ui3 .cst-wq { bottom: 46px; gap: 10px; padding: 22px; font-size: 16.5px; line-height: 22px; }
   .ui3 .cst-wq b { font-size: 21px; line-height: 27px; }
   .ui3 .cst-wq span { padding: 11px 14px; }
@@ -299,4 +301,4 @@
 .ui3 .cst-same h2:not(:where(.pp-doc *)) { margin: 0; font: 800 var(--m-fs-20)/1.2 var(--m-f-text); letter-spacing: -0.5px; color: var(--m-ink); text-wrap: balance; }
 .ui3 .cst-same p:not(:where(.pp-doc *)) { margin: 10px 0 0; color: var(--m-ink-2); text-wrap: balance; }
 .ui3 .cst-same .m-sheet > div { display: grid; gap: 10px; margin-top: 22px; }
-.ui3 .cst-same .m-btn { width: 100%; justify-content: center; }
+.ui3 .cst-same .m-btn { width: 100%; justify-content: center; border: 0; }
