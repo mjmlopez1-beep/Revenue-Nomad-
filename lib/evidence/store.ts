@@ -44,7 +44,7 @@ import { casesOn } from "../cases/flag";
 import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
-import { keepWas, labelNames, peopleOf, spellingsOf } from "./scrub";
+import { keepWas, labelNames, outcomeAs, peopleOf, spellingsOf } from "./scrub";
 import { clientChanged } from "../caseShare/store";
 import { dropPub, hidePub } from "../proof/core";
 import { rnLinkOn } from "../rnlink/client";
@@ -258,7 +258,7 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
     soldTo: out(c.soldTo),
     problems: c.problems.map(out),
     workType: [...c.workType],
-    outcomes: c.outcomes.map((o) => ({ ...o, k: out(o.k) })),
+    outcomes: c.outcomes.map((o) => outcomeAs(o, out)),
     workedWith: c.workedWith.map((w) => ({ title: out(w.title) })),
     answers: { problem: out(c.answers.problem), did: out(c.answers.did), numbers: out(c.answers.numbers) },
     answered: { problem: !!c.answers.problem, did: !!c.answers.did, numbers: !!c.answers.numbers },
@@ -289,7 +289,7 @@ export function proofItem(seed: Seed, s: State, c0: EvidenceCase, match?: CaseMa
     named: c.clientNamed && !!c.clientName,
     // A blank someone never filled is not read out to a client: the case is joined from its own answers instead.
     text: safeText(c, askedIn(c.text).length ? caseText(c) : c.text, me),
-    outcomes: c.outcomes.map((o) => ({ ...o, k: safeText(c, o.k, me) })),
+    outcomes: c.outcomes.map((o) => outcomeAs(o, (x) => safeText(c, x, me))),
     workType: [...c.workType],
     ...(quoteOut(c) ? { quote: quoteOut(c, me) } : {}),
     ...(match ? { match } : {}),
@@ -973,7 +973,7 @@ export function matchRowsIn(seed: Seed, s: State, memberId: string, pubs: string
     const top = facts && ready.length ? rankCases(ready, facts, strict)[0] : null;
     const c = top ? ready.find((x) => x.id === top.caseId)! : null;
     const first = c?.outcomes[0];
-    out[pub] = top && c ? { caseId: top.caseId, title: safeText(c, top.title), label: top.label, same: top.same, diff: top.diff, ...(first ? { outcome: outcomeLine({ ...first, k: safeText(c, first.k) }) } : {}) } : null;
+    out[pub] = top && c ? { caseId: top.caseId, title: safeText(c, top.title), label: top.label, same: top.same, diff: top.diff, ...(first ? { outcome: outcomeLine(outcomeAs(first, (x) => safeText(c, x))) } : {}) } : null;
   }
   return out;
 }
