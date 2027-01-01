@@ -137,6 +137,7 @@ const REGISTERED: [string, string, string][] = [
   ["PAST_FACTS_MAX", "lib/past/types.ts", "Dated facts kept at one company, the longest gone let go first (test-past)."],
   ["PAST_MENU_MAX", "lib/past/types.ts", "Items read from one homepage's menu."],
   ["PAST_DISK_MAX_MB", "lib/past/types.ts", "MB the whole dated history may take on the volume; past it nothing new is written (test-past)."],
+  ["SHORT_LIST_MAX", "lib/picks/engine.ts", "A member's list shorter than this is filled up to it with companies where one thing happened (test-pick-order)."],
   ["PICKS_WAYS_MAX", "lib/picks/engine.ts", "Companies one member's own network is asked about for Merlin's picks, the best first."],
   ["NEAR_MEMBERS_MAX", "lib/picks/near.ts", "Members whose picks set the night's reading order, the ones seen last first (test-picks)."],
   ["NEAR_EACH_MAX", "lib/picks/near.ts", "Companies one member puts first for one kind of read a night."],

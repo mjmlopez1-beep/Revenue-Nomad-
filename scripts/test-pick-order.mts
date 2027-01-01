@@ -35,9 +35,9 @@ const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
 const dago = (d: number) => ago(d).slice(0, 10);
 
 /* ---------- the made-up world ---------- */
-const TOK = { vera: "tok-order-vera-01", marcus: "tok-order-marcus1" };
+const TOK = { vera: "tok-order-vera-01", marcus: "tok-order-marcus1", renee: "tok-order-renee-1" };
 type Who = keyof typeof TOK;
-const people: [Who, string, string][] = [["vera", "Vera Tran", "Sales"], ["marcus", "Marcus Bell", "Sales"]];
+const people: [Who, string, string][] = [["vera", "Vera Tran", "Sales"], ["marcus", "Marcus Bell", "Sales"], ["renee", "Renee Oduya", "Sales"]];
 const companies: { id: string; fields: Record<string, string> }[] = [];
 const co = (id: string, name: string, more: Record<string, string> = {}) => companies.push({ id, fields: { name, website: `${id.slice(2)}.example`, industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Denver, CO", ...more } });
 // Named so that the alphabet gives the wrong order.
@@ -50,6 +50,14 @@ co("c_quietone", "Kestrel Bio", { about: "Kestrel Bio was founded in 2003 and ma
 co("c_two", "Norwood Dental");
 co("c_oldtwo", "Millbrook AI");
 co("c_whole", "Pinecrest Labs");
+// Renee's own ideal client: an industry where little happens that Crystal Ball has a signal for.
+co("c_boss1", "Coppervale Health", { industry: "Logistics" });
+co("c_boss2", "Lumenfold", { industry: "Logistics" });
+co("c_boss3", "Fernhill Data", { industry: "Logistics" });
+co("c_boss4", "Brindlecove", { industry: "Logistics" });
+co("c_boss5", "Quillstone", { industry: "Logistics" });
+co("c_left1", "Tarnbrook", { industry: "Logistics" });
+co("c_left2", "Wexcombe", { industry: "Logistics" });
 co("c_far", "Larkfield Energy", { industry: "Restaurants", employees: "1,001–5,000" });
 const role = (t: string, f: string, d: number, more: Any = {}) => ({ t, u: `https://jobs.example/${encodeURIComponent(t)}/${d}`, s: dago(d), f, ...more });
 const raise = (companyId: string, d: number) => ({ companyId, fileNum: `021-${companyId}`, accessions: [`acc-${companyId}`], filed: dago(d), lastFiled: dago(d), firstSale: dago(d + 2), sold: 6_000_000, offered: 6_000_000, band: "$5M–$20M", round: "equity", industry: "Other Technology", at: ago(d) });
@@ -79,21 +87,21 @@ const all = companies.map((c) => c.id);
 const state = {
   ledger: [], unlocks: {}, values: {} as Any,
   seen: Object.fromEntries(people.map(([k]) => [`m_${k}`, ago(1)])),
-  profiles: Object.fromEntries(people.map(([k, , fn]) => [`m_${k}`, { function: fn, onboarded: true, icp }])),
+  profiles: Object.fromEntries(people.map(([k, , fn]) => [`m_${k}`, { function: fn, onboarded: true, icp: k === "renee" ? { ...icp, industries: ["Logistics"] } : icp }])),
   careerRoles: {
     c_whole: { at: ago(1), roles: [role("Account Executive", "Sales", 5, { c: { first: true, founder: true } })] },
     c_two: { at: ago(1), roles: [role("Account Executive", "Sales", 9), role("Sales Development Representative", "Sales", 7)] },
     c_oldtwo: { at: ago(1), roles: [role("Account Executive", "Sales", 45)] },
     c_quietone: { at: ago(1), roles: [role("Account Executive", "Sales", 12)] },
   },
-  leaders: Object.fromEntries(all.map((id) => [id, team(id === "c_led" || id === "c_role" ? { Sales: lead } : {})])),
-  leaderDepartures: [gone("c_two", 20, 27), gone("c_one", 22, 29), gone("c_oldtwo", 60, 66)],
-  leaderArrivals: [],
+  leaders: Object.fromEntries(all.map((id) => [id, team(id === "c_led" || id === "c_role" || id.startsWith("c_boss") ? { Sales: lead } : {})])),
+  leaderDepartures: [gone("c_two", 20, 27), gone("c_one", 22, 29), gone("c_oldtwo", 60, 66), gone("c_left1", 5, 12), gone("c_left2", 6, 13)],
+  leaderArrivals: [1, 2, 3, 4, 5].map((k) => ({ companyId: `c_boss${k}`, fn: "Executive", kind: "full-time", level: "C-level", at: ago(40 + k) })),
   scan: { lastRunAt: ago(0.2), sources: [], roles: { e_role: track("e_role", "c_role"), e_far: track("e_far", "c_far") } },
   funding: { lastRunAt: null, lastRunDay: null, days: {}, events: [], raises: [raise("c_whole", 12)] },
   evidence: Object.fromEntries(people.map(([k]) => [`m_${k}`, [kase(`ev_${k}`)]])),
   radar: { members: {} },
-  billing: { members: { m_vera: pro("v"), m_marcus: pro("m") }, events: [], payments: [], ended: [] },
+  billing: { members: { m_vera: pro("v"), m_marcus: pro("m"), m_renee: pro("r") }, events: [], payments: [], ended: [] },
   grow: { agreed: Object.fromEntries(people.map(([k]) => [`m_${k}`, { how: "join", v: "9.0", at: ago(2) }])) },
 };
 Object.assign(process.env, {
@@ -156,6 +164,22 @@ check("a company with a dated change says that change, not its age", !!line("c_q
   check("which lines have no day", still.every((line) => noDay({ line })) && !dated.some((line) => noDay({ line })), [still.filter((line) => !noDay({ line })), dated.filter((line) => noDay({ line }))]);
   const sig = (line: string) => ({ kind: "seat-need" as const, line, at: dago(1) });
   check("what happened is said before what is only true", needSign({ sigs: [sig(still[0]), sig(dated[2])] }, () => true)?.line === dated[2]);
+}
+
+console.log("\nA short list is filled up to five");
+{
+  const n = (await NS.readNeed(TOK.renee, NOW))!;
+  const mine = names(n.ids);
+  const r = (await J.findClients({ member: (await T.memberForToken(TOK.renee))!, origin: "https://merlin.example" } as Any, { limit: 10 })) as Any;
+  const seen = names(r.clients.map((c: Any) => c.company_id));
+  const opp = names((await TP.targetsPage(TOK.renee, TM.targetsAsk({ tab: "opps", f: {} }), 0, 200))!.targets.rows.map((x) => x.id));
+  check("find_clients counts the others it has too, and stops at five", seen.length === 5 && seen.slice(0, 3).join() === "c_left1,c_left2,c_boss1", seen);
+  for (const [where, xs] of [["what every list reads", mine], ["Opportunities", opp]] as [string, string[]][])
+    check(`${where}: a new CEO fills it up to five, and no further, the newest first`, xs.length === 5 && ["c_left1", "c_left2", "c_boss1", "c_boss2", "c_boss3"].every((x) => xs.includes(x)), xs);
+  const home2 = (await MV.movesFor(TOK.renee, { nowMs: NOW, pool: 20 }))!;
+  const h = [...new Set(names([...home2.wire.list.map((x) => x.id), ...(home2.pool ?? []).map((x) => x.wire.id)]))];
+  check("Home keeps its own floor: fewer pass, fewer show, and a new CEO alone never passes", h.join() === "c_left1,c_left2", h);
+  check("  a list with five or more gets none", !names(need.ids).some((x) => x.startsWith("c_boss")) && need.ids.length >= 5, names(need.ids));
 }
 
 console.log("\n2. One day for one job");

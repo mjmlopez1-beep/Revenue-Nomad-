@@ -21,6 +21,8 @@
  *                              member's own alert lines (lib/inbox.ts, written as they see Merlin) and
  *                              new open roles, counted and listed.
  */
+import { SHORT_LIST_MAX } from "../picks/engine";
+import type { RadarSigView } from "../radar/types";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -227,12 +229,13 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   const signs = need?.said ?? null;
   // The one order of every list (lib/picks/engine.ts placeOf): whole picks, then by what happened there. One they left out is last.
   const place = (id: string) => need?.ranks[id] ?? 0;
-  for (const [id, sign] of signs ?? []) {
+  const addSign = (id: string, sign: RadarSigView) => {
     const i = mv.byId.get(id);
-    if (!i || picked.has(id) || own.has(id) || isFirm(i.c) || hiringFit(me.icp, coFitFacts(i.c)) !== "fit" || !T.inAsk(i, { ...narrow, hq: a.hq })) continue;
-    if (a.query && !read && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase())) continue;
+    if (!i || picked.has(id) || own.has(id) || isFirm(i.c) || hiringFit(me.icp, coFitFacts(i.c)) !== "fit" || !T.inAsk(i, { ...narrow, hq: a.hq })) return;
+    if (a.query && !read && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase())) return;
     picked.set(id, { i, bucket: `A ${fn} sign in ${FEATURE_NAME}`, reason: `${sign.line.replace(/\.$/, "")}. ${T.fitWhy(i)}` });
-  }
+  };
+  for (const [id, sign] of signs ?? []) if (!need!.filled.has(id)) addSign(id, sign);
   // 2. Hired fractionals in other functions, none in the member's yet (the usual next hire), best fit first: at companies the
   // size and industry of the member's ideal client, where the call names neither, then at any.
   const icp = me.icp ?? null;
@@ -259,6 +262,8 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       reason: `${now ? `${now.line.replace(/\.$/, "")}. ` : ""}${others.length ? `Hired fractional ${others.slice(0, 3).join(", ")}${fn ? `, no fractional ${fn} on file yet` : ""}. ` : ""}${T.fitWhy(i)}${c.no_function_yet_note ? ` ${c.no_function_yet_note}.` : ""}`,
     });
   }
+  // Where one thing happened that Crystal Ball has no signal for: only while the whole list is still a short one.
+  for (const id of need?.filled ?? []) if (picked.size < SHORT_LIST_MAX) addSign(id, signs!.get(id)!);
   // The member's ideal client first, across both: then companies with nothing on file against it, then the rest. In each, hiring now first.
   const asked: IcpKey[] = [...(narrow.industry ? (["industries"] as const) : []), ...(narrow.employees ? (["employees"] as const) : []), ...(narrow.revenue ? (["revenue"] as const) : []), ...(a.hq ? (["countries"] as const) : [])];
   const top = [...picked.values()].map((x) => ({ x, o: clientOrder(icp, coFitFacts(x.i.c), asked) })).sort((p, q) => place(q.x.i.c.id) - place(p.x.i.c.id) || p.o - q.o).slice(0, limit).map((y) => y.x);

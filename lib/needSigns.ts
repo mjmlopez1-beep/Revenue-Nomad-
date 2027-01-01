@@ -14,7 +14,7 @@ import { isOpen, pipelineHidden } from "./pipeline";
 import { FROM_POSTINGS, needSign } from "./need";
 import { radarView, readsNow } from "./radar";
 import { FREE_LIST_MAX, type RadarSigView } from "./radar/types";
-import { awayFor, changeSaid, picksFor, placeAt, signOf, twoChanges } from "./picks/engine";
+import { awayFor, changeSaid, fillWith, picksFor, placeAt, signOf, twoChanges } from "./picks/engine";
 import { bare, newsValues } from "./picks/say";
 import { newsFacts } from "./news/proof";
 import { rowWithout, type Uncleared } from "./scan/clearedOnFile";
@@ -32,6 +32,8 @@ interface Read {
   whole: string[];
   /** What happened at a company Crystal Ball lists nothing for, in one line. */
   change: (id: string) => RadarSigView | null;
+  /** The ones there only to fill a short list: a longer list leaves them out. */
+  filled: ReadonlySet<string>;
 }
 /** By public id, whole picks first, then in Crystal Ball's order: the sign there. Null while the switch is off for them. `without`: the open roles the calling app is not given. */
 export async function needSigns(token: string | null, nowMs = Date.now(), without?: Uncleared): Promise<Map<string, RadarSigView> | null> {
@@ -43,7 +45,7 @@ export async function readNeed(token: string | null, nowMs: number, without?: Un
   if (!m || !needFor(seed, s, m)) return null;
   const view = await radarView(token, null, new Date(nowMs).toISOString(), "30d");
   const out = new Map<string, RadarSigView>();
-  if (!view?.ready) return { said: out, ids: [], ranks: {}, whole: [], change: () => null };
+  if (!view?.ready) return { said: out, ids: [], ranks: {}, whole: [], change: () => null, filled: new Set() };
   let rows = view.rows;
   if (view.freeCap) {
     // The page leads with today's free move. Until the page has picked one, that one takes a place of the ten that nobody knows yet.
@@ -75,7 +77,7 @@ export async function readNeed(token: string | null, nowMs: number, without?: Un
   // Left out, put off or closed by the member: last, and never there to fill a short list.
   const away = awayFor(s, m.id, {}, nowMs);
   for (const id of new Set([...Object.keys(s.radar?.members?.[m.id]?.out ?? {}), ...Object.keys(s.moves?.[m.id]?.snoozed ?? {}), ...pipelineHidden(log, nowMs)])) if (!live.has(id) && away(id)) ranks[T.pubId(id)] = -1;
-  if (!picks) return { said: out, ids: [...out.keys()], ranks, whole: [], change: () => null };
+  if (!picks) return { said: out, ids: [...out.keys()], ranks, whole: [], change: () => null, filled: new Set() };
   const mine = view.freeCap ? new Set(out.keys()) : null;
   // Only true of it, while something happened there too: the row says what happened.
   for (const [id, sign] of out) {
@@ -85,11 +87,15 @@ export async function readNeed(token: string | null, nowMs: number, without?: Un
   }
   // Two things happened there: in the list whatever day they were, as a whole pick is. Never on Free (above).
   if (!mine) for (const [id, sign] of twoChanges(got!, nowMs)) if (!off.has(T.pubId(id)) && !out.has(T.pubId(id))) out.set(T.pubId(id), sign);
+  const whole = picks.whole.map((r) => ({ r, id: T.pubId(r.companyId) })).filter((x) => !off.has(x.id) && (!mine || mine.has(x.id)));
+  // Fewer than five stand out: filled up to that with companies where one thing happened that Crystal Ball has no signal for.
+  const filled = new Set<string>();
+  const seen = new Set([...whole.map((x) => x.id), ...out.keys()]);
+  if (!mine) for (const [id, sign] of fillWith(got!, nowMs, seen.size, (id) => off.has(T.pubId(id)) || seen.has(T.pubId(id)))) filled.add(T.pubId(id)), out.set(T.pubId(id), sign);
   for (const id of picks.count.keys()) {
     const p = T.pubId(id);
     if ((!mine || mine.has(p) || picks.roles.has(id)) && !(p in ranks)) ranks[p] = placeAt(got!, id, !!out.get(p) && !out.get(p)!.state, nowMs);
   }
-  const whole = picks.whole.map((r) => ({ r, id: T.pubId(r.companyId) })).filter((x) => !off.has(x.id) && (!mine || mine.has(x.id)));
   const said = new Map<string, RadarSigView>();
   whole.forEach(({ r, id }) => {
     const seen = out.get(id);
@@ -97,7 +103,7 @@ export async function readNeed(token: string | null, nowMs: number, without?: Un
     if (sign) said.set(id, sign);
   });
   for (const [id, sign] of out) if (!said.has(id)) said.set(id, sign);
-  return { said, ids: [...new Set([...whole.map((x) => x.id), ...said.keys()])], ranks, whole: whole.map((x) => x.id), change: (id) => ((co) => (co && !mine ? changeSaid(got!, co, nowMs) : null))(T.companyOf(g, id)) };
+  return { said, ids: [...new Set([...whole.map((x) => x.id), ...said.keys()])], ranks, whole: whole.map((x) => x.id), filled, change: (id) => ((co) => (co && !mine ? changeSaid(got!, co, nowMs) : null))(T.companyOf(g, id)) };
 }
 /**
  * The same, with the companies the member said Not now to: Opportunities leaves those out, whatever it would list them for. Each sign

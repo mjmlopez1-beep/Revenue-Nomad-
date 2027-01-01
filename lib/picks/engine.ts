@@ -355,18 +355,25 @@ export const changeSaid = (x: Got, companyId: string, nowMs: number): RadarSigVi
   return all.length ? factSign(x.picks.e.c, companyId, all.filter((f) => !NEVER_ALONE.test(f.k)), mayName(x, companyId), nowMs) : null;
 };
 const twosKept = new WeakMap<MemberPicks, [string, RadarSigView][]>();
+const onesKept = new WeakMap<MemberPicks, [string, RadarSigView][]>();
 /** Companies that are no whole pick where two things happened, and the line for one of them, best first: in every list, whatever day it was. None they put away. */
-export function twoChanges(x: Got, nowMs: number): [string, RadarSigView][] {
-  let v = twosKept.get(x.picks);
+export const twoChanges = (x: Got, nowMs: number): [string, RadarSigView][] => changedAt(x, nowMs, twosKept, (n) => n >= 2);
+/** Fewer companies than this in a member's list, and it is filled up to it. */
+export const SHORT_LIST_MAX = 5;
+/** Where one thing happened, best first: read only to fill a list of fewer than SHORT_LIST_MAX (owner's rule: a few always stand out). */
+export const fillWith = (x: Got, nowMs: number, have: number, skip: (companyId: string) => boolean): [string, RadarSigView][] =>
+  have >= SHORT_LIST_MAX ? [] : changedAt(x, nowMs, onesKept, (n) => n === 1).filter(([id]) => !skip(id)).slice(0, SHORT_LIST_MAX - have);
+function changedAt(x: Got, nowMs: number, keep: WeakMap<MemberPicks, [string, RadarSigView][]>, many: (n: number) => boolean): [string, RadarSigView][] {
+  let v = keep.get(x.picks);
   if (v) return v;
   const whole = new Set(x.picks.whole.map((r) => r.companyId));
   const out: { id: string; g: RadarSigView; at: number }[] = [];
   for (const id of x.picks.count.keys()) {
-    if (whole.has(id) || newsOfFn(x.picks.fn, x.picks.e.at(id), nowMs).length < 2 || x.picks.away(id)) continue;
+    if (whole.has(id) || !many(newsOfFn(x.picks.fn, x.picks.e.at(id), nowMs).length) || x.picks.away(id)) continue;
     const g = changeSaid(x, id, nowMs);
     if (g) out.push({ id, g, at: placeAt(x, id, true, nowMs) });
   }
-  twosKept.set(x.picks, (v = out.sort((a, b) => b.at - a.at || (b.g.at ?? "").localeCompare(a.g.at ?? "") || (a.id < b.id ? -1 : 1)).map((y) => [y.id, y.g])));
+  keep.set(x.picks, (v = out.sort((a, b) => b.at - a.at || (b.g.at ?? "").localeCompare(a.g.at ?? "") || (a.id < b.id ? -1 : 1)).map((y) => [y.id, y.g])));
   return v;
 }
 /**
