@@ -143,10 +143,10 @@ const line = (id: string) => need.said.get(T.tableInternals.pubId(id));
 check("a state is said as one, and no day is put on it", !!line("c_state") && /years old/.test(line("c_state")!.line) && line("c_state")!.state === true, line("c_state"));
 check("a company with a dated change says that change, not its age", !!line("c_quietone") && !/years old/.test(line("c_quietone")!.line) && !!line("c_quietone")!.at && !line("c_quietone")!.state, line("c_quietone"));
 {
-  const { changesFor, placeOf } = await import("../lib/picks/engine");
+  const { newsOfFn, placeOf } = await import("../lib/picks/engine");
   const { needSign, noDay } = await import("../lib/need");
   const at = (k: string, d: number, src: string) => ({ k, ...(k.includes(":") ? { fn: k.split(":")[1] } : {}), on: dago(d), src: [src] });
-  const n = (...facts: Any[]) => changesFor("Sales", { facts, know: () => ({ s: "none" }) } as Any, NOW).length;
+  const n = (...facts: Any[]) => newsOfFn("Sales", { facts, know: () => ({ s: "none" }) } as Any, NOW).length;
   check("money alone, or a job in another function, is no change to count", n(at("raise", 9, "r")) === 0 && n(at("job:Marketing", 9, "j")) === 0 && n(at("raise", 9, "r"), at("gone:Sales", 20, "t")) === 2);
   check("two facts from one record are one change", n(at("gone:Sales", 20, "t"), at("job:Sales", 5, "t")) === 1);
   check("one change with every other part stands under two with fewer", placeOf({ changes: 1, parts: 5 }) < placeOf({ changes: 2, parts: 2 }) && placeOf({ changes: 0, parts: 5 }) < placeOf({ changes: 1, parts: 1 }) && placeOf({ changes: 2, parts: 6 }) < placeOf({ whole: 1, changes: 2, parts: 6 }));

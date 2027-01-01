@@ -85,7 +85,7 @@ export const halfFor = (fn: string, co: Pick<CoFacts, "facts" | "know">, nowMs: 
 const NEVER_ALONE = /^(?:raise|raise-2|owner|joined)$/;
 const OTHER_JOB = /^(?:job|first|surge|hiring|managers):/;
 /** What happened there that says something for the function, newest first, each from a record of its own. */
-export function changesFor(fn: string, co: Pick<CoFacts, "facts" | "know">, nowMs: number): PickFact[] {
+export function newsOfFn(fn: string, co: Pick<CoFacts, "facts" | "know">, nowMs: number): PickFact[] {
   const out: PickFact[] = [];
   for (const f of co.facts.filter((x) => counts(fn, x, nowMs)).sort((a, b) => b.on.localeCompare(a.on))) if (out.every((x) => apart(x, f))) out.push(f);
   return out.some((f) => !NEVER_ALONE.test(f.k) && !(OTHER_JOB.test(f.k) && f.fn !== fn)) ? out : [];
@@ -351,7 +351,7 @@ const mayName = (x: Got, companyId: string): MayName => ({
 });
 /** The newest change there that has a line of its own, for a company that is no whole pick. Null: none happened, or none has a line. */
 export const changeSaid = (x: Got, companyId: string, nowMs: number): RadarSigView | null => {
-  const all = changesFor(x.picks.fn, x.picks.e.at(companyId), nowMs);
+  const all = newsOfFn(x.picks.fn, x.picks.e.at(companyId), nowMs);
   return all.length ? factSign(x.picks.e.c, companyId, all.filter((f) => !NEVER_ALONE.test(f.k)), mayName(x, companyId), nowMs) : null;
 };
 const twosKept = new WeakMap<MemberPicks, [string, RadarSigView][]>();
@@ -362,7 +362,7 @@ export function twoChanges(x: Got, nowMs: number): [string, RadarSigView][] {
   const whole = new Set(x.picks.whole.map((r) => r.companyId));
   const out: { id: string; g: RadarSigView; at: number }[] = [];
   for (const id of x.picks.count.keys()) {
-    if (whole.has(id) || changesFor(x.picks.fn, x.picks.e.at(id), nowMs).length < 2 || x.picks.away(id)) continue;
+    if (whole.has(id) || newsOfFn(x.picks.fn, x.picks.e.at(id), nowMs).length < 2 || x.picks.away(id)) continue;
     const g = changeSaid(x, id, nowMs);
     if (g) out.push({ id, g, at: placeAt(x, id, true, nowMs) });
   }
@@ -380,7 +380,7 @@ export function placeAt(x: Got, companyId: string, dated: boolean, nowMs: number
   if (k >= 0) return placeOf({ whole: x.picks.whole.length - k, changes: 2, parts });
   const role = x.picks.roles.get(companyId);
   const open = !!role && ageOf(role, nowMs) <= OLD_POSTING_DAYS;
-  const n = changesFor(x.picks.fn, x.picks.e.at(companyId), nowMs).length;
+  const n = newsOfFn(x.picks.fn, x.picks.e.at(companyId), nowMs).length;
   return placeOf({ changes: dated || open || (n && changeSaid(x, companyId, nowMs)) ? Math.max(1, n + Number(open)) : 0, parts });
 }
 
